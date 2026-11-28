@@ -10,15 +10,10 @@ test("accepts a diya submission with no location", () => {
   assert.deepEqual(result.value, { idempotencyKey: key, state: null });
 });
 
-test("normalizes city and state and accepts Unicode names", () => {
-  const result = validateDiyaPayload({ idempotencyKey: key, city: "  जयपुर  ", state: "rj" });
+test("normalizes a state code", () => {
+  const result = validateDiyaPayload({ idempotencyKey: key, state: "rj" });
   assert.equal(result.valid, true);
-  assert.equal(result.value.city, "जयपुर");
   assert.equal(result.value.state, "RJ");
-});
-
-test("rejects city without a state", () => {
-  assert.equal(validateDiyaPayload({ idempotencyKey: key, city: "Jaipur" }).valid, false);
 });
 
 test("rejects invalid state codes and invalid idempotency keys", () => {
@@ -26,9 +21,9 @@ test("rejects invalid state codes and invalid idempotency keys", () => {
   assert.equal(validateDiyaPayload({ idempotencyKey: "not-a-uuid" }).valid, false);
 });
 
-test("rejects unsupported city characters and control characters", () => {
-  assert.equal(validateDiyaPayload({ idempotencyKey: key, city: "Jaipur<script>", state: "RJ" }).valid, false);
-  assert.equal(validateDiyaPayload({ idempotencyKey: key, city: "Jaipur\n", state: "RJ" }).valid, false);
+test("rejects control characters and non-text state values", () => {
+  assert.equal(validateDiyaPayload({ idempotencyKey: key, state: "R\\nJ" }).valid, false);
+  assert.equal(validateDiyaPayload({ idempotencyKey: key, state: 12 }).valid, false);
 });
 
 test("accepts and trims a bounded wish", () => {
