@@ -36,6 +36,19 @@ Not connected yet:
 
 These limits are stated in the UI. No names or wish text are sent to a server in this milestone.
 
+## Current backend preparation
+
+- Added pure payload validators for anonymous diya state-code submissions and bounded wishes.
+- Added unit tests for input normalization, state-code validation, control characters, idempotency keys, message limits and safe text rendering.
+- These validators are not wired into the Worker; submissions still remain local-only until the backend is implemented and verified.
+- See [backend contract](backend/README.md) for route, data, security and verification requirements.
+
+Run both test suites from the repository root:
+
+```powershell
+node --test .\\diwaliverse\\tests\\smoke.test.mjs .\\diwaliverse\\tests\\validation.test.mjs
+```
+
 ## Next engineering milestones
 
 1. Add isolated `/diwali/*` routes to the existing Cloudflare Worker in `4fu-freefire-backend/src/index.js`; do not change existing PRO, Free Fire or YouTube routes.
