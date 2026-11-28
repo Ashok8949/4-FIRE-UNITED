@@ -15,8 +15,8 @@ function fail(error) {
 function normalizeField(value, maxLength, fieldName) {
   if (value === undefined || value === null) return { value: "" };
   if (typeof value !== "string") return { error: fieldName + " must be text" };
+  if (CONTROL_RE.test(value)) return { error: fieldName + " contains invalid characters" };
   const normalized = value.normalize("NFC").trim();
-  if (CONTROL_RE.test(normalized)) return { error: fieldName + " contains invalid characters" };
   if (normalized.length > maxLength) return { error: fieldName + " is too long" };
   return { value: normalized };
 }
