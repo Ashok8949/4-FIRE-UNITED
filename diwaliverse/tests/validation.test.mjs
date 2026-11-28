@@ -7,7 +7,7 @@ const key = "123e4567-e89b-42d3-a456-426614174000";
 test("accepts a diya submission with no location", () => {
   const result = validateDiyaPayload({ idempotencyKey: key });
   assert.equal(result.valid, true);
-  assert.deepEqual(result.value, { idempotencyKey: key, city: null, state: null });
+  assert.deepEqual(result.value, { idempotencyKey: key, state: null });
 });
 
 test("normalizes city and state and accepts Unicode names", () => {
