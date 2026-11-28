@@ -5,7 +5,7 @@ const INDIA_STATE_CODES = new Set([
 ]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+const CONTROL_RE = /[\u0000-\u001F\u007F]/;
 const CITY_RE = /^[\p{L}\p{M} .'-]+$/u;
 
 function fail(error) {
