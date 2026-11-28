@@ -22,7 +22,7 @@ test("rejects invalid state codes and invalid idempotency keys", () => {
 });
 
 test("rejects control characters and non-text state values", () => {
-  assert.equal(validateDiyaPayload({ idempotencyKey: key, state: "R\\nJ" }).valid, false);
+  assert.equal(validateDiyaPayload({ idempotencyKey: key, state: "R\nJ" }).valid, false);
   assert.equal(validateDiyaPayload({ idempotencyKey: key, state: 12 }).valid, false);
 });
 
