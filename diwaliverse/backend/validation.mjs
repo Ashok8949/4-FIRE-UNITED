@@ -38,22 +38,16 @@ export function validateDiyaPayload(input) {
     return fail("A valid idempotency key is required");
   }
 
-  const cityResult = normalizeField(input.city, 48, "City");
   const stateResult = normalizeField(input.state, 2, "State");
-  if (cityResult.error) return fail(cityResult.error);
   if (stateResult.error) return fail(stateResult.error);
 
-  const city = cityResult.value;
   const state = stateResult.value.toUpperCase();
-  if (city && !CITY_RE.test(city)) return fail("City contains unsupported characters");
-  if (city && !state) return fail("State is required when a city is supplied");
   if (state && !INDIA_STATE_CODES.has(state)) return fail("State code is not recognised");
 
   return {
     valid: true,
     value: {
       idempotencyKey: input.idempotencyKey.toLowerCase(),
-      city: city || null,
       state: state || null
     }
   };
