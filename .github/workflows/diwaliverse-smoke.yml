@@ -34,4 +34,4 @@ jobs:
         run: node --check diwaliverse/assets/diwaliverse.js
 
       - name: Run dependency-free smoke tests
-        run: node --test diwaliverse/tests/smoke.test.mjs
+        run: node --test diwaliverse/tests/smoke.test.mjs diwaliverse/tests/validation.test.mjs
