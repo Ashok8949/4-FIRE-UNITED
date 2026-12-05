@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleDiwaliRequest } from "../backend/routes.mjs";
+const env={DIWALIVERSE_HASH_SECRET:"test-secret",DIWALIVERSE_ALLOWED_ORIGIN:"https://example.test"};
+const key="123e4567-e89b-42d3-a456-426614174000";
+const req=(path,method="GET",data)=>new Request("https://worker.test"+path,{method,headers:{Origin:"https://example.test",...(data===undefined?{}:{"Content-Type":"application/json","CF-Connecting-IP":"192.0.2.10"})},body:data===undefined?undefined:JSON.stringify(data)});
+test("unrelated routes pass through",async()=>assert.equal(await handleDiwaliRequest(req("/freefireinfo"),env,{}),null));
+test("summary returns aggregate",async()=>{const r=await handleDiwaliRequest(req("/diwali/summary"),env,{getSummary:async()=>({total:4})});assert.deepEqual(await r.json(),{total:4});});
+test("public wishes are capped at 20",async()=>{const r=await handleDiwaliRequest(req("/diwali/wishes"),env,{listApprovedWishes:async()=>Array.from({length:30},(_,i)=>i)});assert.equal((await r.json()).wishes.length,20);});
+test("invalid diya never reaches storage",async()=>{let called=false;const r=await handleDiwaliRequest(req("/diwali/diya","POST",{idempotencyKey:"bad"}),env,{atomicRecordDiya:async()=>called=true});assert.equal(r.status,400);assert.equal(called,false);});
+test("valid diya delegates only hashed identifiers",async()=>{let input;const r=await handleDiwaliRequest(req("/diwali/diya","POST",{idempotencyKey:key,state:"RJ"}),env,{atomicRecordDiya:async x=>(input=x,{total:1})});assert.equal(r.status,200);assert.equal(input.state,"RJ");assert.equal(input.keyHash.length,64);assert.equal(input.ipHash.length,64);assert.equal(input.dailyLimit,3);});
+test("wish submission is pending",async()=>{let input;const r=await handleDiwaliRequest(req("/diwali/wishes","POST",{idempotencyKey:key,message:"Happy Diwali",name:"A"}),env,{createPendingWish:async x=>(input=x,{id:"w1"})});assert.equal(r.status,202);assert.equal((await r.json()).status,"pending");assert.equal(input.dailyLimit,2);});
+test("writes fail closed without secret",async()=>{const r=await handleDiwaliRequest(req("/diwali/diya","POST",{idempotencyKey:key}),{},{});assert.equal(r.status,503);});
+test("unsupported method rejected",async()=>{const r=await handleDiwaliRequest(req("/diwali/diya","DELETE"),env,{});assert.equal(r.status,405);});
+test("oversized body rejected",async()=>{const r=await handleDiwaliRequest(new Request("https://worker.test/diwali/diya",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"192.0.2.10"},body:" ".repeat(2050)}),env,{});assert.equal(r.status,413);});
