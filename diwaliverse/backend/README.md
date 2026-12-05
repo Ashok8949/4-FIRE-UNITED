@@ -1,6 +1,8 @@
 # DiwaliVerse backend contract (implementation gate)
 
-This is the design for the next Worker milestone. **No endpoints are live yet.** The current `validation.mjs` module is pure input validation; it does not authenticate, rate-limit, persist, moderate, or publish anything.
+**Current state (5 Dec 2026):** An isolated Worker-compatible request router now exists in `routes.mjs`, with dependency-injected storage methods and route-level tests. It is deliberately **not wired into the production Worker**. No live API or persistent participation has been enabled.
+
+The production storage adapter is still required. It must implement `getSummary()`, `listApprovedWishes({ limit })`, `atomicRecordDiya({ keyHash, ipHash, state, dailyLimit })`, and `createPendingWish({ keyHash, ipHash, message, name, dailyLimit })`. The two write methods MUST use Firestore transactions to atomically enforce idempotency and daily limits; they must store only the supplied HMAC hashes, never raw IP addresses or browser idempotency keys. Public wish reads must filter to approved records only. Do not deploy this router until the adapter and existing Worker route regression tests are complete.
 
 ## Routes
 
