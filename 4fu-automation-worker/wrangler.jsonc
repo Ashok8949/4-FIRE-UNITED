@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "4fu-automation-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "4fu-automation-db",
+      "database_id": "REPLACE_AFTER_CREATING_D1_DATABASE",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
