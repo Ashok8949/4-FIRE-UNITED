@@ -218,6 +218,32 @@ async function pollSources(env) {
   return { checked, inserted, duplicates, errors };
 }
 
+async function queueNewDiscoveries(env) {
+  const queued = await env.DB.prepare(
+    `INSERT INTO approvals (item_id, content, platform, status)
+     SELECT d.id,
+       json_object(
+         'title', d.title,
+         'description', COALESCE(d.description, ''),
+         'url', COALESCE(d.content_url, ''),
+         'region', COALESCE(d.region, 'Global'),
+         'publishedAt', d.published_at
+       ),
+       NULL,
+       'pending'
+     FROM discovered_items d
+     WHERE d.status = 'new'
+       AND NOT EXISTS (
+         SELECT 1 FROM approvals a WHERE a.item_id = d.id
+       )`
+  ).run();
+  const added = queued.meta?.changes ?? 0;
+  if (added) {
+    await writeLog(env, "approvals.auto_queued", "New discoveries were automatically added to the admin approval queue.", { added });
+  }
+  return added;
+}
+
 async function requireAdmin(request, env) {
   const expected = env.ADMIN_API_TOKEN;
   const supplied = request.headers.get("authorization") || "";
@@ -793,38 +819,14 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/approvals/queue") {
       try {
-        const queued = await env.DB.prepare(
-          `INSERT INTO approvals (item_id, content, platform, status)
-           SELECT d.id,
-             json_object(
-               'title', d.title,
-               'description', COALESCE(d.description, ''),
-               'url', COALESCE(d.content_url, ''),
-               'region', COALESCE(d.region, 'Global'),
-               'publishedAt', d.published_at
-             ),
-             NULL,
-             'pending'
-           FROM discovered_items d
-           WHERE d.status = 'new'
-             AND NOT EXISTS (
-               SELECT 1 FROM approvals a WHERE a.item_id = d.id
-             )`
-        ).run();
-
+        const added = await queueNewDiscoveries(env);
         const total = await env.DB.prepare(
           "SELECT COUNT(*) AS total FROM approvals WHERE status = 'pending'"
         ).first();
-
-        await writeLog(env, "approvals.queued", "New discoveries added to the approval queue.", {
-          added: queued.meta?.changes ?? 0,
-          pendingTotal: total?.total ?? 0,
-        });
-
         return json({
           ok: true,
-          added: queued.meta?.changes ?? 0,
-          pendingTotal: total?.total ?? 0,
+          added,
+          pendingTotal: total?.total ?? 0
         });
       } catch (error) {
         console.error("4FU approval queue failed:", error);
@@ -1537,9 +1539,10 @@ export default {
       let details = "Scheduled heartbeat completed.";
       try {
         const discovery = await pollSources(env);
-        details = "Heartbeat and source discovery completed. Checked " +
+        const queued = await queueNewDiscoveries(env);
+        details = "Heartbeat, source discovery, and approval queue completed. Checked " +
           discovery.checked + " sources; inserted " + discovery.inserted +
-          " new items; errors " + discovery.errors.length + ".";
+          " new items; auto-queued " + queued + " for admin review; errors " + discovery.errors.length + ".";
         if (discovery.errors.length) status = "partial";
       } catch (error) {
         status = "failed";
