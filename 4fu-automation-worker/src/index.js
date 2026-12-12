@@ -422,6 +422,127 @@ async function handleMetaCallback(request, env) {
   }
 }
 
+
+function validatePublicMediaUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" ||
+        host === "0.0.0.0" || host === "::1" || host.startsWith("10.") ||
+        host.startsWith("192.168.") || /^172\\.(1[6-9]|2[0-9]|3[0-1])\\./.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function publishInstagramPost(env, scheduledPostId) {
+  const row = await env.DB.prepare(
+    `SELECT s.id, s.draft_id, s.scheduled_at, s.status, d.platform, d.title,
+            d.caption, d.hashtags, d.media_url, d.media_type, d.status AS draft_status,
+            p.account_id, p.token_ciphertext, p.token_iv
+     FROM scheduled_posts s
+     JOIN ai_content_drafts d ON d.id = s.draft_id
+     JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected'
+     WHERE s.id = ? ORDER BY p.connected_at DESC LIMIT 1`
+  ).bind(scheduledPostId).first();
+
+  if (!row) return { error: "Scheduled Instagram post or connected account not found", status: 404 };
+  if (row.platform !== "Instagram") return { error: "This publishing route only supports Instagram drafts", status: 400 };
+  if (row.status !== "scheduled") return { error: "Only posts in scheduled status can be published", status: 409 };
+  if (row.draft_status !== "approved") return { error: "The AI draft must remain approved before publishing", status: 409 };
+  if (!row.media_url || !validatePublicMediaUrl(row.media_url)) {
+    return { error: "Add a publicly accessible HTTPS media_url to the approved draft before publishing", status: 422 };
+  }
+  const mediaType = String(row.media_type || "IMAGE").toUpperCase();
+  if (!["IMAGE", "REELS"].includes(mediaType)) {
+    return { error: "media_type must be IMAGE or REELS", status: 422 };
+  }
+
+  const claimed = await env.DB.prepare(
+    "UPDATE scheduled_posts SET status = 'publishing', locked_at = ?, last_attempt_at = ?, attempt_count = COALESCE(attempt_count, 0) + 1 WHERE id = ? AND status = 'scheduled'"
+  ).bind(new Date().toISOString(), new Date().toISOString(), scheduledPostId).run();
+  if ((claimed.meta?.changes ?? 0) !== 1) {
+    return { error: "This post was already claimed by another publishing request", status: 409 };
+  }
+
+  try {
+    const accessToken = await decryptMetaToken(row.token_ciphertext, row.token_iv, env.TOKEN_ENCRYPTION_KEY);
+    const caption = [row.title, row.caption, row.hashtags]
+      .filter(Boolean).join("\\n\\n").slice(0, 2200);
+    const graphBase = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/";
+    const createParams = new URLSearchParams({ access_token: accessToken, caption });
+    if (mediaType === "REELS") {
+      createParams.set("media_type", "REELS");
+      createParams.set("video_url", row.media_url);
+      createParams.set("share_to_feed", "true");
+    } else {
+      createParams.set("image_url", row.media_url);
+    }
+
+    const createResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: createParams,
+      signal: AbortSignal.timeout(30000)
+    });
+    const containerData = await createResponse.json();
+    if (!createResponse.ok || !containerData.id) {
+      throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
+    }
+
+    if (mediaType === "REELS") {
+      let ready = false;
+      for (let attempt = 0; attempt < 12; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const statusUrl = new URL(graphBase + encodeURIComponent(containerData.id));
+        statusUrl.search = new URLSearchParams({ fields: "status_code", access_token: accessToken }).toString();
+        const statusResponse = await fetch(statusUrl.toString(), { signal: AbortSignal.timeout(12000) });
+        const statusData = await statusResponse.json();
+        if (!statusResponse.ok) throw new Error("Meta reel processing check failed (code " + (statusData.error?.code || "unknown") + ")");
+        if (statusData.status_code === "FINISHED") { ready = true; break; }
+        if (statusData.status_code === "ERROR" || statusData.status_code === "EXPIRED") {
+          throw new Error("Meta could not process the Reel media container");
+        }
+      }
+      if (!ready) throw new Error("Reel media processing is still pending; retry after checking the media container");
+    }
+
+    const publishParams = new URLSearchParams({
+      creation_id: String(containerData.id),
+      access_token: accessToken
+    });
+    const publishResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media_publish", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: publishParams,
+      signal: AbortSignal.timeout(30000)
+    });
+    const publishData = await publishResponse.json();
+    if (!publishResponse.ok || !publishData.id) {
+      throw new Error("Meta media publish failed (code " + (publishData.error?.code || "unknown") + ")");
+    }
+
+    await env.DB.prepare(
+      "UPDATE scheduled_posts SET status = 'published', published_at = ?, external_post_id = ?, platform_response = ?, error_message = NULL, locked_at = NULL WHERE id = ? AND status = 'publishing'"
+    ).bind(new Date().toISOString(), String(publishData.id), JSON.stringify({ creationId: containerData.id }), scheduledPostId).run();
+    await writeLog(env, "platform.instagram.published", "An approved Instagram post was published through the official API.", {
+      scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType
+    });
+    return { published: true, scheduledPostId, externalPostId: String(publishData.id), mediaType };
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 500);
+    await env.DB.prepare(
+      "UPDATE scheduled_posts SET status = 'failed', error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing'"
+    ).bind(message, JSON.stringify({ error: message }), scheduledPostId).run();
+    await writeLog(env, "platform.instagram.publish_failed", "Instagram publishing attempt failed.", {
+      scheduledPostId, draftId: row.draft_id, error: message
+    });
+    return { error: "Instagram publishing failed", diagnostic: message, status: 502 };
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -877,6 +998,42 @@ export default {
       } catch (error) {
         console.error("Meta connection status failed:", error);
         return json({ ok: false, error: "Unable to read Instagram connection status" }, 500);
+      }
+    }
+
+
+    const mediaDraft = url.pathname.match(/^\\/api\\/ai\\/drafts\\/(\\d+)\\/media$/);
+    if (request.method === "POST" && mediaDraft) {
+      try {
+        const draftId = Number(mediaDraft[1]);
+        const body = await request.json();
+        const mediaUrl = typeof body?.mediaUrl === "string" ? body.mediaUrl.trim() : "";
+        const mediaType = String(body?.mediaType || "IMAGE").toUpperCase();
+        if (!Number.isSafeInteger(draftId) || draftId < 1) return json({ ok: false, error: "Invalid draft ID" }, 400);
+        if (!validatePublicMediaUrl(mediaUrl)) return json({ ok: false, error: "mediaUrl must be a public HTTPS URL" }, 400);
+        if (!["IMAGE", "REELS"].includes(mediaType)) return json({ ok: false, error: "mediaType must be IMAGE or REELS" }, 400);
+        const updated = await env.DB.prepare(
+          "UPDATE ai_content_drafts SET media_url = ?, media_type = ?, updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
+        ).bind(mediaUrl, mediaType, new Date().toISOString(), draftId).run();
+        if ((updated.meta?.changes ?? 0) !== 1) return json({ ok: false, error: "Only an approved Instagram draft can receive publishing media" }, 409);
+        await writeLog(env, "ai.draft.media_attached", "Public media URL attached to an approved Instagram draft.", { draftId, mediaType });
+        return json({ ok: true, draftId, mediaType, message: "Media URL saved. Publishing has not started." });
+      } catch (error) {
+        return json({ ok: false, error: "Unable to save media URL" }, 500);
+      }
+    }
+
+    const instagramPublish = url.pathname.match(/^\\/api\\/instagram\\/publish\\/(\\d+)$/);
+    if (request.method === "POST" && instagramPublish) {
+      const scheduledPostId = Number(instagramPublish[1]);
+      if (!Number.isSafeInteger(scheduledPostId) || scheduledPostId < 1) return json({ ok: false, error: "Invalid scheduled post ID" }, 400);
+      try {
+        const result = await publishInstagramPost(env, scheduledPostId);
+        if (result.error) return json({ ok: false, ...result }, result.status || 500);
+        return json({ ok: true, ...result, message: "Instagram post published successfully." });
+      } catch (error) {
+        console.error("Instagram publish route failed:", String(error?.message || error).slice(0, 300));
+        return json({ ok: false, error: "Instagram publishing request failed" }, 500);
       }
     }
 
