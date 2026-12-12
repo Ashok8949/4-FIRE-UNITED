@@ -876,7 +876,7 @@ export default {
       }
     }
 
-    const newsVerify = url.pathname.match(/^\\/api\\/news\\/verify\\/(\\d+)$/);
+    const newsVerify = url.pathname.match(/^\/api\/news\/verify\/(\d+)$/);
     if (request.method === "POST" && newsVerify) {
       try {
         const approvalId = Number(newsVerify[1]);
