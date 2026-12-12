@@ -52,11 +52,21 @@ async function writeLog(env, eventType, message, metadata = {}) {
 }
 
 async function getStatus(env) {
-  const [pending, scheduled, failed, enabledSources, lastRun] = await Promise.all([
+  const [
+    pending, approved, rejected, discovered, scheduled, failed,
+    published, drafts, approvedDrafts, enabledSources, connectedPlatforms, lastRun
+  ] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS total FROM approvals WHERE status = 'pending'").first(),
-    env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'scheduled'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM approvals WHERE status = 'approved'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM approvals WHERE status = 'rejected'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM discovered_items").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status IN ('scheduled', 'publishing')").first(),
     env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'failed'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'published'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM ai_content_drafts").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM ai_content_drafts WHERE status = 'approved'").first(),
     env.DB.prepare("SELECT COUNT(*) AS total FROM source_registry WHERE enabled = 1").first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM platform_connections WHERE status = 'connected'").first(),
     env.DB.prepare("SELECT job_name, status, started_at, finished_at, details FROM automation_runs ORDER BY started_at DESC LIMIT 1").first(),
   ]);
 
@@ -64,9 +74,16 @@ async function getStatus(env) {
     configured: true,
     database: "connected",
     pendingApprovals: pending?.total ?? 0,
+    approvedApprovals: approved?.total ?? 0,
+    rejectedApprovals: rejected?.total ?? 0,
+    discoveredItems: discovered?.total ?? 0,
     scheduledPosts: scheduled?.total ?? 0,
     failedPosts: failed?.total ?? 0,
+    publishedPosts: published?.total ?? 0,
+    aiDrafts: drafts?.total ?? 0,
+    approvedDrafts: approvedDrafts?.total ?? 0,
     enabledSources: enabledSources?.total ?? 0,
+    connectedPlatforms: connectedPlatforms?.total ?? 0,
     lastRun: lastRun ?? null,
   };
 }
@@ -895,6 +912,46 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/activity") {
+      try {
+        const requested = Number(url.searchParams.get("limit") || 30);
+        const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 30));
+        const result = await env.DB.prepare(
+          "SELECT id, event_type, message, metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
+        ).bind(limit).all();
+        return json({ ok: true, activity: result.results || [] });
+      } catch (error) {
+        console.error("4FU activity list failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to load activity log" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/discoveries") {
+      try {
+        const requested = Number(url.searchParams.get("limit") || 50);
+        const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 50));
+        const region = String(url.searchParams.get("region") || "").trim().slice(0, 80);
+        const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+        const result = await env.DB.prepare(
+          `SELECT d.id, d.source_id, d.item_type, d.region, d.title, d.description,
+                  d.content_url, d.published_at, d.status, d.created_at,
+                  sr.source_name,
+                  a.id AS approval_id, a.status AS approval_status
+           FROM discovered_items d
+           LEFT JOIN source_registry sr ON sr.id = d.source_id
+           LEFT JOIN approvals a ON a.item_id = d.id
+           WHERE (? = '' OR d.region = ?)
+             AND (? = '' OR d.title LIKE ? OR d.description LIKE ?)
+           ORDER BY d.id DESC
+           LIMIT ?`
+        ).bind(region, region, search, "%" + search + "%", "%" + search + "%", limit).all();
+        return json({ ok: true, discoveries: result.results || [] });
+      } catch (error) {
+        console.error("4FU discoveries list failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to load discovered news" }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/sources") {
       try {
         const result = await env.DB.prepare(
@@ -1062,15 +1119,23 @@ export default {
 
         const limit = Math.max(1, Math.min(5, Number(body?.limit) || 5));
         const candidates = await env.DB.prepare(
-          `SELECT id FROM approvals
+          `SELECT id, content FROM approvals
            WHERE status = 'pending'
            ORDER BY created_at ASC
-           LIMIT ?`
-        ).bind(limit).all();
+           LIMIT 100`
+        ).all();
 
         const assessed = [];
         const failed = [];
+        const skipped = [];
         for (const candidate of (candidates.results || [])) {
+          if (assessed.length + failed.length >= limit) break;
+          let priorContent = {};
+          try { priorContent = JSON.parse(candidate.content || "{}"); } catch {}
+          if (priorContent.ai_verification?.assessed_at) {
+            skipped.push({ approvalId: candidate.id, reason: "already_assessed" });
+            continue;
+          }
           try {
             const result = await verifyNewsItem(env, candidate.id);
             if (result.error) {
@@ -1099,7 +1164,9 @@ export default {
           ok: true,
           assessedCount: assessed.length,
           failedCount: failed.length,
+          skippedCount: skipped.length,
           assessed,
+          skipped,
           failed,
           message: "News was assessed only. Pending approvals remain pending; no drafts were generated or published."
         });
