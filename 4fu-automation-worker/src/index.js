@@ -478,6 +478,105 @@ export default {
       }
     }
 
+    const draftUpdate = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/update$/);
+    if (request.method === "POST" && draftUpdate) {
+      try {
+        const draftId = Number(draftUpdate[1]);
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const title = typeof body?.title === "string" ? body.title.trim() : "";
+        const caption = typeof body?.caption === "string" ? body.caption.trim() : "";
+        const hashtags = typeof body?.hashtags === "string" ? body.hashtags.trim() : "";
+
+        if (!Number.isSafeInteger(draftId) || draftId < 1) {
+          return json({ ok: false, error: "draftId must be a positive integer" }, 400);
+        }
+        if (!title || title.length > 250) {
+          return json({ ok: false, error: "title is required and must be 250 characters or fewer" }, 400);
+        }
+        if (!caption || caption.length > 4000) {
+          return json({ ok: false, error: "caption is required and must be 4000 characters or fewer" }, 400);
+        }
+        if (hashtags.length > 500) {
+          return json({ ok: false, error: "hashtags must be 500 characters or fewer" }, 400);
+        }
+
+        const updated = await env.DB.prepare(
+          "UPDATE ai_content_drafts SET title = ?, caption = ?, hashtags = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
+        ).bind(title, caption, hashtags, new Date().toISOString(), draftId).run();
+
+        if ((updated.meta?.changes ?? 0) !== 1) {
+          const existing = await env.DB.prepare(
+            "SELECT id, status FROM ai_content_drafts WHERE id = ?"
+          ).bind(draftId).first();
+          if (!existing) return json({ ok: false, error: "Draft not found" }, 404);
+          return json({ ok: false, error: "Only drafts with status 'draft' can be edited" }, 409);
+        }
+
+        await writeLog(env, "ai.draft.edited", "An AI content draft was edited by an admin.", { draftId });
+        return json({ ok: true, draftId, status: "draft", message: "Draft updated successfully." });
+      } catch (error) {
+        console.error("4FU AI draft update failed:", error);
+        return json({ ok: false, error: "Unable to update AI draft" }, 500);
+      }
+    }
+
+    const draftDecision = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/decision$/);
+    if (request.method === "POST" && draftDecision) {
+      try {
+        const draftId = Number(draftDecision[1]);
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const decision = body?.decision;
+        const admin = typeof body?.admin === "string" && body.admin.trim()
+          ? body.admin.trim().slice(0, 120)
+          : "admin";
+        if (!Number.isSafeInteger(draftId) || draftId < 1) {
+          return json({ ok: false, error: "draftId must be a positive integer" }, 400);
+        }
+        if (!["approved", "rejected"].includes(decision)) {
+          return json({ ok: false, error: "decision must be approved or rejected" }, 400);
+        }
+
+        const changed = await env.DB.prepare(
+          "UPDATE ai_content_drafts SET status = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
+        ).bind(decision, new Date().toISOString(), draftId).run();
+
+        if ((changed.meta?.changes ?? 0) !== 1) {
+          const existing = await env.DB.prepare(
+            "SELECT id, status FROM ai_content_drafts WHERE id = ?"
+          ).bind(draftId).first();
+          if (!existing) return json({ ok: false, error: "Draft not found" }, 404);
+          return json({ ok: false, error: "Only drafts with status 'draft' can be decided" }, 409);
+        }
+
+        await writeLog(env, "ai.draft." + decision, "An AI content draft was " + decision + ".", {
+          draftId, admin
+        });
+        return json({
+          ok: true,
+          draftId,
+          status: decision,
+          message: decision === "approved"
+            ? "Draft approved. It has NOT been scheduled or published."
+            : "Draft rejected."
+        });
+      } catch (error) {
+        console.error("4FU AI draft decision failed:", error);
+        return json({ ok: false, error: "Unable to decide AI draft" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/discover") {
       try {
         const result = await pollSources(env);
