@@ -577,6 +577,92 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/api/schedule") {
+      try {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const draftId = Number(body?.draftId);
+        const scheduledAt = typeof body?.scheduledAt === "string" ? body.scheduledAt.trim() : "";
+        const parsedTime = Date.parse(scheduledAt);
+
+        if (!Number.isSafeInteger(draftId) || draftId < 1) {
+          return json({ ok: false, error: "draftId must be a positive integer" }, 400);
+        }
+        if (!scheduledAt || !Number.isFinite(parsedTime)) {
+          return json({ ok: false, error: "scheduledAt must be a valid ISO date/time" }, 400);
+        }
+        if (parsedTime <= Date.now()) {
+          return json({ ok: false, error: "scheduledAt must be in the future" }, 400);
+        }
+
+        const draft = await env.DB.prepare(
+          "SELECT id, approval_id, platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+        ).bind(draftId).first();
+
+        if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
+        if (draft.status !== "approved") {
+          return json({ ok: false, error: "Only approved AI drafts can be scheduled" }, 409);
+        }
+
+        const existing = await env.DB.prepare(
+          "SELECT id, status FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+        ).bind(draftId).first();
+        if (existing) {
+          return json({
+            ok: false,
+            error: "This draft already has a scheduled-post record",
+            scheduledPostId: existing.id,
+            status: existing.status
+          }, 409);
+        }
+
+        const created = await env.DB.prepare(
+          "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, ?, ?, 'scheduled')"
+        ).bind(draft.approval_id, draftId, draft.platform, new Date(parsedTime).toISOString()).run();
+
+        const scheduledPostId = created.meta?.last_row_id ?? null;
+        await writeLog(env, "post.scheduled", "An approved AI draft was added to the scheduling queue.", {
+          scheduledPostId, draftId, platform: draft.platform, scheduledAt: new Date(parsedTime).toISOString()
+        });
+
+        return json({
+          ok: true,
+          scheduledPostId,
+          draftId,
+          platform: draft.platform,
+          scheduledAt: new Date(parsedTime).toISOString(),
+          status: "scheduled",
+          message: "Post scheduled in the queue. It has NOT been published."
+        });
+      } catch (error) {
+        console.error("4FU post scheduling failed:", error);
+        return json({ ok: false, error: "Unable to schedule post" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/scheduled-posts") {
+      try {
+        const result = await env.DB.prepare(
+          `SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at,
+                  s.published_at, s.status, s.external_post_id, s.error_message,
+                  s.created_at, d.title, d.caption, d.hashtags
+           FROM scheduled_posts s
+           LEFT JOIN ai_content_drafts d ON d.id = s.draft_id
+           ORDER BY s.scheduled_at DESC
+           LIMIT 100`
+        ).all();
+        return json({ ok: true, scheduledPosts: result.results || [] });
+      } catch (error) {
+        console.error("4FU scheduled posts list failed:", error);
+        return json({ ok: false, error: "Unable to list scheduled posts" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/discover") {
       try {
         const result = await pollSources(env);
