@@ -874,6 +874,44 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/api/sources") {
+      try {
+        let body;
+        try { body = await request.json(); } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+        const sourceName = typeof body?.sourceName === "string" ? body.sourceName.trim().slice(0, 120) : "";
+        const sourceType = typeof body?.sourceType === "string" ? body.sourceType.trim().toLowerCase() : "";
+        const region = typeof body?.region === "string" ? body.region.trim().slice(0, 80) : "Global";
+        const sourceUrl = typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+        if (!sourceName || !["rss", "atom", "youtube_rss"].includes(sourceType) || !region || !sourceUrl) {
+          return json({ ok: false, error: "sourceName, region, sourceUrl and sourceType (rss, atom, youtube_rss) are required" }, 400);
+        }
+        let parsed;
+        try { parsed = new URL(sourceUrl); } catch {
+          return json({ ok: false, error: "sourceUrl must be a valid public HTTPS URL" }, 400);
+        }
+        const host = parsed.hostname.toLowerCase();
+        if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+            host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" ||
+            host === "0.0.0.0" || host === "::1" || host.startsWith("10.") ||
+            host.startsWith("192.168.") || /^172\\.(1[6-9]|2[0-9]|3[0-1])\\./.test(host)) {
+          return json({ ok: false, error: "Only public HTTPS feed URLs are allowed" }, 400);
+        }
+        const existing = await env.DB.prepare("SELECT id FROM source_registry WHERE source_url = ? LIMIT 1").bind(parsed.toString()).first();
+        if (existing) return json({ ok: true, added: false, sourceId: existing.id, message: "This source is already registered." });
+        const saved = await env.DB.prepare(
+          "INSERT INTO source_registry (source_name, source_type, region, source_url, enabled) VALUES (?, ?, ?, ?, 1)"
+        ).bind(sourceName, sourceType, region, parsed.toString()).run();
+        const sourceId = saved.meta?.last_row_id ?? null;
+        await writeLog(env, "source.added", "A feed source was added to the discovery registry.", { sourceId, sourceName, sourceType, region });
+        return json({ ok: true, added: true, sourceId, sourceName, sourceType, region });
+      } catch (error) {
+        console.error("4FU source add failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to add feed source" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/sources/seed") {
       try {
         let added = 0;
