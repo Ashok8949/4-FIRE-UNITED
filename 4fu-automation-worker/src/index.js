@@ -205,14 +205,21 @@ async function generateAiDraft(env, approvalId, platform, language) {
         content: prompt
       }
     ],
-    max_tokens: 500,
-    temperature: 0.4
+    max_completion_tokens: 500,
+    temperature: 0.3,
+    chat_template_kwargs: {
+      enable_thinking: false
+    }
   });
 
-  const raw = result?.response
-    || result?.choices?.[0]?.message?.content
-    || result?.result?.response
-    || "";
+  // Gemma 4 returns the OpenAI-compatible choices format.
+  // Prefer that content over legacy response fields.
+  const messageContent = result?.choices?.[0]?.message?.content;
+  const raw = typeof messageContent === "string"
+    ? messageContent
+    : Array.isArray(messageContent)
+      ? messageContent.map(part => part?.text || "").join("\\n")
+      : (result?.response || result?.result?.response || "");
   const draft = parseModelJson(raw);
   const title = String(draft.title || item.title).trim().slice(0, 250);
   const caption = String(draft.caption || "").trim().slice(0, 4000);
