@@ -90,6 +90,49 @@ function parseFeed(xml) {
   }).filter(item => item.externalId && item.url);
 }
 
+function normalizeNewsTitle(value = "") {
+  return String(value)
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\\s+/)
+    .filter(word => word.length > 2 && ![
+      "the", "and", "for", "with", "from", "this", "that", "has",
+      "have", "new", "latest", "update", "updates", "news", "official",
+      "announced", "announcement", "today"
+    ].includes(word));
+}
+
+function newsTitleSimilarity(left, right) {
+  const a = normalizeNewsTitle(left);
+  const b = normalizeNewsTitle(right);
+  if (a.length < 4 || b.length < 4) return 0;
+
+  const aSet = new Set(a);
+  const bSet = new Set(b);
+  let intersection = 0;
+  for (const word of aSet) if (bSet.has(word)) intersection++;
+
+  const union = new Set([...aSet, ...bSet]).size;
+  const jaccard = union ? intersection / union : 0;
+  const containment = intersection / Math.min(aSet.size, bSet.size);
+  return Math.max(jaccard, containment * 0.82);
+}
+
+async function findDuplicateNews(env, title, knownItems) {
+  const normalized = normalizeNewsTitle(title);
+  if (normalized.length < 4) return null;
+
+  for (const candidate of knownItems) {
+    const score = newsTitleSimilarity(title, candidate.title);
+    if (score >= 0.78) return { id: candidate.id, title: candidate.title, score };
+  }
+  return null;
+}
+
 async function pollSources(env) {
   const sources = await env.DB.prepare(
     "SELECT id, source_name, source_type, region, source_url FROM source_registry WHERE enabled = 1"
@@ -97,7 +140,12 @@ async function pollSources(env) {
 
   let checked = 0;
   let inserted = 0;
+  let duplicates = 0;
   const errors = [];
+  const recentResult = await env.DB.prepare(
+    "SELECT id, title FROM discovered_items ORDER BY id DESC LIMIT 400"
+  ).all();
+  const knownItems = (recentResult.results || []).filter(item => item.title);
 
   for (const source of sources.results || []) {
     checked++;
@@ -121,7 +169,22 @@ async function pollSources(env) {
         ).bind(source.id, item.externalId).first();
         if (exists) continue;
 
-        await env.DB.prepare(
+        const duplicate = await findDuplicateNews(env, item.title, knownItems);
+        if (duplicate) {
+          duplicates++;
+          await writeLog(env, "discovery.duplicate_skipped", "A cross-source duplicate news item was skipped.", {
+            sourceId: source.id,
+            sourceName: source.source_name,
+            duplicateOfItemId: duplicate.id,
+            duplicateTitle: duplicate.title,
+            incomingTitle: item.title.slice(0, 300),
+            incomingUrl: item.url,
+            similarity: Number(duplicate.score.toFixed(3))
+          });
+          continue;
+        }
+
+        const saved = await env.DB.prepare(
           "INSERT INTO discovered_items (source_id, external_id, item_type, region, title, description, content_url, published_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new')"
         ).bind(
           source.id,
@@ -134,6 +197,7 @@ async function pollSources(env) {
           item.publishedAt
         ).run();
         inserted++;
+        knownItems.unshift({ id: saved.meta?.last_row_id ?? null, title: item.title });
       }
 
       await env.DB.prepare(
@@ -149,9 +213,9 @@ async function pollSources(env) {
   }
 
   await writeLog(env, "discovery.completed", "Source discovery cycle completed.", {
-    checked, inserted, errors: errors.length,
+    checked, inserted, duplicates, errors: errors.length,
   });
-  return { checked, inserted, errors };
+  return { checked, inserted, duplicates, errors };
 }
 
 async function requireAdmin(request, env) {
