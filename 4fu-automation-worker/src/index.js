@@ -899,6 +899,64 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/api/news/verify/batch") {
+      try {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const limit = Math.max(1, Math.min(5, Number(body?.limit) || 5));
+        const candidates = await env.DB.prepare(
+          `SELECT id FROM approvals
+           WHERE status = 'pending'
+           ORDER BY created_at ASC
+           LIMIT ?`
+        ).bind(limit).all();
+
+        const assessed = [];
+        const failed = [];
+        for (const candidate of (candidates.results || [])) {
+          try {
+            const result = await verifyNewsItem(env, candidate.id);
+            if (result.error) {
+              failed.push({ approvalId: candidate.id, reason: result.error });
+            } else {
+              assessed.push({
+                approvalId: candidate.id,
+                credibility: result.verification.credibility,
+                confidence: result.verification.confidence,
+                risk: result.verification.risk,
+                recommendation: result.verification.recommendation
+              });
+            }
+          } catch (error) {
+            failed.push({
+              approvalId: candidate.id,
+              reason: String(error?.message || "verification_failed").slice(0, 180)
+            });
+          }
+        }
+
+        await writeLog(env, "news.ai_batch_verified", "Batch AI assessment of pending news completed.", {
+          assessed: assessed.length, failed: failed.length
+        });
+        return json({
+          ok: true,
+          assessedCount: assessed.length,
+          failedCount: failed.length,
+          assessed,
+          failed,
+          message: "News was assessed only. Pending approvals remain pending; no drafts were generated or published."
+        });
+      } catch (error) {
+        console.error("4FU batch news verification failed:", String(error?.message || error).slice(0, 400));
+        return json({ ok: false, error: "Unable to batch-verify news" }, 500);
+      }
+    }
+
     const newsVerify = url.pathname.match(/^\/api\/news\/verify\/(\d+)$/);
     if (request.method === "POST" && newsVerify) {
       try {
