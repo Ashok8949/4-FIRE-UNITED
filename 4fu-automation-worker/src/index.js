@@ -194,7 +194,7 @@ async function generateAiDraft(env, approvalId, platform, language) {
     "Source URL: " + item.content_url
   ].join("\n");
 
-  const result = await env.AI.run("@cf/meta/llama-3.2-1b-instruct", {
+  const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
     prompt,
     max_tokens: 500,
     temperature: 0.4
@@ -216,7 +216,7 @@ async function generateAiDraft(env, approvalId, platform, language) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft')`
   ).bind(
     approvalId, platform, language, title, caption, hashtags,
-    item.content_url, "@cf/meta/llama-3.2-1b-instruct"
+    item.content_url, "@cf/google/gemma-4-26b-a4b-it"
   ).run();
 
   await writeLog(env, "ai.draft.generated", "AI generated a social content draft.", {
