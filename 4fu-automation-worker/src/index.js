@@ -195,12 +195,24 @@ async function generateAiDraft(env, approvalId, platform, language) {
   ].join("\n");
 
   const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
-    prompt,
+    messages: [
+      {
+        role: "system",
+        content: "You are a precise social media copywriter. Follow the user's instructions and return only valid JSON."
+      },
+      {
+        role: "user",
+        content: prompt
+      }
+    ],
     max_tokens: 500,
     temperature: 0.4
   });
 
-  const raw = result?.response || result?.choices?.[0]?.message?.content || "";
+  const raw = result?.response
+    || result?.choices?.[0]?.message?.content
+    || result?.result?.response
+    || "";
   const draft = parseModelJson(raw);
   const title = String(draft.title || item.title).trim().slice(0, 250);
   const caption = String(draft.caption || "").trim().slice(0, 4000);
@@ -435,8 +447,13 @@ export default {
         if (generated.error) return json({ ok: false, error: generated.error }, generated.status);
         return json({ ok: true, ...generated });
       } catch (error) {
-        console.error("4FU AI draft generation failed:", error);
-        return json({ ok: false, error: "AI draft generation failed" }, 500);
+        const diagnostic = String(error?.message || error).slice(0, 700);
+        console.error("4FU AI draft generation failed:", diagnostic, error);
+        return json({
+          ok: false,
+          error: "AI draft generation failed",
+          diagnostic
+        }, 500);
       }
     }
 
