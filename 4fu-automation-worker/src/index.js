@@ -32,6 +32,24 @@ const OFFICIAL_SOURCES = [
     region: "Global",
     source_url: "https://in.ign.com/garena-free-fire.xml",
   },
+  {
+    source_name: "Google News — Free Fire Esports India",
+    source_type: "rss",
+    region: "India",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-IN&gl=IN&ceid=IN:en",
+  },
+  {
+    source_name: "Google News — Free Fire Esports Global",
+    source_type: "rss",
+    region: "Global",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-US&gl=US&ceid=US:en",
+  },
+  {
+    source_name: "Google News — Free Fire MAX Tournaments",
+    source_type: "rss",
+    region: "India and Global",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+MAX+tournament&hl=en&gl=US&ceid=US:en",
+  },
 ];
 
 const escapeHtml = (value = "") =>
@@ -1016,8 +1034,8 @@ export default {
           ).bind(source.source_name, source.source_type, source.region, source.source_url).run();
           added++;
         }
-        await writeLog(env, "sources.seeded", "Official Free Fire YouTube sources checked.", { added });
-        return json({ ok: true, added, message: "Official source registry is ready." });
+        await writeLog(env, "sources.seeded", "Default official and news-aggregator Free Fire sources checked.", { added });
+        return json({ ok: true, added, message: "Default Free Fire news source registry is ready." });
       } catch (error) {
         console.error("4FU source seed failed:", error);
         return json({ ok: false, error: "Unable to seed sources" }, 500);
