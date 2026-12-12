@@ -265,6 +265,38 @@ async function verifyPendingNewsBatch(env, limit = 2) {
   return { assessed, failed };
 }
 
+async function generateEligibleNewsDraftBatch(env, limit = 1) {
+  const candidates = await env.DB.prepare(
+    `SELECT a.id, a.content FROM approvals a WHERE a.status = 'approved' ORDER BY a.updated_at DESC LIMIT 100`
+  ).all();
+  const generated = [];
+  const skipped = [];
+  const failed = [];
+  const maxItems = Math.max(1, Math.min(1, Number(limit) || 1));
+  for (const candidate of (candidates.results || [])) {
+    if (generated.length + failed.length >= maxItems) break;
+    let content = {};
+    try { content = JSON.parse(candidate.content || "{}"); } catch {}
+    const verification = content.ai_verification;
+    if (!verification || verification.recommendation !== "eligible_for_draft") continue;
+    const existing = await env.DB.prepare(
+      "SELECT id FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram' AND language = 'English' LIMIT 1"
+    ).bind(candidate.id).first();
+    if (existing) { skipped.push({ approvalId: candidate.id, reason: "draft_exists", draftId: existing.id }); continue; }
+    try {
+      const result = await generateAiDraft(env, candidate.id, "Instagram", "English");
+      if (result.error) failed.push({ approvalId: candidate.id, reason: result.error });
+      else generated.push({ approvalId: candidate.id, draftId: result.draft?.id ?? null });
+    } catch (error) {
+      failed.push({ approvalId: candidate.id, reason: String(error?.message || "draft_generation_failed").slice(0, 180) });
+    }
+  }
+  if (generated.length || failed.length) {
+    await writeLog(env, "ai.draft.cron_batch", "Scheduled generation of eligible approved Instagram drafts completed.", { generated: generated.length, failed: failed.length, limit: maxItems });
+  }
+  return { generated, skipped, failed };
+}
+
 async function queueNewDiscoveries(env) {
   const queued = await env.DB.prepare(
     `INSERT INTO approvals (item_id, content, platform, status)
@@ -1588,11 +1620,13 @@ export default {
         const discovery = await pollSources(env);
         const queued = await queueNewDiscoveries(env);
         const aiBatch = await verifyPendingNewsBatch(env, 2);
-        details = "Heartbeat, source discovery, approval queue, and limited AI assessment completed. Checked " +
+        const draftBatch = await generateEligibleNewsDraftBatch(env, 1);
+        details = "Heartbeat, source discovery, approval queue, limited AI assessment, and eligible draft generation completed. Checked " +
           discovery.checked + " sources; inserted " + discovery.inserted +
           " new items; auto-queued " + queued + "; AI assessed " + aiBatch.assessed.length +
-          "; AI errors " + aiBatch.failed.length + "; feed errors " + discovery.errors.length + ".";
-        if (discovery.errors.length || aiBatch.failed.length) status = "partial";
+          "; drafts generated " + draftBatch.generated.length + "; AI errors " + aiBatch.failed.length +
+          "; draft errors " + draftBatch.failed.length + "; feed errors " + discovery.errors.length + ".";
+        if (discovery.errors.length || aiBatch.failed.length || draftBatch.failed.length) status = "partial";
       } catch (error) {
         status = "failed";
         details = String(error?.message || error).slice(0, 1000);
