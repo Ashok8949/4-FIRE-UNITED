@@ -218,6 +218,53 @@ async function pollSources(env) {
   return { checked, inserted, duplicates, errors };
 }
 
+async function verifyPendingNewsBatch(env, limit = 2) {
+  const candidates = await env.DB.prepare(
+    `SELECT id, content FROM approvals
+     WHERE status = 'pending'
+     ORDER BY created_at ASC
+     LIMIT 100`
+  ).all();
+
+  const assessed = [];
+  const failed = [];
+  for (const candidate of (candidates.results || [])) {
+    if (assessed.length + failed.length >= Math.max(1, Math.min(2, limit))) break;
+    let content = {};
+    try { content = JSON.parse(candidate.content || "{}"); } catch {}
+    if (content.ai_verification?.assessed_at) continue;
+
+    try {
+      const result = await verifyNewsItem(env, candidate.id);
+      if (result.error) {
+        failed.push({ approvalId: candidate.id, reason: result.error });
+      } else {
+        assessed.push({
+          approvalId: candidate.id,
+          recommendation: result.verification.recommendation,
+          credibility: result.verification.credibility,
+          confidence: result.verification.confidence,
+          risk: result.verification.risk
+        });
+      }
+    } catch (error) {
+      failed.push({
+        approvalId: candidate.id,
+        reason: String(error?.message || "verification_failed").slice(0, 180)
+      });
+    }
+  }
+
+  if (assessed.length || failed.length) {
+    await writeLog(env, "news.ai_cron_batch", "Scheduled AI assessment of pending news completed.", {
+      assessed: assessed.length,
+      failed: failed.length,
+      limit: Math.max(1, Math.min(2, limit))
+    });
+  }
+  return { assessed, failed };
+}
+
 async function queueNewDiscoveries(env) {
   const queued = await env.DB.prepare(
     `INSERT INTO approvals (item_id, content, platform, status)
@@ -1540,10 +1587,12 @@ export default {
       try {
         const discovery = await pollSources(env);
         const queued = await queueNewDiscoveries(env);
-        details = "Heartbeat, source discovery, and approval queue completed. Checked " +
+        const aiBatch = await verifyPendingNewsBatch(env, 2);
+        details = "Heartbeat, source discovery, approval queue, and limited AI assessment completed. Checked " +
           discovery.checked + " sources; inserted " + discovery.inserted +
-          " new items; auto-queued " + queued + " for admin review; errors " + discovery.errors.length + ".";
-        if (discovery.errors.length) status = "partial";
+          " new items; auto-queued " + queued + "; AI assessed " + aiBatch.assessed.length +
+          "; AI errors " + aiBatch.failed.length + "; feed errors " + discovery.errors.length + ".";
+        if (discovery.errors.length || aiBatch.failed.length) status = "partial";
       } catch (error) {
         status = "failed";
         details = String(error?.message || error).slice(0, 1000);
