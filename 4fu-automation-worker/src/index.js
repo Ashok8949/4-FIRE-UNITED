@@ -952,7 +952,7 @@ export default {
         const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
         const result = await env.DB.prepare(
           `SELECT d.id, d.source_id, d.item_type, d.region, d.title, d.description,
-                  d.content_url, d.published_at, d.status, d.created_at,
+                  d.content_url, d.published_at, d.status,
                   sr.source_name,
                   a.id AS approval_id, a.status AS approval_status
            FROM discovered_items d
