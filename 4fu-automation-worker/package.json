@@ -1,0 +1,17 @@
+{
+  "name": "4fu-automation-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create 4fu-automation-db",
+    "db:migrate:local": "wrangler d1 migrations apply 4fu-automation-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply 4fu-automation-db --remote",
+    "typecheck": "node --check src/index.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
