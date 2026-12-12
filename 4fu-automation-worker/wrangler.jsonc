@@ -6,6 +6,7 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/15 * * * *"] },
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",
