@@ -1002,6 +1002,77 @@ export default {
     }
 
 
+    const imageDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/image$/);
+    if (request.method === "POST" && imageDraft) {
+      try {
+        const draftId = Number(imageDraft[1]);
+        if (!Number.isSafeInteger(draftId) || draftId < 1) {
+          return json({ ok: false, error: "Invalid draft ID" }, 400);
+        }
+
+        const draft = await env.DB.prepare(
+          "SELECT id, approval_id, platform, title, caption, hashtags, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+        ).bind(draftId).first();
+
+        if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
+        if (draft.platform !== "Instagram") {
+          return json({ ok: false, error: "Image generation is currently enabled for Instagram drafts only" }, 409);
+        }
+        if (draft.status !== "approved") {
+          return json({ ok: false, error: "Approve the AI draft before generating its image" }, 409);
+        }
+        if (!env.AI || typeof env.AI.run !== "function") {
+          return json({ ok: false, error: "Workers AI binding is not configured" }, 503);
+        }
+
+        const prompt = [
+          "Create a polished square 1:1 social media image for a Free Fire gaming community post.",
+          "Use the subject and meaning of this post as the visual brief:",
+          "Title: " + String(draft.title || "").slice(0, 250),
+          "Caption: " + String(draft.caption || "").slice(0, 1200),
+          "Visual direction: premium esports poster, dramatic cinematic lighting, vivid orange and purple energy, dynamic original battle-royale-inspired game characters, crisp details, professional composition, strong central subject, clean background.",
+          "Make the scene original. Do not reproduce copyrighted game characters, official logos, watermarks, UI screenshots, or legible text. Leave uncluttered negative space for later branding.",
+          "The image must communicate the post topic, not a generic unrelated gaming scene."
+        ].join("\n").slice(0, 2048);
+
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+          prompt,
+          steps: 4
+        });
+
+        if (!generated || typeof generated.image !== "string" || !generated.image) {
+          throw new Error("Image model returned no image data");
+        }
+
+        const binary = atob(generated.image);
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+        await writeLog(env, "ai.image.generated", "AI generated an Instagram image for an approved draft.", {
+          draftId,
+          model: "@cf/black-forest-labs/flux-1-schnell",
+          bytes: bytes.byteLength
+        });
+
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "content-type": "image/jpeg",
+            "content-disposition": 'attachment; filename="4fu-instagram-draft-' + draftId + '.jpg"',
+            "cache-control": "no-store",
+            "x-4fu-draft-id": String(draftId),
+            "x-4fu-image-model": "@cf/black-forest-labs/flux-1-schnell"
+          }
+        });
+      } catch (error) {
+        const diagnostic = String(error?.message || error).slice(0, 500);
+        console.error("4FU AI image generation failed:", diagnostic);
+        await writeLog(env, "ai.image.failed", "AI image generation failed.", {
+          draftId: Number(imageDraft[1]),
+          error: diagnostic
+        });
+        return json({ ok: false, error: "AI image generation failed", diagnostic }, 502);
+      }
+    }
+
     const mediaDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/media$/);
     if (request.method === "POST" && mediaDraft) {
       try {
