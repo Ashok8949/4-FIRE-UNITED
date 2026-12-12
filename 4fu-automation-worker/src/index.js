@@ -260,6 +260,156 @@ async function generateAiDraft(env, approvalId, platform, language) {
   };
 }
 
+
+
+const META_GRAPH_VERSION = "v27.0";
+const META_CALLBACK_PATH = "/auth/meta/callback";
+const META_CALLBACK_URL = "https://4fu-automation-worker.4fu-freefire.workers.dev" + META_CALLBACK_PATH;
+
+function toBase64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+async function encryptMetaToken(token, base64Key) {
+  const rawKey = fromBase64(base64Key || "");
+  if (rawKey.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY must decode to 32 bytes");
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  return { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(encrypted)) };
+}
+
+async function ensureMetaTables(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS meta_oauth_states (
+      state TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      consumed_at TEXT
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS platform_connections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      platform TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      account_username TEXT,
+      business_id TEXT,
+      token_ciphertext TEXT NOT NULL,
+      token_iv TEXT NOT NULL,
+      token_type TEXT,
+      connected_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'connected',
+      UNIQUE(platform, account_id)
+    )
+  `).run();
+}
+
+function htmlPage(title, message) {
+  const safeTitle = String(title).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const safeMessage = String(message).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  return new Response("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + safeTitle + "</title></head><body style=\"font-family:Arial,sans-serif;max-width:680px;margin:48px auto;padding:0 20px\"><h2>" + safeTitle + "</h2><p>" + safeMessage + "</p><p>You can close this tab.</p></body></html>", {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+  });
+}
+
+async function handleMetaCallback(request, env) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+  if (!state || state.length > 200) return htmlPage("Instagram connection failed", "The login state is missing or invalid.");
+  await ensureMetaTables(env);
+  const stored = await env.DB.prepare(
+    "SELECT state, expires_at, consumed_at FROM meta_oauth_states WHERE state = ? LIMIT 1"
+  ).bind(state).first();
+  if (!stored || stored.consumed_at || Date.parse(stored.expires_at) <= Date.now()) {
+    return htmlPage("Instagram connection failed", "This login request expired or was already used. Start the connection again.");
+  }
+  const consumed = await env.DB.prepare(
+    "UPDATE meta_oauth_states SET consumed_at = ? WHERE state = ? AND consumed_at IS NULL"
+  ).bind(new Date().toISOString(), state).run();
+  if ((consumed.meta?.changes ?? 0) !== 1) {
+    return htmlPage("Instagram connection failed", "This login request was already used. Start again.");
+  }
+  if (oauthError) return htmlPage("Instagram connection not completed", oauthError.slice(0, 300));
+  if (!code) return htmlPage("Instagram connection failed", "Meta did not return an authorization code.");
+
+  try {
+    const appId = env.META_APP_ID;
+    const appSecret = env.META_APP_SECRET;
+    if (!appId || !appSecret || !env.TOKEN_ENCRYPTION_KEY) {
+      throw new Error("Required Meta production secrets are not configured");
+    }
+    const exchangeUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
+    exchangeUrl.search = new URLSearchParams({
+      client_id: appId,
+      client_secret: appSecret,
+      redirect_uri: META_CALLBACK_URL,
+      code
+    }).toString();
+    const tokenResponse = await fetch(exchangeUrl.toString(), { method: "GET", signal: AbortSignal.timeout(15000) });
+    const tokenData = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokenData.access_token) {
+      console.error("Meta OAuth code exchange failed:", tokenData.error?.type || "unknown", tokenData.error?.code || "");
+      return htmlPage("Instagram connection failed", "Meta could not exchange the login code. Check the app configuration and try again.");
+    }
+
+    const accountUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/me/assigned_instagram_accounts");
+    accountUrl.search = new URLSearchParams({
+      fields: "id,username",
+      limit: "100",
+      access_token: tokenData.access_token
+    }).toString();
+    const accountResponse = await fetch(accountUrl.toString(), { signal: AbortSignal.timeout(15000) });
+    const accountData = await accountResponse.json();
+    if (!accountResponse.ok || !Array.isArray(accountData.data) || accountData.data.length === 0) {
+      console.error("Meta Instagram account lookup failed:", accountData.error?.type || "no_accounts", accountData.error?.code || "");
+      return htmlPage("Instagram account not available", "Meta did not return an Instagram account for this configuration. Check that the intended Instagram account is selected as an asset and instagram_basic permission is included.");
+    }
+
+    const target = accountData.data.find(account => String(account.username || "").toLowerCase() === "4fireunitedofficial") || accountData.data[0];
+    const encrypted = await encryptMetaToken(tokenData.access_token, env.TOKEN_ENCRYPTION_KEY);
+    const businessResponse = await fetch("https://graph.facebook.com/" + META_GRAPH_VERSION + "/me?fields=client_business_id&access_token=" + encodeURIComponent(tokenData.access_token), { signal: AbortSignal.timeout(12000) });
+    const businessData = await businessResponse.json();
+    await env.DB.prepare(
+      `INSERT INTO platform_connections
+        (platform, account_id, account_username, business_id, token_ciphertext, token_iv, token_type, connected_at, status)
+       VALUES ('instagram', ?, ?, ?, ?, ?, ?, ?, 'connected')
+       ON CONFLICT(platform, account_id) DO UPDATE SET
+        account_username = excluded.account_username,
+        business_id = excluded.business_id,
+        token_ciphertext = excluded.token_ciphertext,
+        token_iv = excluded.token_iv,
+        token_type = excluded.token_type,
+        connected_at = excluded.connected_at,
+        status = 'connected'`
+    ).bind(
+      String(target.id),
+      String(target.username || ""),
+      String(businessData.client_business_id || ""),
+      encrypted.ciphertext,
+      encrypted.iv,
+      String(tokenData.token_type || "bearer"),
+      new Date().toISOString()
+    ).run();
+    await writeLog(env, "platform.instagram.connected", "Instagram account connected through Meta Unified Login.", {
+      accountId: String(target.id), username: String(target.username || "")
+    });
+    return htmlPage("Instagram connected", "The Instagram account @" + (target.username || "connected account") + " has been connected successfully. The access token is encrypted in the database.");
+  } catch (error) {
+    console.error("Meta OAuth callback failed:", String(error?.message || error).slice(0, 300));
+    return htmlPage("Instagram connection failed", "The connection could not be completed. Check Worker logs and try again.");
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -670,6 +820,51 @@ export default {
       } catch (error) {
         console.error("4FU discovery failed:", error);
         return json({ ok: false, error: "Discovery failed" }, 500);
+      }
+    }
+
+
+    if (request.method === "GET" && url.pathname === META_CALLBACK_PATH) {
+      return handleMetaCallback(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/meta/connect-url") {
+      try {
+        await ensureMetaTables(env);
+        if (!env.META_APP_ID || !env.META_CONFIG_ID) {
+          return json({ ok: false, error: "Meta App ID or Unified Login Configuration ID is missing" }, 503);
+        }
+        const state = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+        const now = Date.now();
+        await env.DB.prepare(
+          "INSERT INTO meta_oauth_states (state, created_at, expires_at) VALUES (?, ?, ?)"
+        ).bind(state, new Date(now).toISOString(), new Date(now + 10 * 60 * 1000).toISOString()).run();
+        const loginUrl = new URL("https://www.facebook.com/dialog/oauth");
+        loginUrl.search = new URLSearchParams({
+          client_id: env.META_APP_ID,
+          config_id: env.META_CONFIG_ID,
+          redirect_uri: META_CALLBACK_URL,
+          response_type: "code",
+          override_default_response_type: "true",
+          state
+        }).toString();
+        return json({ ok: true, authorizationUrl: loginUrl.toString(), redirectUri: META_CALLBACK_URL, expiresInSeconds: 600 });
+      } catch (error) {
+        console.error("Meta OAuth start failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to start Meta login" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/meta/connection") {
+      try {
+        await ensureMetaTables(env);
+        const result = await env.DB.prepare(
+          "SELECT platform, account_id, account_username, business_id, connected_at, status FROM platform_connections WHERE platform = 'instagram' ORDER BY connected_at DESC"
+        ).all();
+        return json({ ok: true, connections: result.results || [] });
+      } catch (error) {
+        console.error("Meta connection status failed:", error);
+        return json({ ok: false, error: "Unable to read Instagram connection status" }, 500);
       }
     }
 
