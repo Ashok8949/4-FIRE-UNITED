@@ -20,6 +20,18 @@ const OFFICIAL_SOURCES = [
     region: "Global",
     source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC7qTEluetD2pDB7lUBBlKuw",
   },
+  {
+    source_name: "TalkEsport Free Fire News",
+    source_type: "rss",
+    region: "India and Global",
+    source_url: "https://www.talkesport.com/category/mobile-gaming/garena-free-fire/feed/",
+  },
+  {
+    source_name: "IGN India Free Fire News",
+    source_type: "rss",
+    region: "Global",
+    source_url: "https://in.ign.com/garena-free-fire.xml",
+  },
 ];
 
 const escapeHtml = (value = "") =>
