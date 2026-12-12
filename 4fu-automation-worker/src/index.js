@@ -172,9 +172,42 @@ async function pollSources(env) {
         const duplicate = await findDuplicateNews(env, item.title, knownItems);
         if (duplicate) {
           duplicates++;
-          await writeLog(env, "discovery.duplicate_skipped", "A cross-source duplicate news item was skipped.", {
+          const existingStory = await env.DB.prepare(
+            "SELECT id, description FROM discovered_items WHERE id = ? LIMIT 1"
+          ).bind(duplicate.id).first();
+          const sourceLabel = source.source_name || "Additional source";
+          const sourceNote = "\n\nAdditional coverage: " + sourceLabel + " — " + item.url;
+          if (existingStory && !String(existingStory.description || "").includes(item.url)) {
+            const enrichedDescription = (String(existingStory.description || "") + sourceNote).slice(0, 4000);
+            await env.DB.prepare(
+              "UPDATE discovered_items SET description = ? WHERE id = ?"
+            ).bind(enrichedDescription, duplicate.id).run();
+          }
+
+          const linkedApproval = await env.DB.prepare(
+            "SELECT id, content FROM approvals WHERE item_id = ? ORDER BY id DESC LIMIT 1"
+          ).bind(duplicate.id).first();
+          if (linkedApproval) {
+            let approvalContent = {};
+            try { approvalContent = JSON.parse(linkedApproval.content || "{}"); } catch {}
+            const sourceLinks = Array.isArray(approvalContent.source_links) ? approvalContent.source_links : [];
+            if (item.url && !sourceLinks.some(link => link.url === item.url)) {
+              sourceLinks.push({
+                sourceName: sourceLabel.slice(0, 120),
+                url: item.url.slice(0, 1000),
+                title: String(item.title || "").slice(0, 300),
+                discoveredAt: new Date().toISOString()
+              });
+              approvalContent.source_links = sourceLinks.slice(0, 20);
+              await env.DB.prepare(
+                "UPDATE approvals SET content = ?, updated_at = ? WHERE id = ?"
+              ).bind(JSON.stringify(approvalContent), new Date().toISOString(), linkedApproval.id).run();
+            }
+          }
+
+          await writeLog(env, "discovery.duplicate_enriched", "A duplicate story was enriched with another source instead of creating a second story.", {
             sourceId: source.id,
-            sourceName: source.source_name,
+            sourceName: sourceLabel,
             duplicateOfItemId: duplicate.id,
             duplicateTitle: duplicate.title,
             incomingTitle: item.title.slice(0, 300),
