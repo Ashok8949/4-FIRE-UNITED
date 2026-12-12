@@ -10,7 +10,7 @@
     {
       "binding": "DB",
       "database_name": "4fu-automation-db",
-      "database_id": "REPLACE_AFTER_CREATING_D1_DATABASE",
+      "database_id": "6679da95-fc3c-464f-b0d7-2c94e6cab93a",
       "migrations_dir": "migrations"
     }
   ]
