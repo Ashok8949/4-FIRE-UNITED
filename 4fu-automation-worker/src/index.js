@@ -267,7 +267,7 @@ export default {
       }
     }
 
-    const approvalDecision = url.pathname.match(/^\\/api\\/approvals\\/(\\d+)\\/decision$/);
+    const approvalDecision = url.pathname.match(/^\/api\/approvals\/(\d+)\/decision$/);
     if (request.method === "POST" && approvalDecision) {
       try {
         const approvalId = Number(approvalDecision[1]);
