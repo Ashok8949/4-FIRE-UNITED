@@ -60,11 +60,11 @@ async function getStatus(env) {
 }
 
 function parseFeed(xml) {
-  const entries = [...xml.matchAll(/<(?:entry|item)\\b[\\s\\S]*?<\\/(?:entry|item)>/gi)];
+  const entries = [...xml.matchAll(/<(?:entry|item)\b[\s\S]*?<\/(?:entry|item)>/gi)];
   return entries.map(([entry]) => {
     const videoId = tagValue(entry, "yt:videoId");
     const guid = tagValue(entry, "guid");
-    const linkTag = entry.match(/<link\\b[^>]*href=["']([^"']+)["'][^>]*\\/?\s*>/i);
+    const linkTag = entry.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i);
     const linkText = tagValue(entry, "link");
     const url = linkTag?.[1] || linkText || (videoId ? "https://www.youtube.com/watch?v=" + videoId : "");
     const id = videoId || guid || url;
