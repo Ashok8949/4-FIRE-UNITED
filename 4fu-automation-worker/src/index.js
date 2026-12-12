@@ -286,6 +286,18 @@ async function encryptMetaToken(token, base64Key) {
   return { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(encrypted)) };
 }
 
+async function decryptMetaToken(ciphertext, ivBase64, base64Key) {
+  const rawKey = fromBase64(base64Key || "");
+  if (rawKey.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY must decode to 32 bytes");
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64(ivBase64) },
+    key,
+    fromBase64(ciphertext)
+  );
+  return new TextDecoder().decode(decrypted);
+}
+
 async function ensureMetaTables(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS meta_oauth_states (
@@ -865,6 +877,79 @@ export default {
       } catch (error) {
         console.error("Meta connection status failed:", error);
         return json({ ok: false, error: "Unable to read Instagram connection status" }, 500);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/meta/verify") {
+      try {
+        await ensureMetaTables(env);
+        const connection = await env.DB.prepare(
+          "SELECT account_id, account_username, token_ciphertext, token_iv, status FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1"
+        ).first();
+        if (!connection) return json({ ok: false, error: "No connected Instagram account found" }, 404);
+        const accessToken = await decryptMetaToken(
+          connection.token_ciphertext,
+          connection.token_iv,
+          env.TOKEN_ENCRYPTION_KEY
+        );
+        const profileUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + encodeURIComponent(connection.account_id));
+        profileUrl.search = new URLSearchParams({
+          fields: "id,username",
+          access_token: accessToken
+        }).toString();
+        const profileResponse = await fetch(profileUrl.toString(), { signal: AbortSignal.timeout(15000) });
+        const profileData = await profileResponse.json();
+        if (!profileResponse.ok || !profileData.id) {
+          const providerCode = profileData.error?.code || null;
+          const providerType = profileData.error?.type || null;
+          await writeLog(env, "platform.instagram.verify_failed", "Instagram API profile verification failed.", { providerCode, providerType });
+          return json({
+            ok: false,
+            verified: false,
+            error: "Instagram API could not verify the connected account. Check token validity and granted permissions.",
+            providerCode,
+            providerType
+          }, 502);
+        }
+
+        let grantedPermissions = [];
+        let permissionsCheck = "unavailable";
+        const permissionsUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/me/permissions");
+        permissionsUrl.search = new URLSearchParams({ access_token: accessToken }).toString();
+        const permissionsResponse = await fetch(permissionsUrl.toString(), { signal: AbortSignal.timeout(12000) });
+        const permissionsData = await permissionsResponse.json();
+        if (permissionsResponse.ok && Array.isArray(permissionsData.data)) {
+          grantedPermissions = permissionsData.data
+            .filter(item => item.status === "granted")
+            .map(item => item.permission);
+          permissionsCheck = "checked";
+        }
+
+        const publishPermissionGranted = grantedPermissions.includes("instagram_content_publish");
+        await writeLog(env, "platform.instagram.verified", "Instagram account API verification completed.", {
+          accountId: String(profileData.id),
+          username: String(profileData.username || ""),
+          permissionsCheck,
+          publishPermissionGranted
+        });
+        return json({
+          ok: true,
+          verified: true,
+          account: {
+            id: String(profileData.id),
+            username: String(profileData.username || connection.account_username || "")
+          },
+          permissionsCheck,
+          grantedPermissions,
+          publishPermissionGranted,
+          publishingReady: publishPermissionGranted,
+          message: publishPermissionGranted
+            ? "Instagram API access and content-publishing permission verified. Publishing is still disabled."
+            : "Instagram profile access verified, but content-publishing permission is not confirmed. Publishing remains disabled."
+        });
+      } catch (error) {
+        console.error("Meta Instagram verification failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Instagram API verification failed. Check Worker configuration and logs." }, 500);
       }
     }
 
