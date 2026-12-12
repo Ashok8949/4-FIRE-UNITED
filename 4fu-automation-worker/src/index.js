@@ -7,13 +7,14 @@ const json = (data, status = 200) =>
     },
   });
 
-const makeId = () => crypto.randomUUID();
-
-async function writeLog(env, level, eventType, message, metadata = {}) {
+async function writeLog(env, eventType, message, metadata = {}) {
   if (!env.DB) return;
+
   await env.DB.prepare(
-    "INSERT INTO activity_logs (id, level, event_type, message, metadata_json) VALUES (?, ?, ?, ?, ?)"
-  ).bind(makeId(), level, eventType, message, JSON.stringify(metadata)).run();
+    "INSERT INTO activity_logs (event_type, message, metadata) VALUES (?, ?, ?)"
+  )
+    .bind(eventType, message, JSON.stringify(metadata))
+    .run();
 }
 
 async function getStatus(env) {
@@ -21,23 +22,35 @@ async function getStatus(env) {
     return {
       configured: false,
       database: "missing",
-      message: "Create and bind the D1 database before enabling scheduled automation.",
+      message: "The D1 database binding is not configured.",
     };
   }
 
-  const [pending, queued, failed, lastRun] = await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) AS total FROM discovered_items WHERE status = 'pending_approval'").first(),
-    env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'queued'").first(),
-    env.DB.prepare("SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'failed'").first(),
-    env.DB.prepare("SELECT task_name, status, finished_at FROM automation_runs ORDER BY started_at DESC LIMIT 1").first(),
+  const [pending, scheduled, failed, enabledSources, lastRun] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM approvals WHERE status = 'pending'"
+    ).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'scheduled'"
+    ).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM scheduled_posts WHERE status = 'failed'"
+    ).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM source_registry WHERE enabled = 1"
+    ).first(),
+    env.DB.prepare(
+      "SELECT job_name, status, started_at, finished_at, details FROM automation_runs ORDER BY started_at DESC LIMIT 1"
+    ).first(),
   ]);
 
   return {
     configured: true,
     database: "connected",
     pendingApprovals: pending?.total ?? 0,
-    scheduledPosts: queued?.total ?? 0,
+    scheduledPosts: scheduled?.total ?? 0,
     failedPosts: failed?.total ?? 0,
+    enabledSources: enabledSources?.total ?? 0,
     lastRun: lastRun ?? null,
   };
 }
@@ -50,7 +63,7 @@ export default {
       return json({
         ok: true,
         service: "4fu-automation-worker",
-        version: "1.0.0",
+        version: "1.0.1",
         timestamp: new Date().toISOString(),
       });
     }
@@ -58,6 +71,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/status") {
       const expected = env.ADMIN_API_TOKEN;
       const supplied = request.headers.get("authorization") || "";
+
       if (!expected || supplied !== `Bearer ${expected}`) {
         return json({ ok: false, error: "Unauthorized" }, 401);
       }
@@ -65,6 +79,7 @@ export default {
       try {
         return json({ ok: true, status: await getStatus(env) });
       } catch (error) {
+        console.error("4FU status query failed:", error);
         return json({ ok: false, error: "Status query failed" }, 500);
       }
     }
@@ -73,37 +88,64 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    const runId = makeId();
     const startedAt = new Date().toISOString();
 
     const task = (async () => {
+      if (!env.DB) {
+        console.warn("4FU automation cron skipped: D1 binding is not configured.");
+        return;
+      }
+
       try {
-        if (!env.DB) {
-          console.warn("4FU automation cron skipped: D1 binding is not configured.");
-          return;
-        }
+        const finishedAt = new Date().toISOString();
 
         await env.DB.prepare(
-          "INSERT INTO automation_runs (id, task_name, status, started_at, finished_at, message) VALUES (?, ?, ?, ?, ?, ?)"
-        ).bind(
-          runId,
-          "scheduled-heartbeat",
-          "success",
-          startedAt,
-          new Date().toISOString(),
-          "Cloud scheduler heartbeat completed. Source polling is not enabled until credentials and source registry are configured."
-        ).run();
+          "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(
+            "scheduled-heartbeat",
+            "success",
+            startedAt,
+            finishedAt,
+            "Cloud scheduler heartbeat completed. Source polling and social publishing are not enabled yet."
+          )
+          .run();
 
-        await writeLog(env, "info", "cron.heartbeat", "Scheduled automation heartbeat completed.", {
-          cron: controller.cron || null,
-          scheduledTime: controller.scheduledTime || null,
-        });
+        await writeLog(
+          env,
+          "cron.heartbeat",
+          "Scheduled automation heartbeat completed.",
+          {
+            cron: controller.cron || null,
+            scheduledTime: controller.scheduledTime || null,
+          }
+        );
       } catch (error) {
         console.error("4FU automation scheduled task failed:", error);
+
         try {
-          await writeLog(env, "error", "cron.failed", "Scheduled heartbeat failed.", {
-            error: String(error?.message || error),
-          });
+          await env.DB.prepare(
+            "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(
+              "scheduled-heartbeat",
+              "failed",
+              startedAt,
+              new Date().toISOString(),
+              String(error?.message || error).slice(0, 1000)
+            )
+            .run();
+        } catch (recordError) {
+          console.error("Unable to record failed automation run:", recordError);
+        }
+
+        try {
+          await writeLog(
+            env,
+            "cron.failed",
+            "Scheduled heartbeat failed.",
+            { error: String(error?.message || error).slice(0, 1000) }
+          );
         } catch (logError) {
           console.error("Unable to write automation error log:", logError);
         }
