@@ -1002,7 +1002,7 @@ export default {
     }
 
 
-    const mediaDraft = url.pathname.match(/^\\/api\\/ai\\/drafts\\/(\\d+)\\/media$/);
+    const mediaDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/media$/);
     if (request.method === "POST" && mediaDraft) {
       try {
         const draftId = Number(mediaDraft[1]);
@@ -1023,7 +1023,7 @@ export default {
       }
     }
 
-    const instagramPublish = url.pathname.match(/^\\/api\\/instagram\\/publish\\/(\\d+)$/);
+    const instagramPublish = url.pathname.match(/^\/api\/instagram\/publish\/(\d+)$/);
     if (request.method === "POST" && instagramPublish) {
       const scheduledPostId = Number(instagramPublish[1]);
       if (!Number.isSafeInteger(scheduledPostId) || scheduledPostId < 1) return json({ ok: false, error: "Invalid scheduled post ID" }, 400);
