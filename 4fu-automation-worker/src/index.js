@@ -208,6 +208,114 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/api/approvals/queue") {
+      try {
+        const queued = await env.DB.prepare(
+          `INSERT INTO approvals (item_id, content, platform, status)
+           SELECT d.id,
+             json_object(
+               'title', d.title,
+               'description', COALESCE(d.description, ''),
+               'url', COALESCE(d.content_url, ''),
+               'region', COALESCE(d.region, 'Global'),
+               'publishedAt', d.published_at
+             ),
+             NULL,
+             'pending'
+           FROM discovered_items d
+           WHERE d.status = 'new'
+             AND NOT EXISTS (
+               SELECT 1 FROM approvals a WHERE a.item_id = d.id
+             )`
+        ).run();
+
+        const total = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM approvals WHERE status = 'pending'"
+        ).first();
+
+        await writeLog(env, "approvals.queued", "New discoveries added to the approval queue.", {
+          added: queued.meta?.changes ?? 0,
+          pendingTotal: total?.total ?? 0,
+        });
+
+        return json({
+          ok: true,
+          added: queued.meta?.changes ?? 0,
+          pendingTotal: total?.total ?? 0,
+        });
+      } catch (error) {
+        console.error("4FU approval queue failed:", error);
+        return json({ ok: false, error: "Unable to queue discovered items" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/approvals") {
+      try {
+        const result = await env.DB.prepare(
+          `SELECT a.id AS approval_id, a.item_id, a.content, a.platform,
+                  a.status, a.approved_by, a.created_at, a.updated_at,
+                  d.title, d.region, d.content_url, d.published_at
+           FROM approvals a
+           LEFT JOIN discovered_items d ON d.id = a.item_id
+           ORDER BY a.created_at DESC
+           LIMIT 100`
+        ).all();
+        return json({ ok: true, approvals: result.results || [] });
+      } catch (error) {
+        console.error("4FU approvals list failed:", error);
+        return json({ ok: false, error: "Unable to list approvals" }, 500);
+      }
+    }
+
+    const approvalDecision = url.pathname.match(/^\\/api\\/approvals\\/(\\d+)\\/decision$/);
+    if (request.method === "POST" && approvalDecision) {
+      try {
+        const approvalId = Number(approvalDecision[1]);
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const decision = body?.decision;
+        const admin = typeof body?.admin === "string" && body.admin.trim()
+          ? body.admin.trim().slice(0, 120)
+          : "admin";
+
+        if (!["approved", "rejected"].includes(decision)) {
+          return json({ ok: false, error: "decision must be approved or rejected" }, 400);
+        }
+
+        const existing = await env.DB.prepare(
+          "SELECT id, status FROM approvals WHERE id = ?"
+        ).bind(approvalId).first();
+
+        if (!existing) return json({ ok: false, error: "Approval not found" }, 404);
+        if (existing.status !== "pending") {
+          return json({ ok: false, error: "Only pending approvals can be decided" }, 409);
+        }
+
+        const changed = await env.DB.prepare(
+          "UPDATE approvals SET status = ?, approved_by = ?, updated_at = ? WHERE id = ? AND status = 'pending'"
+        ).bind(decision, admin, new Date().toISOString(), approvalId).run();
+
+        if ((changed.meta?.changes ?? 0) !== 1) {
+          return json({ ok: false, error: "Approval was already updated; refresh the queue" }, 409);
+        }
+
+        await writeLog(env, "approval." + decision, "An approval item was " + decision + ".", {
+          approvalId,
+          admin,
+        });
+
+        return json({ ok: true, approvalId, status: decision });
+      } catch (error) {
+        console.error("4FU approval decision failed:", error);
+        return json({ ok: false, error: "Unable to update approval" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/discover") {
       try {
         const result = await pollSources(env);
