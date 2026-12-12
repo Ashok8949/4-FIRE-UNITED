@@ -914,6 +914,86 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/api/ai/generate/batch") {
+      if (!(await requireAdmin(request, env))) {
+        return json({ ok: false, error: "Unauthorized" }, 401);
+      }
+      try {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+
+        const allowedPlatforms = ["Instagram", "Facebook", "YouTube Shorts", "X", "Telegram"];
+        const platform = String(body?.platform || "Instagram").trim();
+        const language = String(body?.language || "English").trim().slice(0, 40);
+        const limit = Math.max(1, Math.min(5, Number(body?.limit) || 5));
+        if (!allowedPlatforms.includes(platform)) {
+          return json({ ok: false, error: "platform must be Instagram, Facebook, YouTube Shorts, X, or Telegram" }, 400);
+        }
+        if (!language) return json({ ok: false, error: "language is required" }, 400);
+
+        const candidates = await env.DB.prepare(
+          `SELECT a.id AS approval_id, a.content AS approval_content
+           FROM approvals a
+           WHERE a.status = 'approved'
+           ORDER BY a.updated_at DESC
+           LIMIT 100`
+        ).all();
+
+        const generated = [];
+        const skipped = [];
+        for (const candidate of (candidates.results || [])) {
+          if (generated.length >= limit) break;
+          let content = {};
+          try { content = JSON.parse(candidate.approval_content || "{}"); } catch {}
+          const assessment = content.ai_verification;
+          if (!assessment || assessment.recommendation !== "eligible_for_draft") continue;
+
+          const existing = await env.DB.prepare(
+            "SELECT id FROM ai_content_drafts WHERE approval_id = ? AND platform = ? AND language = ? LIMIT 1"
+          ).bind(candidate.approval_id, platform, language).first();
+          if (existing) {
+            skipped.push({ approvalId: candidate.approval_id, reason: "draft_already_exists", draftId: existing.id });
+            continue;
+          }
+
+          try {
+            const result = await generateAiDraft(env, candidate.approval_id, platform, language);
+            if (result.error) {
+              skipped.push({ approvalId: candidate.approval_id, reason: result.error });
+            } else {
+              generated.push(result.draft);
+            }
+          } catch (error) {
+            skipped.push({
+              approvalId: candidate.approval_id,
+              reason: String(error?.message || "generation_failed").slice(0, 180)
+            });
+          }
+        }
+
+        await writeLog(env, "ai.draft.batch_generated", "Batch AI draft generation completed.", {
+          platform, language, generated: generated.length, skipped: skipped.length
+        });
+        return json({
+          ok: true,
+          platform,
+          language,
+          generatedCount: generated.length,
+          skippedCount: skipped.length,
+          generated,
+          skipped,
+          message: "Drafts were created for eligible verified items only. Nothing was scheduled or published."
+        });
+      } catch (error) {
+        console.error("4FU AI batch draft generation failed:", String(error?.message || error).slice(0, 500));
+        return json({ ok: false, error: "Unable to generate batch drafts" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/ai/generate") {
       try {
         let body;
