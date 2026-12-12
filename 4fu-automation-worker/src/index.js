@@ -134,7 +134,9 @@ function normalizeNewsTitle(value = "") {
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .split(/\s+/)
-    .filter(word => word.length > 2 && ![
+    // Keep short numeric tokens (for example, dates and redeem-code days).
+    // They help distinguish recurring headlines published on different days.
+    .filter(word => (word.length > 2 || /^\d+$/.test(word)) && ![
       "the", "and", "for", "with", "from", "this", "that", "has",
       "have", "new", "latest", "update", "updates", "news", "official",
       "announced", "announcement", "today"
@@ -145,6 +147,14 @@ function newsTitleSimilarity(left, right) {
   const a = normalizeNewsTitle(left);
   const b = normalizeNewsTitle(right);
   if (a.length < 4 || b.length < 4) return 0;
+
+  const aNumbers = new Set(a.filter(word => /^\d+$/.test(word)));
+  const bNumbers = new Set(b.filter(word => /^\d+$/.test(word)));
+  // Never merge two numbered/date-specific headlines when their numeric
+  // identifiers conflict; prefer a missed merge over hiding distinct news.
+  if (aNumbers.size && bNumbers.size &&
+      (aNumbers.size !== bNumbers.size ||
+       [...aNumbers].some(number => !bNumbers.has(number)))) return 0;
 
   const aSet = new Set(a);
   const bSet = new Set(b);
