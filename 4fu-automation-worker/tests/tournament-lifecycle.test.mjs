@@ -18,7 +18,7 @@ class FixedDate extends Date {
   }
   static now() { return FIXED_NOW; }
 }
-const context = vm.createContext({ Date: FixedDate, console });
+const context = vm.createContext({ Date: FixedDate, URL, console });
 new vm.Script(executableSource + "\nglobalThis.__test = { verifyNewsItem, newsTitleSimilarity, findDuplicateNews };", {
   filename: "src/index.js"
 }).runInContext(context);
@@ -54,7 +54,7 @@ async function verify({ title, description = "", publishedAt = "2026-12-10T10:00
     region: "India",
     published_at: publishedAt,
     source_name: "Free Fire India Official",
-    feed_url: "https://example.test/feed"
+    feed_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC4AB0_ectRryjCF_ugD0U8w"
   };
   const db = {
     prepare(sql) {
