@@ -680,7 +680,10 @@ async function verifyNewsItem(env, approvalId) {
     const parsed = safeDate(value);
     return parsed && explicitSourceDates.includes(parsed) ? parsed : null;
   };
-  const tournamentLike = assessment.category === "tournament" || isTournamentLead({ title: item.title, description: item.description });
+  // Do not let broad esports/finals wording turn routine game updates into events.
+  // An explicit AI game_update classification takes precedence over keyword heuristics.
+  const tournamentLike = assessment.category === "tournament" ||
+    (assessment.category !== "game_update" && isTournamentLead({ title: item.title, description: item.description }));
   const onlyExplicitEventDate = tournamentLike && explicitSourceDates.length === 1 ? explicitSourceDates[0] : null;
   const eventStartDate = sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate;
   const eventEndDate = sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null);
@@ -699,6 +702,10 @@ async function verifyNewsItem(env, approvalId) {
     eventStatus = eventStartDate > todayUtc ? "upcoming" : "unknown";
   } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) eventStatus = "announced";
   else eventStatus = "unknown";
+  // A "result" label alone is not proof that a match/event has concluded.
+  // Require explicit outcome language; otherwise keep lifecycle status unknown.
+  const explicitResultEvidence = /\\b(?:results?|winner|won|defeated|standings|auction\\s+(?:completed|concludes|results)|completes?\\s+(?:the\\s+)?(?:player\\s+)?auction|champions?\\s+crowned)\\b/i.test(sourceText);
+  if (assessment.category === "result" && !explicitResultEvidence) eventStatus = "unknown";
   if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
   const missingInformation = Array.isArray(assessment.missing_information)
     ? assessment.missing_information.map(x => String(x).slice(0, 250))
