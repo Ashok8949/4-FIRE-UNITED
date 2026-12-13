@@ -146,6 +146,10 @@ function isNewsworthyFeedItem(item, source) {
   const text = title + " " + description;
   if (!title || /^untitled feed item$/i.test(title)) return false;
   if (source?.source_type !== "youtube_rss") return true;
+  // Reject clearly entertainment-led formats by title before checking keywords.
+  // This prevents an FFWS mention in a weekly vlog/reaction from making it news.
+  const routineFormat = /\b(?:weekly vlog|vlog|behind[- ]the[- ]scenes|day in the life|reaction video|fun(?:ny)? moments|best moments)\b/i;
+  if (routineFormat.test(title)) return false;
   const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
   const lowValue = /#shorts|\bshorts?\b|fun moments|funny moments|best moments|reaction|reacts|memes?|attitude|who.?s the better|comment karo|look changer|one tap|headshot montage|gameplay highlights/i;
   if (highValue.test(text)) return true;
