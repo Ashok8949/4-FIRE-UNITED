@@ -267,3 +267,44 @@ test("different numbered tournament editions are not merged", () => {
   );
   assert.equal(score, 0);
 });
+
+test("explicit multi-day tournament range preserves both dates and closed registration", async () => {
+  const v = await verify({
+    title: "National Cup 2026 — tournament schedule",
+    description: "The tournament runs from December 10, 2026 to December 11, 2026. Registration is closed.",
+    publishedAt: "2026-12-09T10:00:00Z",
+    assessment: makeAssessment({
+      event_start_date: "2026-12-10",
+      event_end_date: "2026-12-11",
+      registration_status: "closed"
+    })
+  });
+  assert.equal(v.event_start_date, "2026-12-10");
+  assert.equal(v.event_end_date, "2026-12-11");
+  assert.equal(v.event_status, "completed");
+  assert.equal(v.registration_status, "closed");
+  assert.equal(v.recommendation, "eligible_for_draft");
+});
+
+test("same tournament edition with punctuation differences is still a duplicate", async () => {
+  const result = await context.__test.findDuplicateNews(
+    {},
+    "Free Fire India Championship 2027: Grand Finals!",
+    [{ id: 77, title: "Free Fire India Championship 2027 - Grand Finals" }]
+  );
+  assert.equal(result.id, 77);
+  assert.ok(result.score >= 0.78);
+});
+
+test("closed registration wording is not mistaken for open registration", async () => {
+  const v = await verify({
+    title: "City Cup January 15, 2027",
+    description: "Registration is closed. The event starts January 15, 2027.",
+    assessment: makeAssessment({
+      event_start_date: "2027-01-15",
+      event_end_date: "2027-01-15",
+      registration_status: "open"
+    })
+  });
+  assert.equal(v.registration_status, "closed");
+});
