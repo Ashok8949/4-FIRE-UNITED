@@ -478,7 +478,13 @@ exports.telegramAdminGateway = onCall(
       }
       const baseUrl = WORKER_ADMIN_API_URL.value().trim().replace(/\\/+$/, "");
       const token = WORKER_ADMIN_API_TOKEN.value().trim();
-      if (!/^https:\\/\\//i.test(baseUrl) || !token) {
+      let parsedBaseUrl;
+      try {
+        parsedBaseUrl = new URL(baseUrl);
+      } catch (_) {
+        parsedBaseUrl = null;
+      }
+      if (!parsedBaseUrl || parsedBaseUrl.protocol !== "https:" || !token) {
         throw new HttpsError("failed-precondition", "Telegram admin gateway is not configured.");
       }
       let response;
