@@ -159,7 +159,7 @@ function isNewsworthyFeedItem(item, source) {
   const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
     /official/i.test(String(source?.source_name || ""));
   const officialTeaser = officialSource &&
-    /(?:something(?:'|’)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
+    /(?:something(?:'|\u2019)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
   if (officialTeaser) return true;
 
   const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
@@ -171,7 +171,7 @@ function isNewsworthyFeedItem(item, source) {
 
 function hasFutureEventDate(item, now = Date.now()) {
   const text = String(item.title || "") + " " + String(item.description || "");
-  const monthNames = "January|February|March|April|May|June|July|August|September|October|November|December";
+  const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
   const patterns = [
     new RegExp("\\b(?:" + monthNames + ")\\s+\\d{1,2}(?:,?\\s+20\\d{2})?\\b", "gi"),
     new RegExp("\\b\\d{1,2}\\s+(?:" + monthNames + ")(?:\\s+20\\d{2})?\\b", "gi"),
@@ -555,6 +555,48 @@ function parseModelJson(raw) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+function extractExplicitIsoDates(text = "", publishedAt = "") {
+  const value = String(text || "");
+  const found = new Set();
+  const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
+  const patterns = [
+    /\b(20\d{2})-(\d{2})-(\d{2})\b/g,
+    new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b", "gi"),
+    new RegExp("\\b(\\d{1,2})\\s+(" + monthNames + ")\\s+(20\\d{2})\\b", "gi")
+  ];
+  const monthNumber = name => String(["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(String(name).slice(0, 3).toLowerCase()) + 1).padStart(2, "0");
+  const addIfValid = iso => {
+    const date = new Date(iso + "T00:00:00Z");
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
+  };
+  for (const match of value.matchAll(patterns[0])) addIfValid(match[0]);
+  for (const match of value.matchAll(patterns[1])) addIfValid(match[3] + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0"));
+  for (const match of value.matchAll(patterns[2])) addIfValid(match[3] + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0"));
+
+  // Some official event posts state "December 13th" without a year.
+  // Resolve that explicit month/day only against the feed publication year,
+  // and only when the resulting date is within 45 days of publication.
+  const published = Date.parse(publishedAt || "");
+  if (Number.isFinite(published)) {
+    const publishedYear = new Date(published).getUTCFullYear();
+    const yearlessPatterns = [
+      new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b", "gi"),
+      new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + monthNames + ")\\b", "gi")
+    ];
+    for (const match of value.matchAll(yearlessPatterns[0])) {
+      const iso = publishedYear + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0");
+      const candidate = Date.parse(iso + "T00:00:00Z");
+      if (Number.isFinite(candidate) && Math.abs(candidate - published) <= 45 * 86400000) addIfValid(iso);
+    }
+    for (const match of value.matchAll(yearlessPatterns[1])) {
+      const iso = publishedYear + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0");
+      const candidate = Date.parse(iso + "T00:00:00Z");
+      if (Number.isFinite(candidate) && Math.abs(candidate - published) <= 45 * 86400000) addIfValid(iso);
+    }
+  }
+  return [...found].sort();
+}
+
 async function verifyNewsItem(env, approvalId) {
   const item = await env.DB.prepare(
     `SELECT a.id AS approval_id, a.status, a.content AS approval_content,
@@ -632,14 +674,60 @@ async function verifyNewsItem(env, approvalId) {
     const parsed = new Date(value + "T00:00:00Z");
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
   };
+  const sourceText = String(item.title || "") + " " + String(item.description || "");
+  const explicitSourceDates = extractExplicitIsoDates(sourceText, item.published_at);
+  const sourceBackedDate = value => {
+    const parsed = safeDate(value);
+    return parsed && explicitSourceDates.includes(parsed) ? parsed : null;
+  };
+  // Do not let broad esports/finals wording turn routine game updates into events.
+  // An explicit AI game_update classification takes precedence over keyword heuristics.
+  const tournamentLike = assessment.category === "tournament" ||
+    (assessment.category !== "game_update" && isTournamentLead({ title: item.title, description: item.description }));
+  const onlyExplicitEventDate = tournamentLike && explicitSourceDates.length === 1 ? explicitSourceDates[0] : null;
+  // Non-tournament categories must not inherit event dates supplied by the model,
+  // even when an unrelated game-update description contains a calendar date.
+  const eventStartDate = tournamentLike ? (sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate) : null;
+  const eventEndDate = tournamentLike ? (sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null)) : null;
+  const registrationDeadline = tournamentLike ? sourceBackedDate(assessment.registration_deadline) : null;
+  const explicitlyClosedRegistration = /registration\s+(?:is\s+)?closed|entries\s+closed|registration\s+has\s+closed|no\s+longer\s+accepting\s+(?:registrations|entries)/i.test(sourceText);
+  const registrationEvidence = /registration\s+(?:is\s+)?open|register\s+now|sign\s*up\s+now|entries\s+open|registration\s+(?:closes|ends)|last\s+date\s+to\s+register/i.test(sourceText) || explicitlyClosedRegistration;
+  let registrationStatus = tournamentLike && registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "not_announced";
+  if (tournamentLike && explicitlyClosedRegistration) registrationStatus = "closed";
+  else if (tournamentLike && !registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
+  if (registrationStatus === "open" && registrationDeadline && Date.parse(registrationDeadline + "T23:59:59Z") < Date.now()) registrationStatus = "closed";
   let eventStatus = eventStatuses.includes(assessment.event_status) ? assessment.event_status : "unknown";
-  const registrationStatus = registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "unknown";
-  const eventStartDate = safeDate(assessment.event_start_date);
-  const eventEndDate = safeDate(assessment.event_end_date);
-  const registrationDeadline = safeDate(assessment.registration_deadline);
-  const tournamentLike = assessment.category === "tournament" || isTournamentLead({ title: item.title, description: item.description });
-  if (tournamentLike && !eventStartDate && ["upcoming", "ongoing"].includes(eventStatus)) eventStatus = "unknown";
-  if (tournamentLike && (!eventStartDate || registrationStatus === "unknown")) assessment.recommendation = "human_review";
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  // Result publication requires an explicit source statement of a published
+  // outcome. Generic mentions of "results", "champion", or "winner" are not proof.
+  const explicitResultEvidence =
+    /\b(?:official\s+)?(?:final\s+)?(?:results?|standings)\s+(?:(?:are|were|have\s+been|has\s+been)\s+)?(?:published|announced|released|posted|confirmed)\b/i.test(sourceText) ||
+    /\b(?:published|announced|released|posted)\s+(?:the\s+)?(?:official\s+)?(?:final\s+)?(?:results?|standings)\b/i.test(sourceText) ||
+    /\b(?:winner|champion)\s+(?:has\s+been\s+)?(?:announced|confirmed)\b/i.test(sourceText) ||
+    /\b(?:champions?|winner)\s+(?:have\s+been\s+)?crowned\b/i.test(sourceText) ||
+    /\bauction\s+(?:completed|concludes|results)\b/i.test(sourceText) ||
+    /\bcompletes?\s+(?:the\s+)?(?:player\s+)?auction\b/i.test(sourceText) ||
+    /\b[A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3}\s+(?:won|defeated)\s+[A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3}\b/.test(sourceText);
+  if (!tournamentLike) eventStatus = "unknown";
+  else if (eventStartDate && eventEndDate) {
+    if (eventEndDate < todayUtc) eventStatus = explicitResultEvidence ? "results_published" : "completed";
+    else if (eventStartDate <= todayUtc && eventEndDate >= todayUtc) eventStatus = "ongoing";
+    else eventStatus = "upcoming";
+  } else if (eventStartDate) {
+    eventStatus = eventStartDate > todayUtc ? "upcoming" : "unknown";
+  } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) eventStatus = "announced";
+  else eventStatus = "unknown";
+  // A model category of "result" cannot override missing source evidence.
+  // Keep this guard for both tournament and result classifications.
+  if (assessment.category === "result" && !explicitResultEvidence) eventStatus = "unknown";
+  if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
+  const missingInformation = Array.isArray(assessment.missing_information)
+    ? assessment.missing_information.map(x => String(x).slice(0, 250))
+    : [];
+  if (tournamentLike && !eventStartDate) missingInformation.push("A confirmed event start date is not explicitly present in the source.");
+  if (tournamentLike && !eventEndDate) missingInformation.push("A confirmed event end date is not explicitly present in the source.");
+  if (tournamentLike && registrationStatus === "unknown") missingInformation.push("Registration status is not explicitly confirmed by the source.");
+  if (tournamentLike && registrationStatus === "not_announced") missingInformation.push("Registration opening details have not been announced in the supplied source.");
   const safeAssessment = {
     category: assessment.category,
     credibility: assessment.credibility,
@@ -647,7 +735,7 @@ async function verifyNewsItem(env, approvalId) {
     risk: assessment.risk,
     summary: String(assessment.summary || "").slice(0, 1200),
     key_facts: Array.isArray(assessment.key_facts) ? assessment.key_facts.map(x => String(x).slice(0, 300)).slice(0, 8) : [],
-    missing_information: Array.isArray(assessment.missing_information) ? assessment.missing_information.map(x => String(x).slice(0, 250)).slice(0, 8) : [],
+    missing_information: [...new Set(missingInformation)].slice(0, 8),
     event_status: eventStatus,
     event_start_date: eventStartDate,
     event_end_date: eventEndDate,
@@ -1202,6 +1290,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/sources") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try { body = await request.json(); } catch {
@@ -1241,6 +1330,7 @@ export default {
 
     const sourceStatusMatch = url.pathname.match(new RegExp("^/api/sources/([0-9]+)/status$"));
     if (request.method === "POST" && sourceStatusMatch) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try { body = await request.json(); } catch {
@@ -1267,6 +1357,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/sources/seed") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let added = 0;
         for (const source of OFFICIAL_SOURCES) {
@@ -1289,6 +1380,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/approvals/queue") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const added = await queueNewDiscoveries(env);
         const total = await env.DB.prepare(
@@ -1325,6 +1417,7 @@ export default {
 
     const approvalDecision = url.pathname.match(/^\/api\/approvals\/(\d+)\/decision$/);
     if (request.method === "POST" && approvalDecision) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const approvalId = Number(approvalDecision[1]);
         let body;
@@ -1373,6 +1466,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/news/verify/batch") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1450,6 +1544,7 @@ export default {
 
     const newsVerify = url.pathname.match(/^\/api\/news\/verify\/(\d+)$/);
     if (request.method === "POST" && newsVerify) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const approvalId = Number(newsVerify[1]);
         if (!Number.isSafeInteger(approvalId) || approvalId < 1) return json({ ok: false, error: "Invalid approval ID" }, 400);
@@ -1544,6 +1639,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/generate") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1595,6 +1691,7 @@ export default {
 
     const draftUpdate = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/update$/);
     if (request.method === "POST" && draftUpdate) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(draftUpdate[1]);
         let body;
@@ -1643,6 +1740,7 @@ export default {
 
     const draftDecision = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/decision$/);
     if (request.method === "POST" && draftDecision) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(draftDecision[1]);
         let body;
@@ -1693,6 +1791,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/schedule") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1779,6 +1878,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/discover") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const result = await pollSources(env);
         return json({ ok: true, discovery: result });
@@ -1794,6 +1894,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/meta/connect-url") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         await ensureMetaTables(env);
         if (!env.META_APP_ID || !env.META_CONFIG_ID) {
@@ -1836,6 +1937,7 @@ export default {
 
     const imageDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/image$/);
     if (request.method === "POST" && imageDraft) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(imageDraft[1]);
         if (!Number.isSafeInteger(draftId) || draftId < 1) {
@@ -1907,6 +2009,7 @@ export default {
 
     const mediaDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/media$/);
     if (request.method === "POST" && mediaDraft) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(mediaDraft[1]);
         const body = await request.json();
@@ -1928,6 +2031,7 @@ export default {
 
     const instagramPublish = url.pathname.match(/^\/api\/instagram\/publish\/(\d+)$/);
     if (request.method === "POST" && instagramPublish) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       const scheduledPostId = Number(instagramPublish[1]);
       if (!Number.isSafeInteger(scheduledPostId) || scheduledPostId < 1) return json({ ok: false, error: "Invalid scheduled post ID" }, 400);
       try {
@@ -1941,6 +2045,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/meta/verify") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         await ensureMetaTables(env);
         const connection = await env.DB.prepare(

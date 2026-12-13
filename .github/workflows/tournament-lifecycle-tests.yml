@@ -1,0 +1,36 @@
+name: Tournament lifecycle tests
+
+on:
+  push:
+    branches:
+      - feature/4fu-tournament-lifecycle-v1
+    paths:
+      - "4fu-automation-worker/src/**"
+      - "4fu-automation-worker/tests/**"
+      - ".github/workflows/tournament-lifecycle-tests.yml"
+  pull_request:
+    branches:
+      - feature/4fu-discovery-quality-v3
+    paths:
+      - "4fu-automation-worker/src/**"
+      - "4fu-automation-worker/tests/**"
+      - ".github/workflows/tournament-lifecycle-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tournament-lifecycle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 4fu-automation-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run tournament lifecycle regression tests
+        run: node --test tests/tournament-lifecycle.test.mjs
