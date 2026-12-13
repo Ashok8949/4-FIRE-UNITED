@@ -35,7 +35,7 @@ test("event reminders are scheduled once for the day before and event date", () 
     event_start_date: "2026-12-20",
     registration_status: "closed"
   });
-  assert.deepEqual(alerts.map(x => x.type), ["event_24h", "event_day"]);
+  assert.deepEqual(Array.from(alerts, x => x.type), ["event_24h", "event_day"]);
   assert.equal(alerts[0].dueAt, "2026-12-19T00:00:00.000Z");
   assert.equal(alerts[1].dueAt, "2026-12-20T00:00:00.000Z");
 });
@@ -48,7 +48,7 @@ test("open registration gets 72h, 24h and 6h deadline reminders", () => {
     registration_deadline: "2026-12-16"
   });
   assert.deepEqual(
-    alerts.filter(x => x.type.startsWith("registration_")).map(x => x.type),
+    Array.from(alerts.filter(x => x.type.startsWith("registration_")), x => x.type),
     ["registration_72h", "registration_24h", "registration_6h"]
   );
 });
