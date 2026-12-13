@@ -22,12 +22,14 @@ new vm.Script(
   { filename: "src/index.js" }
 ).runInContext(context);
 const { feedFreshness, isNewsworthyFeedItem, newsTitleSimilarity, hasFutureEventDate } = context.__test;
+function assertFreshness(actual, keep, reason) {
+  assert.equal(actual.keep, keep);
+  assert.equal(actual.reason, reason);
+}
 const isoDaysAgo = days => new Date(FIXED_NOW - days * 86400000).toISOString();
 
 test("feed freshness accepts a story inside the 30-day window", () => {
-  assert.deepEqual(feedFreshness({ title: "Patch notes", publishedAt: isoDaysAgo(29) }), {
-    keep: true, reason: "recent"
-  });
+  assertFreshness(feedFreshness({ title: "Patch notes", publishedAt: isoDaysAgo(29) }), true, "recent");
 });
 
 test("feed freshness accepts the exact 30-day boundary", () => {
@@ -35,9 +37,7 @@ test("feed freshness accepts the exact 30-day boundary", () => {
 });
 
 test("feed freshness rejects ordinary news older than 30 days", () => {
-  assert.deepEqual(feedFreshness({ title: "Old patch notes", publishedAt: isoDaysAgo(31) }), {
-    keep: false, reason: "stale_news"
-  });
+  assertFreshness(feedFreshness({ title: "Old patch notes", publishedAt: isoDaysAgo(31) }), false, "stale_news");
 });
 
 test("feed freshness rejects missing and invalid publication timestamps", () => {
@@ -47,9 +47,7 @@ test("feed freshness rejects missing and invalid publication timestamps", () => 
 
 test("feed freshness rejects publication timestamps more than one day in the future", () => {
   const future = new Date(FIXED_NOW + 2 * 86400000).toISOString();
-  assert.deepEqual(feedFreshness({ title: "Future-dated story", publishedAt: future }), {
-    keep: false, reason: "publish_date_in_future"
-  });
+  assertFreshness(feedFreshness({ title: "Future-dated story", publishedAt: future }), false, "publish_date_in_future");
 });
 
 test("older tournament announcement remains relevant when its event date is in the future", () => {
@@ -58,9 +56,7 @@ test("older tournament announcement remains relevant when its event date is in t
     description: "The tournament begins on December 20, 2026.",
     publishedAt: isoDaysAgo(45)
   };
-  assert.deepEqual(feedFreshness(item), {
-    keep: true, reason: "upcoming_tournament_announcement"
-  });
+  assertFreshness(feedFreshness(item), true, "upcoming_tournament_announcement");
 });
 
 test("old tournament story without a confirmed future date is rejected", () => {
