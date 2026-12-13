@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-12",
   "workers_dev": true,
   "observability": { "enabled": true },
+  "previews": {},
   "triggers": { "crons": ["*/15 * * * *"] },
   "ai": { "binding": "AI" },
   "d1_databases": [
