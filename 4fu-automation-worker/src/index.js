@@ -171,7 +171,7 @@ function isNewsworthyFeedItem(item, source) {
 
 function hasFutureEventDate(item, now = Date.now()) {
   const text = String(item.title || "") + " " + String(item.description || "");
-  const monthNames = "January|February|March|April|May|June|July|August|September|October|November|December";
+  const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
   const patterns = [
     new RegExp("\\b(?:" + monthNames + ")\\s+\\d{1,2}(?:,?\\s+20\\d{2})?\\b", "gi"),
     new RegExp("\\b\\d{1,2}\\s+(?:" + monthNames + ")(?:\\s+20\\d{2})?\\b", "gi"),
@@ -564,7 +564,7 @@ function extractExplicitIsoDates(text = "", publishedAt = "") {
     new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b", "gi"),
     new RegExp("\\b(\\d{1,2})\\s+(" + monthNames + ")\\s+(20\\d{2})\\b", "gi")
   ];
-  const monthNumber = name => String(["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(String(name).toLowerCase()) + 1).padStart(2, "0");
+  const monthNumber = name => String(["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(String(name).slice(0, 3).toLowerCase()) + 1).padStart(2, "0");
   const addIfValid = iso => {
     const date = new Date(iso + "T00:00:00Z");
     if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
