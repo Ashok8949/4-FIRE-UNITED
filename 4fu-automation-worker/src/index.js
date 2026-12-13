@@ -21,6 +21,12 @@ const OFFICIAL_SOURCES = [
     source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC7qTEluetD2pDB7lUBBlKuw",
   },
   {
+    source_name: "Free Fire India Esports Official YouTube",
+    source_type: "youtube_rss",
+    region: "India",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCuYSf8EuD8cqeEFITmvHXYQ",
+  },
+  {
     source_name: "TalkEsport Free Fire News",
     source_type: "rss",
     region: "India and Global",
@@ -1106,6 +1112,33 @@ export default {
       } catch (error) {
         console.error("4FU source add failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to add feed source" }, 500);
+      }
+    }
+
+    const sourceStatusMatch = url.pathname.match(/^\\/api\\/sources\\/(\\d+)\\/status$/);
+    if (request.method === "POST" && sourceStatusMatch) {
+      try {
+        let body;
+        try { body = await request.json(); } catch {
+          return json({ ok: false, error: "Request body must be valid JSON" }, 400);
+        }
+        if (typeof body?.enabled !== "boolean") {
+          return json({ ok: false, error: "enabled must be a boolean" }, 400);
+        }
+        const sourceId = Number(sourceStatusMatch[1]);
+        const updated = await env.DB.prepare(
+          "UPDATE source_registry SET enabled = ? WHERE id = ?"
+        ).bind(body.enabled ? 1 : 0, sourceId).run();
+        if ((updated.meta?.changes ?? 0) !== 1) {
+          return json({ ok: false, error: "Source not found" }, 404);
+        }
+        await writeLog(env, body.enabled ? "source.enabled" : "source.disabled",
+          body.enabled ? "A feed source was enabled." : "A feed source was disabled.",
+          { sourceId, enabled: body.enabled });
+        return json({ ok: true, sourceId, enabled: body.enabled });
+      } catch (error) {
+        console.error("4FU source status update failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to update source status" }, 500);
       }
     }
 
