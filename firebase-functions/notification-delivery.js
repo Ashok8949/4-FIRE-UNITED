@@ -33,12 +33,20 @@ function summarizeFcmResponses(responses) {
 
 function validateAdminPushInput(input) {
   const data = input && typeof input === "object" ? input : {};
-  const title = String(data.title || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 100);
-  const message = String(data.message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 500);
+  const clean = (value, limit) => Array.from(String(value || ""))
+      .map((character) => {
+        const code = character.charCodeAt(0);
+        return code < 32 || code === 127 ? " " : character;
+      }).join("").trim().slice(0, limit);
+  const title = clean(data.title, 100);
+  const message = clean(data.message, 500);
   const link = String(data.link || "/player-dashboard.html").trim();
   if (!title) throw new Error("title-required");
   if (!message) throw new Error("message-required");
-  if (!link.startsWith("/") || link.startsWith("//") || /[\\r\\n\\\\]/.test(link)) throw new Error("invalid-link");
+  if (!link.startsWith("/") || link.startsWith("//") ||
+      link.includes("\\") || link.includes("\n") || link.includes("\r")) {
+    throw new Error("invalid-link");
+  }
   return {title, message, link, target: "ALL"};
 }
 
