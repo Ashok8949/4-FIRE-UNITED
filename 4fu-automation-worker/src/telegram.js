@@ -2,7 +2,7 @@ const MAX_ALERTS_PER_RUN = 20;
 const MAX_MESSAGE_LENGTH = 3500;
 
 export function telegramConfiguration(env) {
-  const enabled = env.TELEGRAM_ENABLED === "true";
+  const enabled = env.TELEGRAM_ENABLED === "true" && env.TELEGRAM_LIVE_SEND === "true";
   const token = typeof env.TELEGRAM_BOT_TOKEN === "string" ? env.TELEGRAM_BOT_TOKEN.trim() : "";
   const chatIds = String(env.TELEGRAM_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
   return {
