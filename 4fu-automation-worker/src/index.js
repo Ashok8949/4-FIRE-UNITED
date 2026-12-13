@@ -385,17 +385,50 @@ async function pollSources(env) {
   return { checked, inserted, duplicates, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
 }
 
+// Prioritize recent, high-value newsroom leads before older queue entries.
+function newsAssessmentPriority(content = {}, approvalId = 0) {
+  const title = String(content.title || "");
+  const description = String(content.description || "");
+  const text = title + " " + description;
+  let score = 0;
+
+  if (/ffws|esports?|tournament|championship|qualifier|grand finals|league|cup|series/i.test(text)) score += 100;
+  if (/registration|sign.?up|entry open|qualifier dates|schedule|match dates/i.test(text)) score += 35;
+  if (/official announcement|announces?|reveals?|coming soon|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|redeem code/i.test(text)) score += 25;
+  if (/results?|champions?|standings|roster|transfer/i.test(text)) score += 20;
+  if (/rumou?r|leak|unconfirmed|alleged/i.test(text)) score -= 40;
+
+  const published = Date.parse(content.publishedAt || "");
+  if (Number.isFinite(published)) {
+    const ageDays = Math.max(0, (Date.now() - published) / 86400000);
+    score += Math.max(-30, 30 - ageDays);
+  } else {
+    score -= 20;
+  }
+
+  // Stable tie-breaker: newer approval IDs are generally later queue additions.
+  return { score, published: Number.isFinite(published) ? published : 0, approvalId: Number(approvalId) || 0 };
+}
+
 async function verifyPendingNewsBatch(env, limit = 2) {
   const candidates = await env.DB.prepare(
     `SELECT id, content FROM approvals
      WHERE status = 'pending'
-     ORDER BY created_at ASC
-     LIMIT 100`
+     ORDER BY created_at DESC
+     LIMIT 250`
   ).all();
 
   const assessed = [];
   const failed = [];
-  for (const candidate of (candidates.results || [])) {
+  const orderedCandidates = (candidates.results || []).slice().sort((a, b) => {
+    let ca = {}, cb = {};
+    try { ca = JSON.parse(a.content || "{}"); } catch {}
+    try { cb = JSON.parse(b.content || "{}"); } catch {}
+    const pa = newsAssessmentPriority(ca, a.id);
+    const pb = newsAssessmentPriority(cb, b.id);
+    return pb.score - pa.score || pb.published - pa.published || pb.approvalId - pa.approvalId;
+  });
+  for (const candidate of orderedCandidates) {
     if (assessed.length + failed.length >= Math.max(1, Math.min(2, limit))) break;
     let content = {};
     try { content = JSON.parse(candidate.content || "{}"); } catch {}
@@ -1308,14 +1341,22 @@ export default {
         const candidates = await env.DB.prepare(
           `SELECT id, content FROM approvals
            WHERE status = 'pending'
-           ORDER BY created_at ASC
-           LIMIT 100`
+           ORDER BY created_at DESC
+           LIMIT 250`
         ).all();
 
         const assessed = [];
         const failed = [];
         const skipped = [];
-        for (const candidate of (candidates.results || [])) {
+        const orderedCandidates = (candidates.results || []).slice().sort((a, b) => {
+          let ca = {}, cb = {};
+          try { ca = JSON.parse(a.content || "{}"); } catch {}
+          try { cb = JSON.parse(b.content || "{}"); } catch {}
+          const pa = newsAssessmentPriority(ca, a.id);
+          const pb = newsAssessmentPriority(cb, b.id);
+          return pb.score - pa.score || pb.published - pa.published || pb.approvalId - pa.approvalId;
+        });
+        for (const candidate of orderedCandidates) {
           if (assessed.length + failed.length >= limit) break;
           let priorContent = {};
           try { priorContent = JSON.parse(candidate.content || "{}"); } catch {}
