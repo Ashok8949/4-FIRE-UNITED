@@ -959,7 +959,7 @@ async function syncTournamentLifecycle(env) {
     const saved = await env.DB.prepare("SELECT id FROM tournament_events WHERE item_id = ? LIMIT 1").bind(event.item_id).first();
     if (!saved?.id) continue;
     tracked++;
-    if (event.recommendation === "reject" || event.approval_status === "rejected" || !event.event_start_date) continue;
+    if (event.recommendation === "reject" || event.approval_status !== "approved" || !event.event_start_date) continue;
     for (const alert of buildTournamentAlertSchedule(event)) {
       await env.DB.prepare(
         "INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO UPDATE SET due_at=excluded.due_at, message=excluded.message, status=CASE WHEN tournament_alerts.status='acknowledged' THEN 'acknowledged' ELSE 'pending' END"
