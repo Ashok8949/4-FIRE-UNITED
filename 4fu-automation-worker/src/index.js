@@ -690,7 +690,7 @@ async function verifyNewsItem(env, approvalId) {
   const eventStartDate = tournamentLike ? (sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate) : null;
   const eventEndDate = tournamentLike ? (sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null)) : null;
   const registrationDeadline = tournamentLike ? sourceBackedDate(assessment.registration_deadline) : null;
-  const registrationEvidence = /registration\s+(?:is\s+)?open|register\s+now|sign\s*up\s+now|entries\s+open|registration\s+(?:closes|ends)|last\s+date\s+to\s+register|registration\s+closed|entries\s+closed/i.test(sourceText);
+  const registrationEvidence = /registration\s+(?:is\s+)?open|register\s+now|sign\s*up\s+now|entries\s+open|registration\s+(?:closes|ends)|last\s+date\s+to\s+register|registration\s+(?:is\s+)?closed|entries\s+closed/i.test(sourceText);
   let registrationStatus = tournamentLike && registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "not_announced";
   if (tournamentLike && !registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
   if (registrationStatus === "open" && registrationDeadline && Date.parse(registrationDeadline + "T23:59:59Z") < Date.now()) registrationStatus = "closed";
