@@ -84,6 +84,21 @@ displayed Preview D1 database name is
 Preview database name, or any command that targets
 `4fu-automation-db`.
 
+Before running the checks below, set `$previewAdminToken` in the same
+PowerShell session using your existing secure method. Then, from the
+`4fu-automation-worker/` directory, run the bundled read-only smoke test:
+
+```powershell
+.\scripts\preview-smoke.ps1 -BaseUrl "https://85744f24-4fu-automation-worker.4fu-freefire.workers.dev"
+```
+
+The script reads `$previewAdminToken` from the calling PowerShell scope,
+never prints it, checks that unauthenticated protected routes return 401/403,
+and checks that the authenticated GET endpoints return valid JSON. It does
+not dispatch alerts, queue retries, write records, or run migrations. If a
+newer Cloudflare Preview URL is issued for the branch, replace only the
+`-BaseUrl` value.
+
 Verify these protected endpoints with a Preview admin token kept in a local
 PowerShell variable (never print it):
 
