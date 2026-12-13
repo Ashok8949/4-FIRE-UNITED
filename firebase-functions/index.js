@@ -30,326 +30,157 @@ setGlobalOptions({
 // ============================================
 
 exports.sendPushNotification = onDocumentCreated(
-    "notifications/{notificationId}",
+    {
+      document: "notifications/{notificationId}",
+      retry: true,
+    },
     async (event) => {
       const snapshot = event.data;
+      if (!snapshot) return;
+      const notification = snapshot.data() || {};
+      if (notification.type !== "push") return;
 
-      if (!snapshot) {
-        console.log("No notification data.");
-        return;
-      }
+      const db = admin.firestore();
+      const notificationId = String(event.params.notificationId || "");
+      if (!notificationId) return;
+      const logRef = db.collection("notificationDeliveryLogs").doc(notificationId);
+      const claimed = await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(logRef);
+        const data = current.exists ? current.data() : {};
+        if (data.status === "sent") return false;
+        const leaseUntil = data.processingUntil && data.processingUntil.toDate
+            ? data.processingUntil.toDate().getTime() : 0;
+        if (data.status === "processing" && leaseUntil > Date.now()) return false;
+        transaction.set(logRef, {
+          channel: "firebase_fcm",
+          status: "processing",
+          attempts: Number(data.attempts || 0) + 1,
+          processingUntil: admin.firestore.Timestamp.fromMillis(Date.now() + 300000),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, {merge: true});
+        return true;
+      });
+      if (!claimed) return;
 
-
-      const notification =
-            snapshot.data();
-
-
-      // Sirf push type notifications process karo
-      if (
-        notification.type !== "push"
-      ) {
-        console.log(
-            "Not a push notification.",
-        );
-
-        return;
-      }
-
-
-      const title =
-            notification.title ||
-            "4 FIRE UNITED";
-
-
-      const message =
-            notification.message ||
-            "";
-
-
-      const link =
-            notification.link ||
-            "/player-dashboard.html";
-
-
-      const target =
-            notification.target ||
-            "ALL";
-
-
-      console.log(
-          "📨 Push request:",
-          {
-            title,
-            target,
+      const saveDelivery = async (summary, extra = {}) => {
+        const record = {
+          ...summary,
+          ...extra,
+          attempts: admin.firestore.FieldValue.increment(0),
+          processingUntil: admin.firestore.FieldValue.delete(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        await logRef.set(record, {merge: true});
+        await snapshot.ref.set({
+          delivery: {
+            ...summary,
+            ...extra,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
-      );
-
-
-      // ========================================
-      // GET FCM TOKENS
-      // ========================================
-
-      let tokenQuery =
-            admin
-                .firestore()
-                .collection("fcmTokens");
-
-
-      if (
-        target !== "ALL"
-      ) {
-        const playerDoc =
-                await admin
-                    .firestore()
-                    .collection("players")
-                    .doc(target)
-                    .get();
-
-
-        if (
-          !playerDoc.exists
-        ) {
-          console.log(
-              "Player not found:",
-              target,
-          );
-
-          return;
-        }
-
-
-        const player =
-                playerDoc.data();
-
-
-        const playerEmail =
-                player.loginEmail;
-
-
-        if (!playerEmail) {
-          console.log(
-              "Player has no loginEmail.",
-          );
-
-          return;
-        }
-
-
-        tokenQuery =
-                tokenQuery.where(
-                    "playerEmail",
-                    "==",
-                    playerEmail,
-                );
-      }
-
-
-      const tokenSnapshot =
-            await tokenQuery.get();
-
-
-      if (
-        tokenSnapshot.empty
-      ) {
-        console.log(
-            "No FCM tokens found.",
-        );
-
-        return;
-      }
-
-
-      // ========================================
-      // COLLECT TOKENS
-      // ========================================
-
-      const tokens = [];
-
-
-      tokenSnapshot.forEach(
-          (doc) => {
-            const data =
-                    doc.data();
-
-
-            if (
-              data.token
-            ) {
-              tokens.push(
-                  data.token,
-              );
-            }
-          },
-      );
-
-
-      if (
-        tokens.length === 0
-      ) {
-        console.log(
-            "No valid tokens.",
-        );
-
-        return;
-      }
-
-
-      console.log(
-          `📱 Sending to ${tokens.length} device(s)`,
-      );
-
-
-      // ========================================
-      // FCM MESSAGE
-      // ========================================
-
-      const multicastMessage = {
-
-        notification: {
-
-          title: title,
-
-          body: message,
-
-        },
-
-
-        data: {
-
-          title: title,
-
-          body: message,
-
-          url: link,
-
-        },
-
-
-        webpush: {
-
-          notification: {
-
-            title: title,
-
-            body: message,
-
-            icon:
-                        "/images/logo/logo.png",
-
-            badge:
-                        "/images/logo/logo.png",
-
-            tag:
-                        "4fu-notification",
-
-            renotify:
-                        true,
-
-          },
-
-
-          fcmOptions: {
-
-            link:
-                        link,
-
-          },
-
-        },
-
-
-        tokens: tokens,
-
+        }, {merge: true});
       };
 
+      try {
+        const title = String(notification.title || "4 FIRE UNITED").slice(0, 100);
+        const message = String(notification.message || "").slice(0, 500);
+        const link = String(notification.link || "/player-dashboard.html");
+        const target = String(notification.target || "ALL");
 
-      // ========================================
-      // SEND
-      // ========================================
+        let tokenQuery = db.collection("fcmTokens");
+        if (target !== "ALL") {
+          const playerDoc = await db.collection("players").doc(target).get();
+          if (!playerDoc.exists) {
+            await saveDelivery({
+              provider: "firebase_fcm", status: "skipped",
+              attemptedCount: 0, successCount: 0, failureCount: 0,
+              errorCodes: {},
+            }, {reason: "target_player_not_found"});
+            return;
+          }
+          const playerEmail = playerDoc.data()?.loginEmail;
+          if (!playerEmail) {
+            await saveDelivery({
+              provider: "firebase_fcm", status: "skipped",
+              attemptedCount: 0, successCount: 0, failureCount: 0,
+              errorCodes: {},
+            }, {reason: "target_player_has_no_login_email"});
+            return;
+          }
+          tokenQuery = tokenQuery.where("playerEmail", "==", playerEmail);
+        }
 
-      const response =
-            await admin
-                .messaging()
-                .sendEachForMulticast(
-                    multicastMessage,
-                );
+        const tokenSnapshot = await tokenQuery.get();
+        const tokenDocs = tokenSnapshot.docs.filter((doc) => doc.data()?.token);
+        const tokens = tokenDocs.map((doc) => String(doc.data().token));
+        if (tokens.length === 0) {
+          await saveDelivery({
+            provider: "firebase_fcm", status: "skipped",
+            attemptedCount: 0, successCount: 0, failureCount: 0,
+            errorCodes: {},
+          }, {reason: "no_registered_devices"});
+          return;
+        }
 
-
-      console.log(
-          "✅ FCM sent:",
-          response.successCount,
-      );
-
-
-      console.log(
-          "❌ FCM failed:",
-          response.failureCount,
-      );
-
-
-      // ========================================
-      // DELETE INVALID TOKENS
-      // ========================================
-
-      const batch =
-            admin
-                .firestore()
-                .batch();
-
-
-      let deleteCount = 0;
-
-
-      response.responses.forEach(
-          (result, index) => {
-            if (
-              !result.success
-            ) {
-              const errorCode =
-                        result.error &&
-                        result.error.code;
-
-
-              if (
-                errorCode ===
-                        "messaging/registration-token-not-registered" ||
-                        errorCode ===
-                        "messaging/invalid-registration-token"
-              ) {
-                const token =
-                            tokens[index];
-
-
-                const tokenDoc =
-                            tokenSnapshot.docs.find(
-                                (doc) =>
-                                  doc.data()
-                                      .token ===
-                                    token,
-                            );
-
-
-                if (tokenDoc) {
-                  batch.delete(
-                      tokenDoc.ref,
-                  );
-
-                  deleteCount++;
-                }
-              }
+        const {chunkTokens, summarizeFcmResponses} = require("./notification-delivery");
+        const allResponses = [];
+        const invalidTokens = new Set();
+        const batches = chunkTokens(tokens);
+        for (const tokenBatch of batches) {
+          const multicastMessage = {
+            notification: {title, body: message},
+            data: {title, body: message, url: link},
+            webpush: {
+              notification: {
+                title, body: message,
+                icon: "/images/logo/logo.png",
+                badge: "/images/logo/logo.png",
+                tag: "4fu-notification-" + notificationId,
+                renotify: false,
+              },
+              fcmOptions: {link},
+            },
+            tokens: tokenBatch,
+          };
+          const response = await admin.messaging().sendEachForMulticast(multicastMessage);
+          response.responses.forEach((result, index) => {
+            allResponses.push(result);
+            const code = result.error && result.error.code;
+            if (code === "messaging/registration-token-not-registered" ||
+                code === "messaging/invalid-registration-token") {
+              invalidTokens.add(tokenBatch[index]);
             }
-          },
-      );
+          });
+        }
 
-
-      if (
-        deleteCount > 0
-      ) {
-        await batch.commit();
-
-        console.log(
-            `🗑️ Removed ${deleteCount} invalid token(s).`,
-        );
+        const summary = summarizeFcmResponses(allResponses);
+        if (invalidTokens.size > 0) {
+          const invalidDocs = tokenDocs.filter((doc) => invalidTokens.has(String(doc.data().token)));
+          for (let offset = 0; offset < invalidDocs.length; offset += 400) {
+            const batch = db.batch();
+            invalidDocs.slice(offset, offset + 400).forEach((doc) => batch.delete(doc.ref));
+            await batch.commit();
+          }
+        }
+        await saveDelivery(summary, {
+          target,
+          invalidTokenCount: invalidTokens.size,
+          completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        console.log("4FU FCM delivery:", {
+          notificationId,
+          status: summary.status,
+          attempted: summary.attemptedCount,
+          sent: summary.successCount,
+          failed: summary.failureCount,
+        });
+      } catch (error) {
+        const code = String(error && error.code || "messaging/unknown-error").slice(0, 100);
+        await saveDelivery({
+          provider: "firebase_fcm", status: "failed",
+          attemptedCount: 0, successCount: 0, failureCount: 0,
+          errorCodes: {[code]: 1},
+        }, {reason: "provider_request_failed"});
+        throw error;
       }
     },
 );
