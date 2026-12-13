@@ -476,7 +476,8 @@ exports.telegramAdminGateway = onCall(
         const code = error.message === "dispatch-confirmation-required" ? "failed-precondition" : "invalid-argument";
         throw new HttpsError(code, "Invalid Telegram administration request.");
       }
-      const baseUrl = WORKER_ADMIN_API_URL.value().trim().replace(/\\/+$/, "");
+      let baseUrl = WORKER_ADMIN_API_URL.value().trim();
+      while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
       const token = WORKER_ADMIN_API_TOKEN.value().trim();
       let parsedBaseUrl;
       try {
