@@ -1023,14 +1023,11 @@ export default {
         const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 50));
         const region = String(url.searchParams.get("region") || "").trim().slice(0, 80);
         const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+        // Fetch a bounded candidate set, then parse dates in JavaScript. SQLite
+        // julianday() does not understand all valid RSS/RFC-822 date strings.
         const result = await env.DB.prepare(
           `SELECT d.id, d.source_id, d.item_type, d.region, d.title, d.description,
                   d.content_url, d.published_at, d.status,
-                  CASE
-                    WHEN d.published_at IS NULL OR julianday(d.published_at) IS NULL THEN 'undated_review'
-                    WHEN julianday(d.published_at) >= julianday('now', '-30 days') THEN 'recent'
-                    ELSE 'archive'
-                  END AS freshness_label,
                   sr.source_name,
                   a.id AS approval_id, a.status AS approval_status
            FROM discovered_items d
@@ -1038,16 +1035,24 @@ export default {
            LEFT JOIN approvals a ON a.item_id = d.id
            WHERE (? = '' OR d.region = ?)
              AND (? = '' OR d.title LIKE ? OR d.description LIKE ?)
-           ORDER BY
-             CASE
-               WHEN d.published_at IS NOT NULL AND julianday(d.published_at) >= julianday('now', '-30 days') THEN 0
-               ELSE 1
-             END ASC,
-             julianday(d.published_at) DESC,
-             d.id DESC
-           LIMIT ?`
-        ).bind(region, region, search, "%" + search + "%", "%" + search + "%", limit).all();
-        return json({ ok: true, discoveries: result.results || [] });
+           LIMIT 400`
+        ).bind(region, region, search, "%" + search + "%", "%" + search + "%").all();
+        const now = Date.now();
+        const discoveries = (result.results || []).map(item => {
+          const published = Date.parse(item.published_at || "");
+          return {
+            ...item,
+            freshness_label: !Number.isFinite(published)
+              ? "undated_review"
+              : published >= now - NEWS_FRESHNESS_DAYS * 86400000
+                ? "recent"
+                : "archive",
+            _published_sort: Number.isFinite(published) ? published : -Infinity
+          };
+        }).sort((a, b) =>
+          b._published_sort - a._published_sort || Number(b.id) - Number(a.id)
+        ).slice(0, limit).map(({ _published_sort, ...item }) => item);
+        return json({ ok: true, discoveries });
       } catch (error) {
         console.error("4FU discoveries list failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to load discovered news" }, 500);
