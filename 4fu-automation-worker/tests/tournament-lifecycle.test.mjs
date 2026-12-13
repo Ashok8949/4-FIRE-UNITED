@@ -142,7 +142,7 @@ test("past registration deadline closes an AI-reported open registration", async
   });
   assert.equal(v.registration_status, "closed");
   assert.equal(v.event_status, "upcoming");
-  assert.equal(v.recommendation, "human_review");
+  assert.equal(v.recommendation, "eligible_for_draft");
 });
 
 test("explicit closing-soon registration evidence is preserved", async () => {
