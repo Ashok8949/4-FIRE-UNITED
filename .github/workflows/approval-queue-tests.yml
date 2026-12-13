@@ -7,15 +7,22 @@ on:
       - feature/4fu-telegram-notification-delivery
       - feature/4fu-tournament-operations
       - feature/4fu-telegram-results-admin-controls
+      - feature/4fu-notification-admin-dashboard
     paths:
       - "4fu-automation-worker/src/**"
       - "firebase-functions/**"
+      - "admin/challenge-registrations.html"
+      - "admin/dashboard.html"
+      - "admin/js/telegram-deliveries.js"
+      - "admin/telegram-deliveries.html"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
   pull_request:
     branches:
       - feature/4fu-editorial-quality-engine
       - feature/4fu-telegram-notification-delivery
+      - feature/4fu-telegram-results-admin-controls
+      - feature/4fu-notification-admin-dashboard
     paths:
       - "4fu-automation-worker/src/**"
       - "firebase-functions/**"
