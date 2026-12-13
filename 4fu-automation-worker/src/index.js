@@ -578,7 +578,7 @@ async function verifyNewsItem(env, approvalId) {
   const eventStatuses = ["announced", "registration_open", "registration_closing_soon", "upcoming", "ongoing", "completed", "results_published", "unknown"];
   const registrationStatuses = ["not_announced", "not_open", "open", "closing_soon", "closed", "unknown"];
   const safeDate = value => {
-    if (typeof value !== "string" || !/^20\\d{2}-\\d{2}-\\d{2}$/.test(value)) return null;
+    if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return null;
     const parsed = new Date(value + "T00:00:00Z");
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
   };
