@@ -1339,6 +1339,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/approvals/queue") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const added = await queueNewDiscoveries(env);
         const total = await env.DB.prepare(
@@ -1375,6 +1376,7 @@ export default {
 
     const approvalDecision = url.pathname.match(/^\/api\/approvals\/(\d+)\/decision$/);
     if (request.method === "POST" && approvalDecision) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const approvalId = Number(approvalDecision[1]);
         let body;
@@ -1423,6 +1425,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/news/verify/batch") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1500,6 +1503,7 @@ export default {
 
     const newsVerify = url.pathname.match(/^\/api\/news\/verify\/(\d+)$/);
     if (request.method === "POST" && newsVerify) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const approvalId = Number(newsVerify[1]);
         if (!Number.isSafeInteger(approvalId) || approvalId < 1) return json({ ok: false, error: "Invalid approval ID" }, 400);
@@ -1829,6 +1833,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/discover") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const result = await pollSources(env);
         return json({ ok: true, discovery: result });
