@@ -14,3 +14,6 @@ The callable fails closed for users outside the allowlist and if the Worker URL/
 The dashboard supports status/list, queueing retry for failed Worker deliveries, and an explicitly confirmed dispatch request. Dispatch can send real Telegram messages, but the Worker independently requires both `TELEGRAM_ENABLED=true` and `TELEGRAM_LIVE_SEND=true`. A queued retry does not send immediately.
 
 No secrets are configured and no Firebase Functions deployment is performed by this change.
+
+
+For the full staged deployment, Preview verification, and end-to-end acceptance checklist, see [OPERATIONS.md](./OPERATIONS.md). The deployment guide intentionally separates Preview validation from any production rollout.
