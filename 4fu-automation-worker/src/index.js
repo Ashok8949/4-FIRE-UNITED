@@ -1115,7 +1115,7 @@ export default {
       }
     }
 
-    const sourceStatusMatch = url.pathname.match(/^\\/api\\/sources\\/(\\d+)\\/status$/);
+    const sourceStatusMatch = url.pathname.match(/^\/api\/sources\/(\d+)\/status$/);
     if (request.method === "POST" && sourceStatusMatch) {
       try {
         let body;
