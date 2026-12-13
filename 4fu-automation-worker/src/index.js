@@ -1442,7 +1442,8 @@ function buildTelegramAlertMessage(alert) {
   const region = String(alert.region || "Global").replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
   const date = String(alert.event_start_date || "Date to be confirmed").slice(0, 30);
   const source = typeof alert.source_url === "string" && /^https:\/\//i.test(alert.source_url) ? alert.source_url.slice(0, 500) : "";
-  return ["4FU TOURNAMENT UPDATE", title, message, "Region: " + region, "Event date: " + date, source ? "Source: " + source : ""]
+  const heading = alert.alert_type === "result_confirmed" ? "4FU RESULTS CONFIRMED" : "4FU TOURNAMENT UPDATE";
+  return [heading, title, message, "Region: " + region, "Event date: " + date, source ? "Source: " + source : ""]
     .filter(Boolean).join("\n").slice(0, MAX_MESSAGE_LENGTH);
 }
 
@@ -1631,13 +1632,18 @@ export default {
           return json({ ok: false, error: "decision must be confirmed or rejected" }, 400);
         }
         const id = Number(tournamentResultDecision[1]);
-        const existing = await env.DB.prepare("SELECT id, result_review_status FROM tournament_events WHERE id = ? LIMIT 1").bind(id).first();
+        const existing = await env.DB.prepare("SELECT id, title, region, event_start_date, source_url, result_review_status FROM tournament_events WHERE id = ? LIMIT 1").bind(id).first();
         if (!existing) return json({ ok: false, error: "Tournament not found" }, 404);
         if (decision === "confirmed" && existing.result_review_status !== "source_evidence_found") {
           return json({ ok: false, error: "Source-backed result evidence is required before human confirmation" }, 409);
         }
         await env.DB.prepare("UPDATE tournament_events SET result_review_status = ?, updated_at = ? WHERE id = ?")
           .bind(decision === "confirmed" ? "human_confirmed" : "rejected", new Date().toISOString(), id).run();
+        if (decision === "confirmed") {
+          const resultMessage = "Source-backed tournament results have been confirmed by an administrator.";
+          await env.DB.prepare("INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, 'result_confirmed', ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO NOTHING")
+            .bind(id, new Date().toISOString(), resultMessage, new Date().toISOString()).run();
+        }
         await writeLog(env, "tournament.result_" + decision, "Tournament result review was " + decision + ".", { tournamentId: id });
         return json({ ok: true, tournamentId: id, resultReviewStatus: decision === "confirmed" ? "human_confirmed" : "rejected" });
       } catch (error) {
@@ -2553,6 +2559,41 @@ export default {
       } catch (error) {
         console.error("4FU Telegram status failed:", String(error?.message || error).slice(0, 200));
         return json({ ok: false, error: "Unable to read Telegram delivery status" }, 500);
+      }
+    }
+
+
+    if (request.method === "GET" && url.pathname === "/api/telegram/deliveries") {
+      try {
+        await ensureDeliveryTable(env);
+        const requestedStatus = String(url.searchParams.get("status") || "all");
+        const status = ["pending", "sent", "failed", "all"].includes(requestedStatus) ? requestedStatus : "all";
+        const requested = Number(url.searchParams.get("limit") || 100);
+        const limit = Math.max(1, Math.min(200, Number.isFinite(requested) ? Math.floor(requested) : 100));
+        const result = await env.DB.prepare("SELECT id, alert_id, status, attempts, next_attempt_at, telegram_message_id, last_error, created_at, updated_at FROM telegram_alert_deliveries WHERE (? = 'all' OR status = ?) ORDER BY updated_at DESC LIMIT ?")
+          .bind(status, status, limit).all();
+        return json({ ok: true, deliveries: result.results || [] });
+      } catch (error) {
+        console.error("4FU Telegram deliveries failed:", String(error?.message || error).slice(0, 200));
+        return json({ ok: false, error: "Unable to list Telegram deliveries" }, 500);
+      }
+    }
+
+    const telegramRetry = url.pathname.match(/^\/api\/telegram\/deliveries\/(\d+)\/retry$/);
+    if (request.method === "POST" && telegramRetry) {
+      try {
+        await ensureDeliveryTable(env);
+        const id = Number(telegramRetry[1]);
+        const delivery = await env.DB.prepare("SELECT id, status FROM telegram_alert_deliveries WHERE id = ? LIMIT 1").bind(id).first();
+        if (!delivery) return json({ ok: false, error: "Delivery not found" }, 404);
+        if (delivery.status !== "failed") return json({ ok: false, error: "Only permanently failed deliveries can be manually retried" }, 409);
+        await env.DB.prepare("UPDATE telegram_alert_deliveries SET status = 'pending', next_attempt_at = ?, last_error = NULL, updated_at = ? WHERE id = ?")
+          .bind(new Date().toISOString(), new Date().toISOString(), id).run();
+        await writeLog(env, "telegram.delivery.retry", "Administrator queued a failed Telegram delivery for manual retry.", { deliveryId: id });
+        return json({ ok: true, deliveryId: id, status: "pending" });
+      } catch (error) {
+        console.error("4FU Telegram retry failed:", String(error?.message || error).slice(0, 200));
+        return json({ ok: false, error: "Unable to retry Telegram delivery" }, 500);
       }
     }
 
