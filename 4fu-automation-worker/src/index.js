@@ -150,7 +150,15 @@ function isNewsworthyFeedItem(item, source) {
   // This prevents an FFWS mention in a weekly vlog/reaction from making it news.
   const routineFormat = /\b(?:weekly vlog|vlog|behind[- ]the[- ]scenes|day in the life|reaction video|fun(?:ny)? moments|best moments)\b/i;
   if (routineFormat.test(title)) return false;
-  const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
+
+  // Official seasonal/event teasers can be newsroom-worthy even when uploaded
+  // as Shorts and even when their title uses promotional wording.
+  const officialSource = /official/i.test(String(source?.source_name || ""));
+  const officialTeaser = officialSource &&
+    /(?:something(?:'|’)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
+  if (officialTeaser) return true;
+
+  const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
   const lowValue = /#shorts|\bshorts?\b|fun moments|funny moments|best moments|reaction|reacts|memes?|attitude|who.?s the better|comment karo|look changer|one tap|headshot montage|gameplay highlights/i;
   if (highValue.test(text)) return true;
   if (lowValue.test(text)) return false;
@@ -262,6 +270,7 @@ async function pollSources(env) {
   let checked = 0;
   let inserted = 0;
   let duplicates = 0;
+  let lowRelevanceSkipped = 0;
   let staleSkipped = 0;
   let undatedSkipped = 0;
   let upcomingTournamentKept = 0;
@@ -289,8 +298,8 @@ async function pollSources(env) {
 
       for (const item of items) {
         if (!isNewsworthyFeedItem(item, source)) {
-          staleSkipped++;
-          await writeLog(env, "discovery.low_relevance_skipped", "A low-relevance YouTube clip was excluded from the newsroom queue.", {
+          lowRelevanceSkipped++;
+          await writeLog(env, "discovery.low_relevance_skipped", "A low-relevance feed item was excluded from the newsroom queue.", {
             sourceId: source.id, sourceName: source.source_name, title: String(item.title || "").slice(0, 240), url: item.url
           });
           continue;
@@ -384,9 +393,9 @@ async function pollSources(env) {
   }
 
   await writeLog(env, "discovery.completed", "Source discovery cycle completed.", {
-    checked, inserted, duplicates, staleSkipped, undatedSkipped, upcomingTournamentKept, errors: errors.length,
+    checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors: errors.length,
   });
-  return { checked, inserted, duplicates, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
+  return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
 }
 
 // Prioritize recent, high-value newsroom leads before older queue entries.
