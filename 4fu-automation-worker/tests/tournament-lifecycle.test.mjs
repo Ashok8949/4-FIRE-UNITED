@@ -18,7 +18,7 @@ class FixedDate extends Date {
   }
   static now() { return FIXED_NOW; }
 }
-const context = vm.createContext({ Date: FixedDate, console });
+const context = vm.createContext({ Date: FixedDate, URL, console });
 new vm.Script(executableSource + "\nglobalThis.__test = { verifyNewsItem, newsTitleSimilarity, findDuplicateNews };", {
   filename: "src/index.js"
 }).runInContext(context);
