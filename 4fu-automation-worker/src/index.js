@@ -558,7 +558,7 @@ function parseModelJson(raw) {
 function extractExplicitIsoDates(text = "", publishedAt = "") {
   const value = String(text || "");
   const found = new Set();
-  const monthNames = "January|February|March|April|May|June|July|August|September|October|November|December";
+  const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
   const patterns = [
     /\b(20\d{2})-(\d{2})-(\d{2})\b/g,
     new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b", "gi"),
