@@ -698,18 +698,27 @@ async function verifyNewsItem(env, approvalId) {
   if (registrationStatus === "open" && registrationDeadline && Date.parse(registrationDeadline + "T23:59:59Z") < Date.now()) registrationStatus = "closed";
   let eventStatus = eventStatuses.includes(assessment.event_status) ? assessment.event_status : "unknown";
   const todayUtc = new Date().toISOString().slice(0, 10);
+  // Result publication requires an explicit source statement of a published
+  // outcome. Generic mentions of "results", "champion", or "winner" are not proof.
+  const explicitResultEvidence =
+    /\b(?:official\s+)?(?:final\s+)?(?:results?|standings)\s+(?:have\s+been\s+)?(?:published|announced|released|posted|confirmed)\b/i.test(sourceText) ||
+    /\b(?:published|announced|released|posted)\s+(?:the\s+)?(?:official\s+)?(?:final\s+)?(?:results?|standings)\b/i.test(sourceText) ||
+    /\b(?:winner|champion)\s+(?:has\s+been\s+)?(?:announced|confirmed)\b/i.test(sourceText) ||
+    /\b(?:champions?|winner)\s+(?:have\s+been\s+)?crowned\b/i.test(sourceText) ||
+    /\bauction\s+(?:completed|concludes|results)\b/i.test(sourceText) ||
+    /\bcompletes?\s+(?:the\s+)?(?:player\s+)?auction\b/i.test(sourceText) ||
+    /\b[A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3}\s+(?:won|defeated)\s+[A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3}\b/.test(sourceText);
   if (!tournamentLike) eventStatus = "unknown";
   else if (eventStartDate && eventEndDate) {
-    if (eventEndDate < todayUtc) eventStatus = /results?|champion|winner|standings/i.test(sourceText) ? "results_published" : "completed";
+    if (eventEndDate < todayUtc) eventStatus = explicitResultEvidence ? "results_published" : "completed";
     else if (eventStartDate <= todayUtc && eventEndDate >= todayUtc) eventStatus = "ongoing";
     else eventStatus = "upcoming";
   } else if (eventStartDate) {
     eventStatus = eventStartDate > todayUtc ? "upcoming" : "unknown";
   } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) eventStatus = "announced";
   else eventStatus = "unknown";
-  // A "result" label alone is not proof that a match/event has concluded.
-  // Require explicit outcome language; otherwise keep lifecycle status unknown.
-  const explicitResultEvidence = /\b(?:results?|winner|won|defeated|standings|auction\s+(?:completed|concludes|results)|completes?\s+(?:the\s+)?(?:player\s+)?auction|champions?\s+crowned)\b/i.test(sourceText);
+  // A model category of "result" cannot override missing source evidence.
+  // Keep this guard for both tournament and result classifications.
   if (assessment.category === "result" && !explicitResultEvidence) eventStatus = "unknown";
   if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
   const missingInformation = Array.isArray(assessment.missing_information)
