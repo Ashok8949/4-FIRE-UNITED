@@ -19,7 +19,7 @@ class FixedDate extends Date {
   static now() { return FIXED_NOW; }
 }
 const context = vm.createContext({ Date: FixedDate, console });
-new vm.Script(executableSource + "\nglobalThis.__test = { verifyNewsItem };", {
+new vm.Script(executableSource + "\nglobalThis.__test = { verifyNewsItem, newsTitleSimilarity, findDuplicateNews };", {
   filename: "src/index.js"
 }).runInContext(context);
 const verifyNewsItem = context.__test.verifyNewsItem;
@@ -208,4 +208,62 @@ test("yearless ordinal date is resolved only against nearby publication year", a
   });
   assert.equal(v.event_start_date, "2026-12-13");
   assert.equal(v.event_status, "ongoing");
+});
+
+
+test("explicitly closed registration stays closed for a future event", async () => {
+  const v = await verify({
+    title: "City Cup dates January 15, 2027",
+    description: "Registration is closed. The event starts January 15, 2027.",
+    assessment: makeAssessment({
+      event_start_date: "2027-01-15",
+      event_end_date: "2027-01-15",
+      registration_status: "closed"
+    })
+  });
+  assert.equal(v.event_status, "upcoming");
+  assert.equal(v.registration_status, "closed");
+  assert.equal(v.recommendation, "human_review");
+});
+
+test("multiple source dates are not guessed as a single event date", async () => {
+  const v = await verify({
+    title: "City Cup announcement",
+    description: "Registration opens December 20, 2026. Finals are January 15, 2027.",
+    assessment: makeAssessment({
+      event_start_date: null,
+      event_end_date: null,
+      registration_status: "unknown"
+    })
+  });
+  assert.equal(v.event_start_date, null);
+  assert.equal(v.event_end_date, null);
+  assert.equal(v.event_status, "unknown");
+  assert.equal(v.recommendation, "human_review");
+});
+
+test("duplicate tournament headlines are matched for enrichment", async () => {
+  const result = await context.__test.findDuplicateNews(
+    {},
+    "Free Fire India Championship 2027 Grand Finals",
+    [{ id: 42, title: "Free Fire India Championship 2027 - Grand Finals" }]
+  );
+  assert.equal(result.id, 42);
+  assert.ok(result.score >= 0.78);
+});
+
+test("different seasonal tournament editions are not merged", () => {
+  const score = context.__test.newsTitleSimilarity(
+    "Asia Invitational Summer",
+    "Asia Invitational Fall"
+  );
+  assert.equal(score, 0);
+});
+
+test("different numbered tournament editions are not merged", () => {
+  const score = context.__test.newsTitleSimilarity(
+    "Campus Cup Season 2",
+    "Campus Cup Season 3"
+  );
+  assert.equal(score, 0);
 });
