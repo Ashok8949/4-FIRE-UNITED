@@ -22,11 +22,15 @@ on:
     branches:
       - feature/4fu-editorial-quality-engine
       - feature/4fu-telegram-notification-delivery
-      - feature/4fu-notification-admin-dashboard
+      - feature/4fu-telegram-results-admin-controls
     paths:
       - "4fu-automation-worker/src/**"
       - "firebase-functions/**"
       - "firebase.json"
+      - "admin/challenge-registrations.html"
+      - "admin/dashboard.html"
+      - "admin/js/telegram-deliveries.js"
+      - "admin/telegram-deliveries.html"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
 
