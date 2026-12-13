@@ -880,6 +880,8 @@ async function verifyNewsItem(env, approvalId) {
 }
 
 
+let tournamentTablesReady = false;
+
 function validTournamentDate(value) {
   if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(value + "T00:00:00Z");
@@ -896,23 +898,30 @@ function buildTournamentAlertSchedule(event, now = Date.now()) {
   }
   if (["open", "closing_soon"].includes(event.registration_status) && validTournamentDate(event.registration_deadline)) {
     const deadline = Date.parse(event.registration_deadline + "T23:59:59Z");
-    for (const [type, hours] of [["registration_72h", 72], ["registration_24h", 24], ["registration_6h", 6]]) {
-      const due = deadline - hours * 3600000;
-      if (due > now) alerts.push({
-        type,
-        dueAt: new Date(due).toISOString(),
-        message: "Tournament registration deadline approaching (" + hours + "h): " + event.title
-      });
+    if (deadline > now) {
+      const windows = [["registration_72h", 72], ["registration_24h", 24], ["registration_6h", 6]];
+      const overdue = windows.filter(([, hours]) => deadline - hours * 3600000 <= now);
+      const dueWindows = overdue.length ? [overdue[overdue.length - 1]] : windows;
+      for (const [type, hours] of dueWindows) {
+        const due = deadline - hours * 3600000;
+        alerts.push({
+          type,
+          dueAt: new Date(Math.max(due, now)).toISOString(),
+          message: "Tournament registration deadline approaching (" + hours + "h): " + event.title
+        });
+      }
     }
   }
   return alerts;
 }
 
 async function ensureTournamentTables(env) {
+  if (tournamentTablesReady) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_events (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL UNIQUE, approval_id TEXT NOT NULL, title TEXT NOT NULL, region TEXT, source_url TEXT, event_status TEXT NOT NULL DEFAULT 'unknown', event_start_date TEXT, event_end_date TEXT, registration_status TEXT NOT NULL DEFAULT 'unknown', registration_deadline TEXT, recommendation TEXT NOT NULL DEFAULT 'human_review', source_reliability TEXT NOT NULL DEFAULT 'unverified', result_review_status TEXT NOT NULL DEFAULT 'awaiting_evidence', approval_status TEXT, updated_at TEXT NOT NULL)").run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL, alert_type TEXT NOT NULL, due_at TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','cancelled')), created_at TEXT NOT NULL, acknowledged_at TEXT, UNIQUE(event_id, alert_type))").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tournament_events_dates ON tournament_events(event_start_date, registration_deadline)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tournament_alerts_due ON tournament_alerts(status, due_at)").run();
+  tournamentTablesReady = true;
 }
 
 async function syncTournamentLifecycle(env) {
@@ -931,6 +940,8 @@ async function syncTournamentLifecycle(env) {
     const eventStart = validTournamentDate(assessment.event_start_date) ? assessment.event_start_date : null;
     const eventEnd = validTournamentDate(assessment.event_end_date) ? assessment.event_end_date : null;
     const deadline = validTournamentDate(assessment.registration_deadline) ? assessment.registration_deadline : null;
+    let registrationStatus = ["not_announced","not_open","open","closing_soon","closed","unknown"].includes(assessment.registration_status) ? assessment.registration_status : "unknown";
+    if (deadline && deadline < new Date().toISOString().slice(0, 10) && ["open","closing_soon"].includes(registrationStatus)) registrationStatus = "closed";
     const event = {
       item_id: String(row.item_id),
       approval_id: String(row.approval_id),
@@ -940,7 +951,7 @@ async function syncTournamentLifecycle(env) {
       event_status: ["announced","registration_open","registration_closing_soon","upcoming","ongoing","completed","results_published","unknown"].includes(assessment.event_status) ? assessment.event_status : "unknown",
       event_start_date: eventStart,
       event_end_date: eventEnd,
-      registration_status: ["not_announced","not_open","open","closing_soon","closed","unknown"].includes(assessment.registration_status) ? assessment.registration_status : "unknown",
+      registration_status: registrationStatus,
       registration_deadline: deadline,
       recommendation: ["eligible_for_draft","human_review","reject"].includes(assessment.recommendation) ? assessment.recommendation : "human_review",
       source_reliability: String(assessment.source_reliability?.tier || assessment.credibility || "unverified"),
@@ -962,7 +973,7 @@ async function syncTournamentLifecycle(env) {
     if (event.recommendation === "reject" || event.approval_status !== "approved" || !event.event_start_date) continue;
     for (const alert of buildTournamentAlertSchedule(event)) {
       await env.DB.prepare(
-        "INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO UPDATE SET due_at=excluded.due_at, message=excluded.message, status=CASE WHEN tournament_alerts.status='acknowledged' THEN 'acknowledged' ELSE 'pending' END"
+        "INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO UPDATE SET due_at=excluded.due_at, message=excluded.message, status=CASE WHEN tournament_alerts.due_at != excluded.due_at THEN 'pending' WHEN tournament_alerts.status='acknowledged' THEN 'acknowledged' ELSE 'pending' END"
       ).bind(saved.id, alert.type, alert.dueAt, alert.message, new Date().toISOString()).run();
       alertsUpserted++;
     }
