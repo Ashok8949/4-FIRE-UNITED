@@ -1,10 +1,10 @@
 # Telegram Admin Gateway Setup
 
-The admin page calls the Firebase callable function `telegramAdminGateway`. The Worker bearer token is never sent to the browser.
+The admin page calls the Firebase callable function `telegramAdminGateway`. Admin push creation calls `createAdminPushNotification` and is protected by a separate `FOUR_FU_ADMIN_EMAILS` allowlist. The Worker bearer token is never sent to the browser.
 
 Before deploying the Firebase Functions code, configure these Firebase secrets in the `fire-united` project:
 
-- `TELEGRAM_ADMIN_EMAILS`: comma-separated exact email addresses permitted to use the gateway. Use verified Firebase Auth accounts only. Do not use a wildcard or a user-editable Firestore role field.
+- `TELEGRAM_ADMIN_EMAILS`: comma-separated exact email addresses permitted to use the Telegram Worker gateway. Use verified Firebase Auth accounts only. Do not use a wildcard or a user-editable Firestore role field.\n- `FOUR_FU_ADMIN_EMAILS`: comma-separated exact verified Firebase Auth email addresses permitted to create push notifications from the Admin Panel. Keep this allowlist server-side; do not use a wildcard.
 - `WORKER_ADMIN_API_URL`: HTTPS base URL of the intended 4FU automation Worker environment.
 - `WORKER_ADMIN_API_TOKEN`: the matching Worker `ADMIN_API_TOKEN` value.
 
