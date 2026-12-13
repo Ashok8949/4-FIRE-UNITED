@@ -1,7 +1,7 @@
 /* eslint-disable max-len, no-control-regex, require-jsdoc */
 function clean(value, maxLength) {
-  return String(value || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ")
-      .replace(/\\s+/g, " ").trim().slice(0, maxLength);
+  return String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
 function buildChallengeRegistrationMessage(data, registrationId) {
@@ -18,7 +18,7 @@ function buildChallengeRegistrationMessage(data, registrationId) {
     uid ? "Player UID: " + uid : "",
     "Registration ID: " + id,
     "Review it in the 4FU admin panel.",
-  ].filter(Boolean).join("\\n").slice(0, 1200);
+  ].filter(Boolean).join("\n").slice(0, 1200);
 }
 
 module.exports = {clean, buildChallengeRegistrationMessage};
