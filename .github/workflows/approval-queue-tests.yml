@@ -4,10 +4,13 @@ on:
   push:
     branches:
       - feature/4fu-editorial-quality-engine
+      - feature/4fu-telegram-notification-delivery
       - feature/4fu-tournament-operations
       - feature/4fu-telegram-notification-delivery
+      - feature/4fu-telegram-results-admin-controls
     paths:
       - "4fu-automation-worker/src/**"
+      - "firebase-functions/**"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
   pull_request:
@@ -34,5 +37,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run all lifecycle, security, queue, feed, editorial, tournament operations, and Telegram delivery tests
-        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs tests/telegram-delivery.test.mjs
+      - name: Run all lifecycle, security, queue, feed, editorial, tournament operations, Telegram delivery, and Firebase registration notification tests
+        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs tests/telegram-delivery.test.mjs && node --check ../firebase-functions/index.js && node --test ../firebase-functions/tests/telegram-notifications.test.cjs
