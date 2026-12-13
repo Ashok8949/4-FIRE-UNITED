@@ -149,7 +149,7 @@ function classifySourceReliability(sourceName = "", feedUrl = "") {
   let channelId = "";
   try {
     const parsed = new URL(String(feedUrl || ""));
-    host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+    host = parsed.hostname.toLowerCase().replace(/^www\./, "");
     channelId = parsed.searchParams.get("channel_id") || "";
   } catch {}
   if (OFFICIAL_YOUTUBE_CHANNEL_IDS.has(channelId) ||
@@ -167,9 +167,9 @@ function classifySourceReliability(sourceName = "", feedUrl = "") {
 }
 
 function normalizeRegion(value = "") {
-  const region = String(value || "").trim().toLowerCase().replace(/\\s+/g, " ");
+  const region = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!region) return "";
-  if (["in", "in-", "india", "indian"].includes(region)) return "india";
+  if (["in", "india", "indian"].includes(region)) return "india";
   if (["global", "worldwide", "international"].includes(region)) return "global";
   if (region === "india and global" || region === "global and india" || region === "all regions") return "all";
   return region;
@@ -200,15 +200,15 @@ function strictCalendarDate(year, month, day) {
 function parseStrictEventDate(raw, now = Date.now()) {
   const value = String(raw || "").trim();
   let year, month, day, match;
-  if ((match = value.match(/^(20\\d{2})-(\\d{2})-(\\d{2})$/))) {
+  if ((match = value.match(/^(20\d{2})-(\d{2})-(\d{2})$/))) {
     [, year, month, day] = match;
   } else {
     const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
     const monthIndex = name => ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(String(name).slice(0, 3).toLowerCase()) + 1;
-    const monthFirst = new RegExp("^((" + monthNames + "))\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?$", "i");
+    const monthFirst = new RegExp("^(" + monthNames + ")\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?$", "i");
     const dayFirst = new RegExp("^(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + monthNames + ")(?:,?\\s+(20\\d{2}))?$", "i");
     if ((match = value.match(monthFirst))) {
-      month = monthIndex(match[2]); day = match[3]; year = match[4];
+      month = monthIndex(match[1]); day = match[2]; year = match[3];
     } else if ((match = value.match(dayFirst))) {
       day = match[1]; month = monthIndex(match[2]); year = match[3];
     } else return null;
@@ -262,9 +262,9 @@ function hasFutureEventDate(item, now = Date.now()) {
   const text = String(item.title || "") + " " + String(item.description || "");
   const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
   const patterns = [
-    new RegExp("\\\\b(?:" + monthNames + ")\\\\s+\\\\d{1,2}(?:st|nd|rd|th)?(?:,?\\\\s+20\\\\d{2})?\\\\b", "gi"),
-    new RegExp("\\\\b\\\\d{1,2}(?:st|nd|rd|th)?\\\\s+(?:" + monthNames + ")(?:,?\\\\s+20\\\\d{2})?\\\\b", "gi"),
-    /\\b20\\d{2}-\\d{2}-\\d{2}\\b/g
+    new RegExp("\\b(?:" + monthNames + ")\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+20\\d{2})?\\b", "gi"),
+    new RegExp("\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + monthNames + ")(?:,?\\s+20\\d{2})?\\b", "gi"),
+    /\b20\d{2}-\d{2}-\d{2}\b/g
   ];
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
