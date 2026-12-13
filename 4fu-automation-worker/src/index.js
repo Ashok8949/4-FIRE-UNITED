@@ -1442,7 +1442,8 @@ function buildTelegramAlertMessage(alert) {
   const region = String(alert.region || "Global").replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
   const date = String(alert.event_start_date || "Date to be confirmed").slice(0, 30);
   const source = typeof alert.source_url === "string" && /^https:\/\//i.test(alert.source_url) ? alert.source_url.slice(0, 500) : "";
-  return ["4FU TOURNAMENT UPDATE", title, message, "Region: " + region, "Event date: " + date, source ? "Source: " + source : ""]
+  const heading = alert.alert_type === "result_confirmed" ? "4FU RESULTS CONFIRMED" : "4FU TOURNAMENT UPDATE";
+  return [heading, title, message, "Region: " + region, "Event date: " + date, source ? "Source: " + source : ""]
     .filter(Boolean).join("\n").slice(0, MAX_MESSAGE_LENGTH);
 }
 
