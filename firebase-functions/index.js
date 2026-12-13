@@ -5,6 +5,12 @@ const admin = require("firebase-admin");
 const {defineSecret} = require("firebase-functions/params");
 const crypto = require("crypto");
 const {buildChallengeRegistrationMessage} = require("./telegram-format");
+const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {isAllowedTelegramAdmin, buildTelegramAdminRequest} = require("./telegram-admin-gateway");
+
+const TELEGRAM_ADMIN_EMAILS = defineSecret("TELEGRAM_ADMIN_EMAILS");
+const WORKER_ADMIN_API_URL = defineSecret("WORKER_ADMIN_API_URL");
+const WORKER_ADMIN_API_TOKEN = defineSecret("WORKER_ADMIN_API_TOKEN");
 
 const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
 const TELEGRAM_CHAT_IDS = defineSecret("TELEGRAM_CHAT_IDS");
@@ -450,3 +456,48 @@ exports.proPayments =
 
 exports.expireProEntitlements =
     require("./proPayments").expireProEntitlements;
+
+
+/**
+ * Secure Firebase-authenticated proxy for Telegram Worker admin endpoints.
+ * Only verified emails in TELEGRAM_ADMIN_EMAILS can invoke it. Worker credentials
+ * remain server-side Firebase secrets and are never returned to the browser.
+ */
+exports.telegramAdminGateway = onCall(
+    {secrets: [TELEGRAM_ADMIN_EMAILS, WORKER_ADMIN_API_URL, WORKER_ADMIN_API_TOKEN]},
+    async (request) => {
+      if (!isAllowedTelegramAdmin(request.auth, TELEGRAM_ADMIN_EMAILS.value())) {
+        throw new HttpsError("permission-denied", "Administrator access is required.");
+      }
+      let operation;
+      try {
+        operation = buildTelegramAdminRequest(request.data);
+      } catch (error) {
+        const code = error.message === "dispatch-confirmation-required" ? "failed-precondition" : "invalid-argument";
+        throw new HttpsError(code, "Invalid Telegram administration request.");
+      }
+      const baseUrl = WORKER_ADMIN_API_URL.value().trim().replace(/\\/+$/, "");
+      const token = WORKER_ADMIN_API_TOKEN.value().trim();
+      if (!/^https:\\/\\//i.test(baseUrl) || !token) {
+        throw new HttpsError("failed-precondition", "Telegram admin gateway is not configured.");
+      }
+      let response;
+      try {
+        response = await fetch(baseUrl + operation.path, {
+          method: operation.method,
+          headers: {Authorization: "Bearer " + token, "content-type": "application/json"},
+          ...(operation.method === "POST" ? {body: "{}"} : {}),
+          signal: AbortSignal.timeout(12000),
+        });
+      } catch (error) {
+        console.error("Telegram admin gateway upstream request failed:", String(error?.message || error).slice(0, 160));
+        throw new HttpsError("unavailable", "Telegram service is temporarily unavailable.");
+      }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        const status = response.status === 404 ? "not-found" : response.status === 409 ? "failed-precondition" : response.status === 401 || response.status === 403 ? "permission-denied" : "unavailable";
+        throw new HttpsError(status, String(payload.error || "Telegram operation failed.").slice(0, 180));
+      }
+      return payload;
+    },
+);
