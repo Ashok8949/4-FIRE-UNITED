@@ -39,3 +39,8 @@ test("enabled delivery without credentials is safely blocked", async () => {
   assert.equal(result.skipped, "missing_credentials");
   assert.equal(result.ok, false);
 });
+
+test("confirmed tournament results receive a distinct notification heading", () => {
+  const message = buildTelegramAlertMessage({ alert_type: "result_confirmed", tournament_title: "4FU Cup", message: "Results were confirmed.", region: "India", event_start_date: "2026-12-20" });
+  assert.match(message, /^4FU RESULTS CONFIRMED/);
+});
