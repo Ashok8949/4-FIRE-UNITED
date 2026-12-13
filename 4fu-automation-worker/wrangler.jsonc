@@ -5,7 +5,16 @@
   "compatibility_date": "2026-12-12",
   "workers_dev": true,
   "observability": { "enabled": true },
-  "previews": {},
+  "previews": {
+    "ai": { "binding": "AI" },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "4fu-automation-pr6-preview-db",
+        "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832"
+      }
+    ]
+  },
   "triggers": { "crons": ["*/15 * * * *"] },
   "ai": { "binding": "AI" },
   "d1_databases": [
