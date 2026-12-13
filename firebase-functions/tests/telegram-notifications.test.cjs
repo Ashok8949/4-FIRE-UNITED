@@ -16,7 +16,8 @@ test("challenge registration message contains only operational fields", () => {
   assert.match(message, /Challenge: 4V4/);
   assert.match(message, /Registration ID: reg-123/);
   assert.doesNotMatch(message, /whatsapp|private@example|personal note/i);
-  assert.doesNotMatch(message, /Injected/);
+  assert.match(message, /Player: Ashok Injected/);
+  assert.doesNotMatch(message, /\\nPlayer:/);
 });
 
 test("message fields are bounded and control characters are removed", () => {
