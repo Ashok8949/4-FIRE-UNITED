@@ -8,6 +8,7 @@ const {buildChallengeRegistrationMessage} = require("./telegram-format");
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 const {isAllowedTelegramAdmin, buildTelegramAdminRequest} = require("./telegram-admin-gateway");
 const {validateAdminPushInput} = require("./notification-delivery");
+const {normalizeNotificationPreference, normalizeNotificationIds, filterPlayerNotifications} = require("./player-notification-center");
 
 const TELEGRAM_ADMIN_EMAILS = defineSecret("TELEGRAM_ADMIN_EMAILS");
 const FOUR_FU_ADMIN_EMAILS = defineSecret("FOUR_FU_ADMIN_EMAILS");
@@ -112,7 +113,12 @@ exports.sendPushNotification = onDocumentCreated(
 
         const tokenSnapshot = await tokenQuery.get();
         const tokenDocs = tokenSnapshot.docs.filter((doc) => doc.data()?.token);
-        const tokens = tokenDocs.map((doc) => String(doc.data().token));
+        const playerIds = [...new Set(tokenDocs.map((doc) => String(doc.data()?.playerId || "")).filter(Boolean))];
+        const preferenceSnapshots = await Promise.all(playerIds.map((playerId) => db.collection("players").doc(playerId).collection("notificationSettings").doc("preferences").get()));
+        const disabledPlayerIds = new Set();
+        preferenceSnapshots.forEach((snapshot, index) => { if (snapshot.exists && snapshot.data()?.pushEnabled === false) disabledPlayerIds.add(playerIds[index]); });
+        const eligibleTokenDocs = tokenDocs.filter((doc) => !disabledPlayerIds.has(String(doc.data()?.playerId || "")));
+        const tokens = eligibleTokenDocs.map((doc) => String(doc.data().token));
         if (tokens.length === 0) {
           await saveDelivery({
             provider: "firebase_fcm", status: "skipped",
@@ -164,6 +170,7 @@ exports.sendPushNotification = onDocumentCreated(
         }
         await saveDelivery(summary, {
           target,
+          optedOutPlayerCount: disabledPlayerIds.size,
           invalidTokenCount: invalidTokens.size,
           completedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
@@ -291,6 +298,51 @@ exports.expireProEntitlements =
 
 
 
+async function resolveAuthenticatedPlayer(request) {
+  const user = request.auth;
+  const email = String(user?.token?.email || "").trim().toLowerCase();
+  if (!user?.uid || !email || user.token.email_verified !== true) throw new HttpsError("unauthenticated", "A verified player account is required.");
+  const snapshot = await admin.firestore().collection("players").where("loginEmail", "==", email).limit(2).get();
+  if (snapshot.size !== 1) throw new HttpsError("permission-denied", "A unique player profile could not be verified.");
+  const playerDoc = snapshot.docs[0];
+  const player = playerDoc.data() || {};
+  if (player.authUid && player.authUid !== user.uid) throw new HttpsError("permission-denied", "This player profile is linked to another account.");
+  return {playerId: playerDoc.id, playerRef: playerDoc.ref};
+}
+
+exports.getPlayerNotificationCenter = onCall(async (request) => {
+  const {playerId, playerRef} = await resolveAuthenticatedPlayer(request);
+  const db = admin.firestore();
+  const results = await Promise.all([
+    db.collection("notifications").orderBy("createdAt", "desc").limit(100).get(),
+    playerRef.collection("notificationStates").get(),
+    playerRef.collection("notificationSettings").doc("preferences").get(),
+  ]);
+  const readState = {};
+  results[1].forEach((doc) => { readState[doc.id] = doc.data() || {}; });
+  const rows = results[0].docs.map((doc) => ({id: doc.id, data: doc.data() || {}, createdAt: doc.data()?.createdAt?.toMillis?.() || 0}));
+  const notifications = filterPlayerNotifications(rows, playerId, readState);
+  return {notifications, preferences: normalizeNotificationPreference(results[2].exists ? results[2].data() : {}), unreadCount: notifications.filter((item) => !item.isRead).length};
+});
+
+exports.setPlayerNotificationReadState = onCall(async (request) => {
+  const {playerRef} = await resolveAuthenticatedPlayer(request);
+  let ids;
+  try { ids = normalizeNotificationIds(request.data?.notificationIds); } catch (error) { throw new HttpsError("invalid-argument", "Select between 1 and 50 valid notifications."); }
+  if (typeof request.data?.isRead !== "boolean") throw new HttpsError("invalid-argument", "Read state must be true or false.");
+  const batch = admin.firestore().batch();
+  ids.forEach((id) => batch.set(playerRef.collection("notificationStates").doc(id), {isRead: request.data.isRead, updatedAt: admin.firestore.FieldValue.serverTimestamp()}, {merge: true}));
+  await batch.commit();
+  return {ok: true, updated: ids.length, isRead: request.data.isRead};
+});
+
+exports.setPlayerNotificationPreferences = onCall(async (request) => {
+  const {playerRef} = await resolveAuthenticatedPlayer(request);
+  if (typeof request.data?.pushEnabled !== "boolean") throw new HttpsError("invalid-argument", "Push preference must be true or false.");
+  const preferences = normalizeNotificationPreference(request.data);
+  await playerRef.collection("notificationSettings").doc("preferences").set({...preferences, updatedAt: admin.firestore.FieldValue.serverTimestamp()}, {merge: true});
+  return {ok: true, preferences};
+});
 /**
  * Creates an admin-authorized push notification record. The existing
  * onDocumentCreated trigger handles FCM delivery and writes channel results.
