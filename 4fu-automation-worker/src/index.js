@@ -756,7 +756,7 @@ async function verifyNewsItem(env, approvalId) {
     assessment.recommendation = "human_review";
   } else if (sourceReliability.tier === "official") {
     assessment.credibility = "official_source";
-  } else if (sourceReliability.tier === "established_media" && assessment.credibility !== "official_source") {
+  } else if (sourceReliability.tier === "established_media") {
     assessment.credibility = "established_media";
   }
   const eventStatuses = ["announced", "registration_open", "registration_closing_soon", "upcoming", "ongoing", "completed", "results_published", "unknown"];
