@@ -1,6 +1,13 @@
 name: Tournament lifecycle tests
 
 on:
+  push:
+    branches:
+      - feature/4fu-tournament-lifecycle-v1
+    paths:
+      - "4fu-automation-worker/src/**"
+      - "4fu-automation-worker/tests/**"
+      - ".github/workflows/tournament-lifecycle-tests.yml"
   pull_request:
     branches:
       - feature/4fu-discovery-quality-v3
