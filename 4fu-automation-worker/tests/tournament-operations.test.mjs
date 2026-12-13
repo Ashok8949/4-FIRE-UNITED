@@ -80,7 +80,7 @@ test("a tournament first seen inside the 6-hour deadline window gets one immedia
 });
 
 function makeDb(rows) {
-  const writes = { events: [], alerts: [], ddl: [], logs: [] };
+  const writes = { events: [], alerts: [], ddl: [], logs: [], cancellations: [] };
   return {
     writes,
     prepare(sql) {
@@ -102,6 +102,7 @@ function makeDb(rows) {
           if (sql.includes("INSERT INTO tournament_events")) writes.events.push(args);
           if (sql.includes("INSERT INTO tournament_alerts")) writes.alerts.push(args);
           if (sql.includes("INSERT INTO activity_logs")) writes.logs.push(args);
+          if (sql.startsWith("UPDATE tournament_alerts")) writes.cancellations.push({ sql, args });
           return { success: true, meta: { changes: 1 } };
         }
       };
@@ -154,4 +155,42 @@ test("missing dates and uncertain registration remain tracked for human review w
   assert.equal(result.tracked, 1);
   assert.equal(result.reviewRequired, 1);
   assert.equal(DB.writes.alerts.length, 0);
+});
+
+test("invalid event ranges and registration deadlines are downgraded to review", async () => {
+  const rows = [{
+    approval_id: 4, item_id: 404, approval_status: "approved", item_type: "tournament",
+    title: "Invalid Date Cup", region: "India", content_url: "https://example.test/invalid",
+    content: JSON.stringify({ ai_verification: {
+      category: "tournament", event_status: "upcoming", event_start_date: "2026-12-20",
+      event_end_date: "2026-12-18", registration_status: "open",
+      registration_deadline: "2026-12-22", recommendation: "eligible_for_draft"
+    } })
+  }];
+  const DB = makeDb(rows);
+  const result = await syncTournamentLifecycle({ DB });
+  assert.equal(result.reviewRequired, 1);
+  assert.equal(DB.writes.events[0][6], "2026-12-20");
+  assert.equal(DB.writes.events[0][7], null);
+  assert.equal(DB.writes.events[0][8], "unknown");
+  assert.equal(DB.writes.events[0][9], null);
+  assert.ok(DB.writes.cancellations.some(x => x.sql.includes("registration_72h")));
+});
+
+test("past events and closed registrations cancel stale pending reminder types", async () => {
+  const rows = [{
+    approval_id: 5, item_id: 505, approval_status: "approved", item_type: "tournament",
+    title: "Finished Cup", region: "Global", content_url: "https://example.test/finished",
+    content: JSON.stringify({ ai_verification: {
+      category: "tournament", event_status: "completed", event_start_date: "2026-12-10",
+      event_end_date: "2026-12-11", registration_status: "open",
+      registration_deadline: "2026-12-09", recommendation: "human_review"
+    } })
+  }];
+  const DB = makeDb(rows);
+  const result = await syncTournamentLifecycle({ DB });
+  assert.equal(result.tracked, 1);
+  assert.equal(DB.writes.alerts.length, 0);
+  assert.ok(DB.writes.cancellations.some(x => x.sql.includes("event_24h")));
+  assert.ok(DB.writes.cancellations.some(x => x.sql.includes("registration_72h")));
 });
