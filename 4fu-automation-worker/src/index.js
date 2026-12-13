@@ -223,39 +223,53 @@ function parseStrictEventDate(raw, now = Date.now()) {
   return strictCalendarDate(year, month, day);
 }
 
+function cleanDiscoveryText(value = "") {
+  return String(value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Hashtags alone are never enough to classify a clip as a tournament.
 function isTournamentLead(item) {
-  return /tournament|esports|esport|championship|cup|league|series|qualifier|finals|scrim|clash squad|ffws|ewc|registration|sign.?up/i
-    .test(String(item.title || "") + " " + String(item.description || ""));
+  const title = cleanDiscoveryText(item.title || "");
+  const description = cleanDiscoveryText(item.description || "");
+  const text = title + " " + description;
+  if (!title) return false;
+  const namedCompetition = /\b(?:FFWS(?:\s+(?:India|Global))?|Free Fire World Series|Esports World Cup|EWC Free Fire|Asia Invitational|Campus Cup|Booyah Premier League|BPL Season \d+)\b/i;
+  const explicitTournamentAction = /\b(?:tournament|championship|qualifier|grand finals|registration|sign.?up|match schedule|fixtures|standings|roster announcement|results published)\b/i;
+  const competitionFormat = /\b(?:cup|league|invitational|esports series)\b/i.test(title) &&
+    /\b(?:free fire|FFI|FFWS|esports?|202[4-9]|season|india|global)\b/i.test(title);
+  return namedCompetition.test(title) || explicitTournamentAction.test(text) || competitionFormat;
 }
 
 // Focus YouTube discovery on newsroom-worthy updates, not routine entertainment clips.
 function isNewsworthyFeedItem(item, source) {
   const title = String(item.title || "").trim();
   const description = String(item.description || "").trim();
-  const text = title + " " + description;
-  if (!title || /^untitled feed item$/i.test(title)) return false;
+  const cleanTitle = cleanDiscoveryText(title);
+  const cleanDescription = cleanDiscoveryText(description);
+  const text = cleanTitle + " " + cleanDescription;
+  if (!title || /^untitled feed item$/i.test(title) || cleanTitle.length < 5) return false;
   if (source?.source_type !== "youtube_rss") return true;
-  // Reject clearly entertainment-led formats by title before checking keywords.
-  // This prevents an FFWS mention in a weekly vlog/reaction from making it news.
-  const routineFormat = /\b(?:weekly vlog|vlog|behind[- ]the[- ]scenes|day in the life|reaction video|fun(?:ny)? moments|best moments)\b/i;
-  if (routineFormat.test(title)) return false;
 
-  // Official seasonal/event teasers can be newsroom-worthy even when uploaded
-  // as Shorts and even when their title uses promotional wording.
-  // Source IDs 1, 2, and 8 are the configured official Garena/Free Fire YouTube feeds.
-  // The Global feed name does not contain the word "Official", so name-only
-  // detection would incorrectly reject its seasonal/event teaser Shorts.
+  const routineFormat = /\b(?:weekly vlog|vlog|behind[- ]the[- ]scenes|day in the life|reaction video|fun(?:ny)? moments|best moments|gameplay highlights|montage)\b/i;
+  if (routineFormat.test(cleanTitle)) return false;
+
   const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
     /official/i.test(String(source?.source_name || ""));
   const officialTeaser = officialSource &&
     /(?:something(?:'|\u2019)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
   if (officialTeaser) return true;
 
-  const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
-  const lowValue = /#shorts|\bshorts?\b|fun moments|funny moments|best moments|reaction|reacts|memes?|attitude|who.?s the better|comment karo|look changer|one tap|headshot montage|gameplay highlights/i;
+  const highValue = /\b(?:ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?)\b/i;
+  const lowValue = /\b(?:shorts?|fun moments|funny moments|best moments|reaction|reacts|memes?|attitude|who.?s the better|comment karo|look changer|one tap|headshot montage|gameplay highlights)\b/i;
   if (highValue.test(text)) return true;
   if (lowValue.test(text)) return false;
-  return /official.{0,30}(event|tournament|update|announcement)|event.{0,30}official/i.test(description);
+  return /official.{0,30}(event|tournament|update|announcement)|event.{0,30}official/i.test(cleanDescription);
 }
 
 function hasFutureEventDate(item, now = Date.now()) {
@@ -1689,15 +1703,33 @@ export default {
            LIMIT 400`
         ).bind(search, "%" + search + "%", "%" + search + "%").all();
         const now = Date.now();
+        const todayIso = new Date(now).toISOString().slice(0, 10);
         const discoveries = (result.results || []).filter(item => regionMatches(item.region, region)).map(item => {
           const published = Date.parse(item.published_at || "");
-          return {
-            ...item,
-            freshness_label: !Number.isFinite(published)
+          const isTournament = item.item_type === "tournament";
+          const eventDates = isTournament
+            ? extractExplicitIsoDates(String(item.title || "") + " " + String(item.description || ""), item.published_at)
+            : [];
+          const eventStart = eventDates[0] || null;
+          const eventEnd = eventDates[eventDates.length - 1] || null;
+          let freshnessLabel;
+          if (isTournament) {
+            if (!eventDates.length) freshnessLabel = "undated_review";
+            else if (eventEnd < todayIso) freshnessLabel = "archive";
+            else if (eventStart > todayIso) freshnessLabel = "upcoming";
+            else freshnessLabel = "ongoing";
+          } else {
+            freshnessLabel = !Number.isFinite(published)
               ? "undated_review"
               : published >= now - NEWS_FRESHNESS_DAYS * 86400000
                 ? "recent"
-                : "archive",
+                : "archive";
+          }
+          return {
+            ...item,
+            freshness_label: freshnessLabel,
+            event_start_date: eventStart,
+            event_end_date: eventEnd,
             _published_sort: Number.isFinite(published) ? published : -Infinity
           };
         }).sort((a, b) =>
@@ -2312,10 +2344,29 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/discover") {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      const startedAt = new Date().toISOString();
       try {
         const result = await pollSources(env);
-        return json({ ok: true, discovery: result });
+        const finishedAt = new Date().toISOString();
+        const runStatus = result.errors?.length ? "partial" : "success";
+        await env.DB.prepare(
+          "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
+        ).bind(
+          "manual-source-discovery",
+          runStatus,
+          startedAt,
+          finishedAt,
+          JSON.stringify(result)
+        ).run();
+        return json({ ok: true, discovery: result, run: { jobName: "manual-source-discovery", status: runStatus, startedAt, finishedAt } });
       } catch (error) {
+        const finishedAt = new Date().toISOString();
+        const message = String(error?.message || error).slice(0, 500);
+        try {
+          await env.DB.prepare(
+            "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
+          ).bind("manual-source-discovery", "failed", startedAt, finishedAt, message).run();
+        } catch {}
         console.error("4FU discovery failed:", error);
         return json({ ok: false, error: "Discovery failed" }, 500);
       }
