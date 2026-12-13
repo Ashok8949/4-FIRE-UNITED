@@ -5,6 +5,7 @@ on:
     branches:
       - feature/4fu-editorial-quality-engine
       - feature/4fu-tournament-operations
+      - feature/4fu-telegram-notification-delivery
     paths:
       - "4fu-automation-worker/src/**"
       - "4fu-automation-worker/tests/**"
@@ -33,5 +34,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run all lifecycle, security, queue, feed, editorial, and tournament operations tests
-        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs
+      - name: Run all lifecycle, security, queue, feed, editorial, tournament operations, and Telegram delivery tests
+        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs tests/telegram-delivery.test.mjs
