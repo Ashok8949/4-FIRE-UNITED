@@ -2,6 +2,14 @@
 const {setGlobalOptions} = require("firebase-functions");
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
+const {defineSecret} = require("firebase-functions/params");
+const crypto = require("crypto");
+const {buildChallengeRegistrationMessage} = require("./telegram-format");
+
+const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
+const TELEGRAM_CHAT_IDS = defineSecret("TELEGRAM_CHAT_IDS");
+const TELEGRAM_REGISTRATION_ALERTS_ENABLED = defineSecret("TELEGRAM_REGISTRATION_ALERTS_ENABLED");
+
 
 admin.initializeApp();
 
@@ -336,6 +344,99 @@ exports.sendPushNotification = onDocumentCreated(
         console.log(
             `🗑️ Removed ${deleteCount} invalid token(s).`,
         );
+      }
+    },
+);
+
+
+/**
+ * Sends a minimal admin-only Telegram alert when a 4FU challenge registration
+ * is created. Delivery is opt-in and idempotent per registration/destination.
+ */
+exports.notifyChallengeRegistrationTelegram = onDocumentCreated(
+    {
+      document: "challengeRegistrations/{registrationId}",
+      secrets: [
+        TELEGRAM_BOT_TOKEN,
+        TELEGRAM_CHAT_IDS,
+        TELEGRAM_REGISTRATION_ALERTS_ENABLED,
+      ],
+      retry: true,
+    },
+    async (event) => {
+      if (TELEGRAM_REGISTRATION_ALERTS_ENABLED.value() !== "true") return;
+      const token = TELEGRAM_BOT_TOKEN.value();
+      const chatIds = TELEGRAM_CHAT_IDS.value()
+          .split(",").map((value) => value.trim()).filter(Boolean);
+      if (!token || chatIds.length === 0) {
+        console.warn("Challenge Telegram alert skipped: secrets are not configured.");
+        return;
+      }
+
+      const snapshot = event.data;
+      if (!snapshot) return;
+      const registration = snapshot.data() || {};
+      const registrationId = String(event.params.registrationId || "");
+      if (!registrationId) return;
+      const message = buildChallengeRegistrationMessage(registration, registrationId);
+      const db = admin.firestore();
+      const rootRef = db.collection("telegramNotificationDeliveries")
+          .doc("challenge_" + registrationId);
+
+      for (const chatId of chatIds) {
+        const destinationHash = crypto.createHash("sha256")
+            .update(chatId).digest("hex").slice(0, 32);
+        const deliveryRef = rootRef.collection("destinations").doc(destinationHash);
+        const claimed = await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(deliveryRef);
+          const data = current.exists ? current.data() : {};
+          if (data.status === "sent") return false;
+          const leaseUntil = data.processingUntil && data.processingUntil.toDate
+              ? data.processingUntil.toDate().getTime() : 0;
+          if (data.status === "processing" && leaseUntil > Date.now()) return false;
+          transaction.set(deliveryRef, {
+            status: "processing",
+            attempts: Number(data.attempts || 0) + 1,
+            processingUntil: admin.firestore.Timestamp.fromMillis(Date.now() + 120000),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, {merge: true});
+          return true;
+        });
+        if (!claimed) continue;
+
+        try {
+          const response = await fetch(
+              "https://api.telegram.org/bot" + token + "/sendMessage",
+              {
+                method: "POST",
+                headers: {"content-type": "application/json"},
+                body: JSON.stringify({
+                  chat_id: chatId,
+                  text: message,
+                  disable_web_page_preview: true,
+                }),
+              },
+          );
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.ok !== true) {
+            throw new Error("Telegram API delivery rejected (HTTP " + response.status + ").");
+          }
+          await deliveryRef.set({
+            status: "sent",
+            telegramMessageId: String(payload.result && payload.result.message_id || ""),
+            processingUntil: admin.firestore.FieldValue.delete(),
+            lastError: admin.firestore.FieldValue.delete(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, {merge: true});
+        } catch (error) {
+          await deliveryRef.set({
+            status: "failed",
+            processingUntil: admin.firestore.FieldValue.delete(),
+            lastError: String(error && error.message || "Telegram delivery failed").slice(0, 180),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, {merge: true});
+          throw error;
+        }
       }
     },
 );
