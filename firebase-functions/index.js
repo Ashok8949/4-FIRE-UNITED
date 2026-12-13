@@ -7,8 +7,10 @@ const crypto = require("crypto");
 const {buildChallengeRegistrationMessage} = require("./telegram-format");
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 const {isAllowedTelegramAdmin, buildTelegramAdminRequest} = require("./telegram-admin-gateway");
+const {validateAdminPushInput} = require("./notification-delivery");
 
 const TELEGRAM_ADMIN_EMAILS = defineSecret("TELEGRAM_ADMIN_EMAILS");
+const FOUR_FU_ADMIN_EMAILS = defineSecret("FOUR_FU_ADMIN_EMAILS");
 const WORKER_ADMIN_API_URL = defineSecret("WORKER_ADMIN_API_URL");
 const WORKER_ADMIN_API_TOKEN = defineSecret("WORKER_ADMIN_API_TOKEN");
 
@@ -287,6 +289,41 @@ exports.proPayments =
 exports.expireProEntitlements =
     require("./proPayments").expireProEntitlements;
 
+
+
+/**
+ * Creates an admin-authorized push notification record. The existing
+ * onDocumentCreated trigger handles FCM delivery and writes channel results.
+ */
+exports.createAdminPushNotification = onCall(
+    {secrets: [FOUR_FU_ADMIN_EMAILS]},
+    async (request) => {
+      if (!isAllowedTelegramAdmin(request.auth, FOUR_FU_ADMIN_EMAILS.value())) {
+        throw new HttpsError("permission-denied", "Administrator access is required.");
+      }
+      let input;
+      try {
+        input = validateAdminPushInput(request.data);
+      } catch (error) {
+        throw new HttpsError("invalid-argument", "A valid title, message and same-site link are required.");
+      }
+      const notificationRef = await admin.firestore().collection("notifications").add({
+        ...input,
+        isRead: false,
+        type: "push",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdBy: String(request.auth.token.email || "Administrator").slice(0, 160),
+        delivery: {
+          provider: "firebase_fcm",
+          status: "queued",
+          attemptedCount: 0,
+          successCount: 0,
+          failureCount: 0,
+        },
+      });
+      return {ok: true, notificationId: notificationRef.id, status: "queued"};
+    },
+);
 
 /**
  * Secure Firebase-authenticated proxy for Telegram Worker admin endpoints.
