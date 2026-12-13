@@ -1706,7 +1706,12 @@ export default {
         const todayIso = new Date(now).toISOString().slice(0, 10);
         const discoveries = (result.results || []).filter(item => regionMatches(item.region, region)).map(item => {
           const published = Date.parse(item.published_at || "");
-          const isTournament = item.item_type === "tournament";
+          // Legacy rows may have been classified as tournaments by hashtag-only titles.
+          // Re-evaluate them at read time without deleting or changing approval records.
+          const legacyHashtagOnlyTournament = item.item_type === "tournament" &&
+            !isTournamentLead({ title: item.title || "", description: item.description || "" });
+          const normalizedItemType = legacyHashtagOnlyTournament ? "news" : item.item_type;
+          const isTournament = normalizedItemType === "tournament";
           const eventDates = isTournament
             ? extractExplicitIsoDates(String(item.title || "") + " " + String(item.description || ""), item.published_at)
             : [];
@@ -1727,6 +1732,11 @@ export default {
           }
           return {
             ...item,
+            item_type: normalizedItemType,
+            quality_label: legacyHashtagOnlyTournament ? "low_quality_review" : (freshnessLabel === "undated_review" ? "needs_date_verification" : "reviewable"),
+            quality_reason: legacyHashtagOnlyTournament
+              ? "Legacy hashtag-only clip was previously misclassified as a tournament; approval record was preserved."
+              : (freshnessLabel === "undated_review" ? "No explicit event date was found; verify from an official source before treating it as upcoming." : null),
             freshness_label: freshnessLabel,
             event_start_date: eventStart,
             event_end_date: eventEnd,
