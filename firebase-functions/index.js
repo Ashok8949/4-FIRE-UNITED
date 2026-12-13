@@ -66,7 +66,6 @@ exports.sendPushNotification = onDocumentCreated(
         const record = {
           ...summary,
           ...extra,
-          attempts: admin.firestore.FieldValue.increment(0),
           processingUntil: admin.firestore.FieldValue.delete(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         };
