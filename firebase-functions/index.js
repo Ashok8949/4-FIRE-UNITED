@@ -6,7 +6,7 @@ const {defineSecret} = require("firebase-functions/params");
 const crypto = require("crypto");
 const {buildChallengeRegistrationMessage} = require("./telegram-format");
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
-const {isAllowedTelegramAdmin, buildTelegramAdminRequest} = require("./telegram-admin-gateway");
+const {isAllowedTelegramAdmin} = require("./telegram-admin-gateway");
 const {validateAdminPushInput} = require("./notification-delivery");
 const {normalizeNotificationPreference, normalizeNotificationIds, filterPlayerNotifications} = require("./player-notification-center");
 
