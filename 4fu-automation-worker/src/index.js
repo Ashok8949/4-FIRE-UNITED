@@ -153,7 +153,11 @@ function isNewsworthyFeedItem(item, source) {
 
   // Official seasonal/event teasers can be newsroom-worthy even when uploaded
   // as Shorts and even when their title uses promotional wording.
-  const officialSource = /official/i.test(String(source?.source_name || ""));
+  // Source IDs 1, 2, and 8 are the configured official Garena/Free Fire YouTube feeds.
+  // The Global feed name does not contain the word "Official", so name-only
+  // detection would incorrectly reject its seasonal/event teaser Shorts.
+  const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
+    /official/i.test(String(source?.source_name || ""));
   const officialTeaser = officialSource &&
     /(?:something(?:'|’)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
   if (officialTeaser) return true;
