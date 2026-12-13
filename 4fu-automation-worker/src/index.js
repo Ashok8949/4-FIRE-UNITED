@@ -228,7 +228,7 @@ function cleanDiscoveryText(value = "") {
     .replace(/<[^>]*>/g, " ")
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/#[\p{L}\p{N}_]+/gu, " ")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+    .replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
