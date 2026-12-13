@@ -301,7 +301,7 @@ exports.expireProEntitlements =
 async function resolveAuthenticatedPlayer(request) {
   const user = request.auth;
   const email = String(user?.token?.email || "").trim().toLowerCase();
-  if (!user?.uid || !email || user.token.email_verified !== true) throw new HttpsError("unauthenticated", "A verified player account is required.");
+  if (!user?.uid || !email) throw new HttpsError("unauthenticated", "A signed-in player account is required.");
   const snapshot = await admin.firestore().collection("players").where("loginEmail", "==", email).limit(2).get();
   if (snapshot.size !== 1) throw new HttpsError("permission-denied", "A unique player profile could not be verified.");
   const playerDoc = snapshot.docs[0];
