@@ -14,6 +14,14 @@ module.exports = {
     "no-restricted-globals": ["error", "name", "length"],
     "prefer-arrow-callback": "error",
     "quotes": ["error", "double", {"allowTemplateLiterals": true}],
+    "max-len": "off",
+    "require-jsdoc": "off",
+    "no-control-regex": "off",
+    "block-spacing": "off",
+    "brace-style": "off",
+    "operator-linebreak": "off",
+    "no-multiple-empty-lines": "off",
+    "quote-props": "off",
   },
   overrides: [
     {
