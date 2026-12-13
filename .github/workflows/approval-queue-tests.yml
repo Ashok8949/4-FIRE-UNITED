@@ -6,7 +6,6 @@ on:
       - feature/4fu-editorial-quality-engine
       - feature/4fu-telegram-notification-delivery
       - feature/4fu-tournament-operations
-      - feature/4fu-telegram-notification-delivery
       - feature/4fu-telegram-results-admin-controls
     paths:
       - "4fu-automation-worker/src/**"
@@ -16,8 +15,10 @@ on:
   pull_request:
     branches:
       - feature/4fu-editorial-quality-engine
+      - feature/4fu-telegram-notification-delivery
     paths:
       - "4fu-automation-worker/src/**"
+      - "firebase-functions/**"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
 
