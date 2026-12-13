@@ -1489,7 +1489,7 @@ async function dispatchTelegramAlerts(env, options = {}) {
         .bind(alert.alert_id, destinationHash, createdAt, createdAt, createdAt).run();
       const delivery = await env.DB.prepare("SELECT id,status,attempts,next_attempt_at FROM telegram_alert_deliveries WHERE alert_id=? AND destination_hash=? LIMIT 1")
         .bind(alert.alert_id, destinationHash).first();
-      if (!delivery || delivery.status === "sent" || (delivery.next_attempt_at && delivery.next_attempt_at > createdAt)) { skipped++; continue; }
+      if (!delivery || delivery.status === "sent" || delivery.status === "failed" || (delivery.next_attempt_at && delivery.next_attempt_at > createdAt)) { skipped++; continue; }
       const attempt = Number(delivery.attempts || 0) + 1;
       try {
         const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
