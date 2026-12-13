@@ -1,26 +1,26 @@
-name: Feed quality and lifecycle regression tests
+name: Combined editorial quality and lifecycle tests
 
 on:
   push:
+    branches:
+      - feature/4fu-editorial-quality-engine
+    paths:
+      - "4fu-automation-worker/src/**"
+      - "4fu-automation-worker/tests/**"
+      - ".github/workflows/approval-queue-tests.yml"
+  pull_request:
     branches:
       - feature/4fu-feed-quality-regressions
     paths:
       - "4fu-automation-worker/src/**"
       - "4fu-automation-worker/tests/**"
-      - ".github/workflows/feed-quality-tests.yml"
-  pull_request:
-    branches:
-      - feature/4fu-queue-integrity-tests
-    paths:
-      - "4fu-automation-worker/src/**"
-      - "4fu-automation-worker/tests/**"
-      - ".github/workflows/feed-quality-tests.yml"
+      - ".github/workflows/approval-queue-tests.yml"
 
 permissions:
   contents: read
 
 jobs:
-  feed-quality:
+  editorial-quality:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,5 +32,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run lifecycle, security, queue, and feed quality tests
-        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs
+      - name: Run all lifecycle, security, queue, feed, and editorial tests
+        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs
