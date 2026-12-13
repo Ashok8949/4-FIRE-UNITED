@@ -704,7 +704,7 @@ async function verifyNewsItem(env, approvalId) {
   else eventStatus = "unknown";
   // A "result" label alone is not proof that a match/event has concluded.
   // Require explicit outcome language; otherwise keep lifecycle status unknown.
-  const explicitResultEvidence = /\\b(?:results?|winner|won|defeated|standings|auction\\s+(?:completed|concludes|results)|completes?\\s+(?:the\\s+)?(?:player\\s+)?auction|champions?\\s+crowned)\\b/i.test(sourceText);
+  const explicitResultEvidence = /\b(?:results?|winner|won|defeated|standings|auction\s+(?:completed|concludes|results)|completes?\s+(?:the\s+)?(?:player\s+)?auction|champions?\s+crowned)\b/i.test(sourceText);
   if (assessment.category === "result" && !explicitResultEvidence) eventStatus = "unknown";
   if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
   const missingInformation = Array.isArray(assessment.missing_information)
