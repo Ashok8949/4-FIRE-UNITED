@@ -685,16 +685,19 @@ async function verifyNewsItem(env, approvalId) {
   const tournamentLike = assessment.category === "tournament" ||
     (assessment.category !== "game_update" && isTournamentLead({ title: item.title, description: item.description }));
   const onlyExplicitEventDate = tournamentLike && explicitSourceDates.length === 1 ? explicitSourceDates[0] : null;
-  const eventStartDate = sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate;
-  const eventEndDate = sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null);
-  const registrationDeadline = sourceBackedDate(assessment.registration_deadline);
+  // Non-tournament categories must not inherit event dates supplied by the model,
+  // even when an unrelated game-update description contains a calendar date.
+  const eventStartDate = tournamentLike ? (sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate) : null;
+  const eventEndDate = tournamentLike ? (sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null)) : null;
+  const registrationDeadline = tournamentLike ? sourceBackedDate(assessment.registration_deadline) : null;
   const registrationEvidence = /registration\s+(?:is\s+)?open|register\s+now|sign\s*up\s+now|entries\s+open|registration\s+(?:closes|ends)|last\s+date\s+to\s+register|registration\s+closed|entries\s+closed/i.test(sourceText);
-  let registrationStatus = registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "unknown";
-  if (!registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
+  let registrationStatus = tournamentLike && registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "not_announced";
+  if (tournamentLike && !registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
   if (registrationStatus === "open" && registrationDeadline && Date.parse(registrationDeadline + "T23:59:59Z") < Date.now()) registrationStatus = "closed";
   let eventStatus = eventStatuses.includes(assessment.event_status) ? assessment.event_status : "unknown";
   const todayUtc = new Date().toISOString().slice(0, 10);
-  if (eventStartDate && eventEndDate) {
+  if (!tournamentLike) eventStatus = "unknown";
+  else if (eventStartDate && eventEndDate) {
     if (eventEndDate < todayUtc) eventStatus = /results?|champion|winner|standings/i.test(sourceText) ? "results_published" : "completed";
     else if (eventStartDate <= todayUtc && eventEndDate >= todayUtc) eventStatus = "ongoing";
     else eventStatus = "upcoming";
