@@ -159,7 +159,7 @@ function isNewsworthyFeedItem(item, source) {
   const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
     /official/i.test(String(source?.source_name || ""));
   const officialTeaser = officialSource &&
-    /(?:something(?:'|’)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
+    /(?:something(?:'|\u2019)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
   if (officialTeaser) return true;
 
   const highValue = /ffws|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?/i;
@@ -682,7 +682,7 @@ async function verifyNewsItem(env, approvalId) {
     eventStatus = eventStartDate > todayUtc ? "upcoming" : "unknown";
   } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) eventStatus = "announced";
   else eventStatus = "unknown";
-  if (tournamentLike && (!eventStartDate || registrationStatus === "unknown")) assessment.recommendation = "human_review";
+  if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
   const missingInformation = Array.isArray(assessment.missing_information)
     ? assessment.missing_information.map(x => String(x).slice(0, 250))
     : [];
