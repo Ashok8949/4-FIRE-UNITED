@@ -1252,6 +1252,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/sources") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try { body = await request.json(); } catch {
@@ -1291,6 +1292,7 @@ export default {
 
     const sourceStatusMatch = url.pathname.match(new RegExp("^/api/sources/([0-9]+)/status$"));
     if (request.method === "POST" && sourceStatusMatch) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try { body = await request.json(); } catch {
@@ -1317,6 +1319,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/sources/seed") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let added = 0;
         for (const source of OFFICIAL_SOURCES) {
@@ -1598,6 +1601,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/generate") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1649,6 +1653,7 @@ export default {
 
     const draftUpdate = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/update$/);
     if (request.method === "POST" && draftUpdate) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(draftUpdate[1]);
         let body;
@@ -1697,6 +1702,7 @@ export default {
 
     const draftDecision = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/decision$/);
     if (request.method === "POST" && draftDecision) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(draftDecision[1]);
         let body;
@@ -1747,6 +1753,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/schedule") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         let body;
         try {
@@ -1849,6 +1856,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/meta/connect-url") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         await ensureMetaTables(env);
         if (!env.META_APP_ID || !env.META_CONFIG_ID) {
@@ -1891,6 +1899,7 @@ export default {
 
     const imageDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/image$/);
     if (request.method === "POST" && imageDraft) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(imageDraft[1]);
         if (!Number.isSafeInteger(draftId) || draftId < 1) {
@@ -1962,6 +1971,7 @@ export default {
 
     const mediaDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/media$/);
     if (request.method === "POST" && mediaDraft) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(mediaDraft[1]);
         const body = await request.json();
@@ -1983,6 +1993,7 @@ export default {
 
     const instagramPublish = url.pathname.match(/^\/api\/instagram\/publish\/(\d+)$/);
     if (request.method === "POST" && instagramPublish) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       const scheduledPostId = Number(instagramPublish[1]);
       if (!Number.isSafeInteger(scheduledPostId) || scheduledPostId < 1) return json({ ok: false, error: "Invalid scheduled post ID" }, 400);
       try {
@@ -1996,6 +2007,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/meta/verify") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         await ensureMetaTables(env);
         const connection = await env.DB.prepare(
