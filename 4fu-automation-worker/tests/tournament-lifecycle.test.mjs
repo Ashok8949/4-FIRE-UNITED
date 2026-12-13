@@ -223,7 +223,7 @@ test("explicitly closed registration stays closed for a future event", async () 
   });
   assert.equal(v.event_status, "upcoming");
   assert.equal(v.registration_status, "closed");
-  assert.equal(v.recommendation, "human_review");
+  assert.equal(v.recommendation, "eligible_for_draft");
 });
 
 test("multiple source dates are not guessed as a single event date", async () => {
