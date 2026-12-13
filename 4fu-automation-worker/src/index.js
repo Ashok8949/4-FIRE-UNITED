@@ -641,6 +641,33 @@ async function verifyNewsItem(env, approvalId) {
     note: "AI assessment of supplied feed data only; not independent fact-checking."
   };
 
+  // Deterministic editorial quality guard: model output cannot override clear
+  // freshness and routine-content rules.
+  const publishedTimestamp = Date.parse(item.published_at || "");
+  const ageDays = Number.isFinite(publishedTimestamp)
+    ? (Date.now() - publishedTimestamp) / 86400000
+    : null;
+  const storyText = String(item.title || "") + " " + String(item.description || "");
+  const routineRecap = /weekly vlog|behind the scenes|behind-the-scenes|relive the road|day in the life|team banter|practice sessions|fun moments|funny moments|reaction video/i.test(storyText);
+  const explicitFutureEvent = Boolean(eventStartDate && Date.parse(eventStartDate + "T23:59:59Z") >= Date.now());
+  const clearlyStale = ageDays !== null && ageDays > NEWS_FRESHNESS_DAYS && !explicitFutureEvent;
+  if (clearlyStale) {
+    assessment.recommendation = "reject";
+    safeAssessment.recommendation = "reject";
+    safeAssessment.missing_information = [...new Set([
+      ...safeAssessment.missing_information,
+      "A current development or a confirmed future event date is required to keep this older story relevant."
+    ])].slice(0, 8);
+  }
+  if (routineRecap) {
+    assessment.recommendation = "reject";
+    safeAssessment.recommendation = "reject";
+    safeAssessment.missing_information = [...new Set([
+      ...safeAssessment.missing_information,
+      "Routine vlog/behind-the-scenes recap is not a standalone newsroom update."
+    ])].slice(0, 8);
+  }
+
   let prior = {};
   try { prior = JSON.parse(item.approval_content || "{}"); } catch {}
   const updatedContent = JSON.stringify({ ...prior, ai_verification: safeAssessment });
