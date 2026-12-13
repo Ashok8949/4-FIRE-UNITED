@@ -35,3 +35,13 @@ test("failed-delivery retry is confirmation-gated and does not dispatch immediat
   assert.match(script, /callGateway\(\{action:"retry",deliveryId:id\}\)/);
   assert.doesNotMatch(script, /action:"retry"[^\n]*action:"dispatch"/);
 });
+
+test("Firebase callable binds all gateway secrets server-side and delegates to tested handler", () => {
+  const indexPath = path.join(__dirname, "../index.js");
+  const indexSource = fs.readFileSync(indexPath, "utf8");
+  assert.match(indexSource, /exports\.telegramAdminGateway\s*=\s*onCall\(/);
+  assert.match(indexSource, /secrets:\s*\[TELEGRAM_ADMIN_EMAILS,\s*WORKER_ADMIN_API_URL,\s*WORKER_ADMIN_API_TOKEN\]/);
+  assert.match(indexSource, /createTelegramAdminGatewayHandler\(/);
+  assert.match(indexSource, /getToken:\s*\(\)\s*=>\s*WORKER_ADMIN_API_TOKEN\.value\(\)/);
+  assert.doesNotMatch(indexSource, /WORKER_ADMIN_API_TOKEN\.value\(\)[^\n]*return/);
+});
