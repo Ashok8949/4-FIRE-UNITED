@@ -7037,354 +7037,136 @@
 
 
 
-        // ============================================
-        // PLAYER NOTIFICATION UI
-        // ============================================
-
-        const playerNotificationBell =
-            document.getElementById("playerNotificationBell");
-
-        const playerNotificationDropdown =
-            document.getElementById("playerNotificationDropdown");
-
-        const playerNotificationCount =
-            document.getElementById("playerNotificationCount");
-
-        const playerNotificationList =
-            document.getElementById("playerNotificationList");
-
-        const playerMarkAllRead =
-            document.getElementById("playerMarkAllRead");
-
-
+        // PRIVATE PLAYER NOTIFICATION CENTER
+        const playerNotificationBell = document.getElementById("playerNotificationBell");
+        const playerNotificationDropdown = document.getElementById("playerNotificationDropdown");
+        const playerNotificationCount = document.getElementById("playerNotificationCount");
+        const playerNotificationList = document.getElementById("playerNotificationList");
+        const playerMarkAllRead = document.getElementById("playerMarkAllRead");
+        const playerNotificationSettings = document.getElementById("playerNotificationSettings");
+        const playerNotificationPreferences = document.getElementById("playerNotificationPreferences");
+        const playerPushEnabled = document.getElementById("playerPushEnabled");
         let playerNotifications = [];
+        let playerNotificationPrefs = {pushEnabled: true};
+        let notificationCenterBusy = false;
 
-
-        // ============================================
-        // OPEN / CLOSE NOTIFICATION
-        // ============================================
-
-        if (playerNotificationBell) {
-
-            playerNotificationBell.addEventListener(
-                "click",
-                (e) => {
-
-                    e.stopPropagation();
-
-                    if (
-                        playerNotificationDropdown.style.display ===
-                        "block"
-                    ) {
-
-                        playerNotificationDropdown.style.display =
-                            "none";
-
-                    } else {
-
-                        playerNotificationDropdown.style.display =
-                            "block";
-
-                    }
-
-                }
-            );
-
+        function playerNotificationCallable(name) {
+            return firebase.app().functions("asia-south1").httpsCallable(name);
         }
 
-
-        // Close when clicking outside
-
-        document.addEventListener("click", (e) => {
-
-            if (
-                !e.target.closest(".player-notification")
-            ) {
-
-                if (playerNotificationDropdown) {
-
-                    playerNotificationDropdown.style.display =
-                        "none";
-
-                }
-
-            }
-
-        });
-
-
-        // ============================================
-        // RENDER NOTIFICATIONS
-        // ============================================
+        function setPlayerNotificationBadge() {
+            const unread = playerNotifications.filter((item) => !item.isRead).length;
+            if (!playerNotificationCount) return;
+            playerNotificationCount.textContent = String(unread);
+            playerNotificationCount.style.display = unread > 0 ? "flex" : "none";
+        }
 
         function renderPlayerNotifications() {
-
             if (!playerNotificationList) return;
-
-            playerNotificationList.innerHTML = "";
-
+            playerNotificationList.replaceChildren();
             if (playerNotifications.length === 0) {
-
-                playerNotificationList.innerHTML = `
-            <p class="player-notification-empty">
-                No notifications
-            </p>
-        `;
-
-                if (playerNotificationCount) {
-                    playerNotificationCount.style.display = "none";
-                }
-
+                const empty = document.createElement("p");
+                empty.className = "player-notification-empty";
+                empty.textContent = "No notifications";
+                playerNotificationList.appendChild(empty);
+                setPlayerNotificationBadge();
                 return;
             }
-
-
-            const unread =
-                playerNotifications.filter(
-                    n => !n.isRead
-                ).length;
-
-
-            // Unread count
-
-            if (playerNotificationCount) {
-
-                if (unread > 0) {
-
-                    playerNotificationCount.style.display =
-                        "flex";
-
-                    playerNotificationCount.textContent =
-                        unread;
-
-                } else {
-
-                    playerNotificationCount.style.display =
-                        "none";
-
-                }
-
-            }
-
-
-            playerNotifications.forEach(
-                (notification) => {
-
-                    const item =
-                        document.createElement("div");
-
-                    item.className =
-                        "player-notification-item" +
-                        (
-                            notification.isRead
-                                ? ""
-                                : " unread"
-                        );
-
-
-                    item.innerHTML = `
-
-                <h4>
-                    ${notification.title}
-                </h4>
-
-                <p>
-                    ${notification.message}
-                </p>
-
-            `;
-
-
-                    item.addEventListener(
-                        "click",
-                        async () => {
-
-                            try {
-
-                                if (!notification.isRead) {
-
-                                    await db
-                                        .collection(
-                                            "notifications"
-                                        )
-                                        .doc(
-                                            notification.id
-                                        )
-                                        .update({
-
-                                            isRead: true
-
-                                        });
-
-                                }
-
-                            } catch (error) {
-
-                                console.error(
-                                    "Notification error:",
-                                    error
-                                );
-
-                            }
-
-                        }
-                    );
-
-
-                    playerNotificationList.appendChild(
-                        item
-                    );
-
-                }
-            );
-
-        }
-
-        // ============================================
-        // FIRESTORE LIVE NOTIFICATIONS
-        // ============================================
-
-        db.collection("notifications")
-            .orderBy("createdAt", "desc")
-            .limit(20)
-            .onSnapshot((snapshot) => {
-
-                playerNotifications = [];
-
-                snapshot.forEach((doc) => {
-
-                    const data = doc.data();
-
-                    // ALL players ke liye
-                    // ya current player ke liye
-                    if (
-                        data.target !== "ALL" &&
-                        (!currentPlayer || data.target !== currentPlayer.id)
-                    ) {
-                        return;
-                    }
-
-                    playerNotifications.push({
-                        id: doc.id,
-                        title: data.title || "4 FIRE UNITED",
-                        message: data.message || "",
-                        link: data.link || "#",
-                        isRead: data.isRead || false
-                    });
-
-                });
-
-                renderPlayerNotifications();
-
-                const unreadCount =
-                    playerNotifications.filter(
-                        n => !n.isRead
-                    ).length;
-
-                const countBadge =
-                    document.getElementById(
-                        "playerNotificationCount"
-                    );
-
-                if (countBadge) {
-
-                    if (unreadCount > 0) {
-
-                        countBadge.textContent =
-                            unreadCount;
-
-                        countBadge.style.display =
-                            "flex";
-
-                    } else {
-
-                        countBadge.style.display =
-                            "none";
-
-                    }
-
-                }
-
-            }, (error) => {
-
-                console.error(
-                    "Notification listener error:",
-                    error
-                );
-
-            });
-
-
-        // ============================================
-        // MARK ALL READ
-        // ============================================
-
-        if (playerMarkAllRead) {
-
-            playerMarkAllRead.addEventListener(
-                "click",
-                async (e) => {
-
-                    e.stopPropagation();
-
+            playerNotifications.forEach((notification) => {
+                const item = document.createElement("article");
+                item.className = "player-notification-item" + (notification.isRead ? "" : " unread");
+                const title = document.createElement("h4");
+                title.textContent = notification.title;
+                const message = document.createElement("p");
+                message.textContent = notification.message;
+                item.append(title, message);
+                if (notification.link && notification.link !== "#") {
                     try {
-
-                        const unread =
-                            playerNotifications.filter(
-                                n => !n.isRead
-                            );
-
-
-                        if (unread.length === 0) {
-
-                            return;
-
+                        const parsed = new URL(notification.link, window.location.origin);
+                        if (parsed.origin === window.location.origin) {
+                            const link = document.createElement("a");
+                            link.textContent = "Open";
+                            link.href = parsed.pathname + parsed.search + parsed.hash;
+                            link.style.cssText = "display:inline-block;margin-top:8px;color:#ff8a00;font-size:11px;text-decoration:none";
+                            item.appendChild(link);
                         }
-
-
-                        const batch =
-                            db.batch();
-
-
-                        unread.forEach(
-                            (notification) => {
-
-                                const ref =
-                                    db
-                                        .collection(
-                                            "notifications"
-                                        )
-                                        .doc(
-                                            notification.id
-                                        );
-
-                                batch.update(
-                                    ref,
-                                    {
-                                        isRead: true
-                                    }
-                                );
-
-                            }
-                        );
-
-
-                        await batch.commit();
-
-                    } catch (error) {
-
-                        console.error(
-                            "Mark all read error:",
-                            error
-                        );
-
-                    }
-
+                    } catch (_) {}
                 }
-            );
-
+                const readButton = document.createElement("button");
+                readButton.type = "button";
+                readButton.textContent = notification.isRead ? "Mark unread" : "Mark read";
+                readButton.style.cssText = "display:block;margin-top:8px;border:0;background:transparent;color:#999;font-size:10px;cursor:pointer";
+                readButton.addEventListener("click", async (event) => {
+                    event.stopPropagation();
+                    await updatePlayerNotificationReadState([notification.id], !notification.isRead);
+                });
+                item.appendChild(readButton);
+                playerNotificationList.appendChild(item);
+            });
+            setPlayerNotificationBadge();
         }
 
+        async function loadPlayerNotificationCenter() {
+            if (!currentPlayer || notificationCenterBusy) return;
+            notificationCenterBusy = true;
+            if (playerNotificationList) playerNotificationList.textContent = "Loading notifications...";
+            try {
+                const response = await playerNotificationCallable("getPlayerNotificationCenter")({});
+                playerNotifications = Array.isArray(response.data?.notifications) ? response.data.notifications : [];
+                playerNotificationPrefs = response.data?.preferences || {pushEnabled: true};
+                if (playerPushEnabled) playerPushEnabled.checked = playerNotificationPrefs.pushEnabled !== false;
+                renderPlayerNotifications();
+            } catch (error) {
+                console.error("Player notification center failed:", error);
+                if (playerNotificationList) playerNotificationList.textContent = "Unable to load notifications. Please try again.";
+            } finally {
+                notificationCenterBusy = false;
+            }
+        }
+
+        async function updatePlayerNotificationReadState(ids, isRead) {
+            if (!ids.length) return;
+            try {
+                await playerNotificationCallable("setPlayerNotificationReadState")({notificationIds: ids.slice(0, 50), isRead});
+                const selected = new Set(ids);
+                playerNotifications = playerNotifications.map((item) => selected.has(item.id) ? {...item, isRead} : item);
+                renderPlayerNotifications();
+            } catch (error) {
+                console.error("Notification read state update failed:", error);
+                alert("Could not update notification status. Please try again.");
+            }
+        }
+
+        if (playerNotificationBell) playerNotificationBell.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const opening = playerNotificationDropdown.style.display !== "block";
+            playerNotificationDropdown.style.display = opening ? "block" : "none";
+            if (opening) loadPlayerNotificationCenter();
+        });
+        document.addEventListener("click", (event) => {
+            if (!event.target.closest(".player-notification") && playerNotificationDropdown) playerNotificationDropdown.style.display = "none";
+        });
+        if (playerMarkAllRead) playerMarkAllRead.addEventListener("click", async (event) => {
+            event.stopPropagation();
+            const ids = playerNotifications.filter((item) => !item.isRead).map((item) => item.id);
+            for (let offset = 0; offset < ids.length; offset += 50) await updatePlayerNotificationReadState(ids.slice(offset, offset + 50), true);
+        });
+        if (playerNotificationSettings) playerNotificationSettings.addEventListener("click", (event) => {
+            event.stopPropagation();
+            playerNotificationPreferences.style.display = playerNotificationPreferences.style.display === "none" ? "block" : "none";
+        });
+        if (playerPushEnabled) playerPushEnabled.addEventListener("change", async () => {
+            playerPushEnabled.disabled = true;
+            try {
+                const response = await playerNotificationCallable("setPlayerNotificationPreferences")({pushEnabled: playerPushEnabled.checked});
+                playerNotificationPrefs = response.data?.preferences || {pushEnabled: playerPushEnabled.checked};
+            } catch (error) {
+                playerPushEnabled.checked = playerNotificationPrefs.pushEnabled !== false;
+                alert("Could not save notification preference. Please try again.");
+            } finally {
+                playerPushEnabled.disabled = false;
+            }
+        });
 
         /* PREMIUM PLAYER CARD LOGIC — SHARE THE ACTUAL CARD IMAGE */
         function getPlayerCardWebsiteUrl() {
