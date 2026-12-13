@@ -3084,10 +3084,17 @@
 
                         <div class="player-notification-header">
                             <h3>Notifications</h3>
-
-                            <button id="playerMarkAllRead">
-                                Mark all read
-                            </button>
+                            <div style="display:flex;gap:10px;align-items:center">
+                                <button id="playerNotificationSettings" type="button" style="border:0;background:transparent;color:#aaa;cursor:pointer;font-size:11px">Settings</button>
+                                <button id="playerMarkAllRead" type="button">Mark all read</button>
+                            </div>
+                        </div>
+                        <div id="playerNotificationPreferences" style="display:none;padding:12px 16px;background:#181818;border-bottom:1px solid #292929">
+                            <label style="display:flex;align-items:center;gap:9px;color:#ddd;font-size:12px;cursor:pointer">
+                                <input type="checkbox" id="playerPushEnabled" checked>
+                                Receive push notifications
+                            </label>
+                            <small style="display:block;color:#777;margin-top:5px">This preference controls 4FU push delivery to your account. In-app alerts remain available.</small>
                         </div>
 
                         <div id="playerNotificationList">
@@ -3866,6 +3873,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-database-compat.js"></script>
 
     <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-functions-compat.js"></script>
 
     <script src="../js/firebase.js"></script>
 
@@ -3983,6 +3991,7 @@
                     ...doc.data()
                 };
 
+                loadPlayerNotificationCenter();
 
                 /* =========================================
                    4FU ANDROID APP - PLAYER IDENTITY SYNC
