@@ -29,26 +29,28 @@ function makeQueueDb({ discoveries, initialApprovalIds = [] }) {
     activityLogs,
     prepare(sql) {
       statements.push(sql);
+      const execute = async values => {
+        if (sql.includes("INSERT INTO approvals")) {
+          let changes = 0;
+          for (const item of discoveries) {
+            if (item.status !== "new" || approvals.has(item.id)) continue;
+            approvals.add(item.id);
+            changes += 1;
+          }
+          return { success: true, meta: { changes } };
+        }
+        if (sql.includes("INSERT INTO activity_logs")) {
+          activityLogs.push(values);
+          return { success: true, meta: { changes: 1 } };
+        }
+        throw new Error("Unexpected SQL in queue test: " + sql);
+      };
       return {
         bind(...values) {
-          return {
-            async run() {
-              if (sql.includes("INSERT INTO approvals")) {
-                let changes = 0;
-                for (const item of discoveries) {
-                  if (item.status !== "new" || approvals.has(item.id)) continue;
-                  approvals.add(item.id);
-                  changes += 1;
-                }
-                return { success: true, meta: { changes } };
-              }
-              if (sql.includes("INSERT INTO activity_logs")) {
-                activityLogs.push(values);
-                return { success: true, meta: { changes: 1 } };
-              }
-              throw new Error("Unexpected SQL in queue test: " + sql);
-            }
-          };
+          return { run: () => execute(values) };
+        },
+        run() {
+          return execute([]);
         }
       };
     }
