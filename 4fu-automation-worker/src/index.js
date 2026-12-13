@@ -555,28 +555,44 @@ function parseModelJson(raw) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-function extractExplicitIsoDates(text = "") {
+function extractExplicitIsoDates(text = "", publishedAt = "") {
   const value = String(text || "");
   const found = new Set();
+  const monthNames = "January|February|March|April|May|June|July|August|September|October|November|December";
   const patterns = [
     /\b(20\d{2})-(\d{2})-(\d{2})\b/g,
-    /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(20\d{2})\b/gi,
-    /\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/gi
+    new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b", "gi"),
+    new RegExp("\\b(\\d{1,2})\\s+(" + monthNames + ")\\s+(20\\d{2})\\b", "gi")
   ];
   const monthNumber = name => String(["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(String(name).toLowerCase()) + 1).padStart(2, "0");
-  for (const match of value.matchAll(patterns[0])) {
-    const iso = match[0], date = new Date(iso + "T00:00:00Z");
-    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
-  }
-  for (const match of value.matchAll(patterns[1])) {
-    const iso = match[3] + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0");
+  const addIfValid = iso => {
     const date = new Date(iso + "T00:00:00Z");
     if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
-  }
-  for (const match of value.matchAll(patterns[2])) {
-    const iso = match[3] + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0");
-    const date = new Date(iso + "T00:00:00Z");
-    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
+  };
+  for (const match of value.matchAll(patterns[0])) addIfValid(match[0]);
+  for (const match of value.matchAll(patterns[1])) addIfValid(match[3] + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0"));
+  for (const match of value.matchAll(patterns[2])) addIfValid(match[3] + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0"));
+
+  // Some official event posts state "December 13th" without a year.
+  // Resolve that explicit month/day only against the feed publication year,
+  // and only when the resulting date is within 45 days of publication.
+  const published = Date.parse(publishedAt || "");
+  if (Number.isFinite(published)) {
+    const publishedYear = new Date(published).getUTCFullYear();
+    const yearlessPatterns = [
+      new RegExp("\\b(" + monthNames + ")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b", "gi"),
+      new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + monthNames + ")\\b", "gi")
+    ];
+    for (const match of value.matchAll(yearlessPatterns[0])) {
+      const iso = publishedYear + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0");
+      const candidate = Date.parse(iso + "T00:00:00Z");
+      if (Number.isFinite(candidate) && Math.abs(candidate - published) <= 45 * 86400000) addIfValid(iso);
+    }
+    for (const match of value.matchAll(yearlessPatterns[1])) {
+      const iso = publishedYear + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0");
+      const candidate = Date.parse(iso + "T00:00:00Z");
+      if (Number.isFinite(candidate) && Math.abs(candidate - published) <= 45 * 86400000) addIfValid(iso);
+    }
   }
   return [...found].sort();
 }
@@ -659,15 +675,16 @@ async function verifyNewsItem(env, approvalId) {
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
   };
   const sourceText = String(item.title || "") + " " + String(item.description || "");
-  const explicitSourceDates = extractExplicitIsoDates(sourceText);
+  const explicitSourceDates = extractExplicitIsoDates(sourceText, item.published_at);
   const sourceBackedDate = value => {
     const parsed = safeDate(value);
     return parsed && explicitSourceDates.includes(parsed) ? parsed : null;
   };
-  const eventStartDate = sourceBackedDate(assessment.event_start_date);
-  const eventEndDate = sourceBackedDate(assessment.event_end_date);
-  const registrationDeadline = sourceBackedDate(assessment.registration_deadline);
   const tournamentLike = assessment.category === "tournament" || isTournamentLead({ title: item.title, description: item.description });
+  const onlyExplicitEventDate = tournamentLike && explicitSourceDates.length === 1 ? explicitSourceDates[0] : null;
+  const eventStartDate = sourceBackedDate(assessment.event_start_date) || onlyExplicitEventDate;
+  const eventEndDate = sourceBackedDate(assessment.event_end_date) || (onlyExplicitEventDate && eventStartDate === onlyExplicitEventDate ? onlyExplicitEventDate : null);
+  const registrationDeadline = sourceBackedDate(assessment.registration_deadline);
   const registrationEvidence = /registration\s+(?:is\s+)?open|register\s+now|sign\s*up\s+now|entries\s+open|registration\s+(?:closes|ends)|last\s+date\s+to\s+register|registration\s+closed|entries\s+closed/i.test(sourceText);
   let registrationStatus = registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "unknown";
   if (!registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
