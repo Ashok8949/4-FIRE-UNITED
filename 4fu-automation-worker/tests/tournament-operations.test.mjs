@@ -72,11 +72,11 @@ test("a tournament first seen inside the 6-hour deadline window gets one immedia
     event_start_date: "2026-12-20",
     registration_status: "open",
     registration_deadline: "2026-12-13"
-  });
+  }, Date.UTC(2026, 11, 13, 20, 0, 0));
   const deadlineAlerts = alerts.filter(x => x.type.startsWith("registration_"));
   assert.equal(deadlineAlerts.length, 1);
   assert.equal(deadlineAlerts[0].type, "registration_6h");
-  assert.equal(deadlineAlerts[0].dueAt, new Date(FIXED_NOW).toISOString());
+  assert.equal(deadlineAlerts[0].dueAt, new Date(Date.UTC(2026, 11, 13, 20, 0, 0)).toISOString());
 });
 
 function makeDb(rows) {
