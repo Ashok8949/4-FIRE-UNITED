@@ -938,9 +938,12 @@ async function syncTournamentLifecycle(env) {
     const assessment = content.ai_verification || {};
     if (row.item_type !== "tournament" && !["tournament", "result"].includes(assessment.category)) continue;
     const eventStart = validTournamentDate(assessment.event_start_date) ? assessment.event_start_date : null;
-    const eventEnd = validTournamentDate(assessment.event_end_date) ? assessment.event_end_date : null;
-    const deadline = validTournamentDate(assessment.registration_deadline) ? assessment.registration_deadline : null;
+    let eventEnd = validTournamentDate(assessment.event_end_date) ? assessment.event_end_date : null;
+    let deadline = validTournamentDate(assessment.registration_deadline) ? assessment.registration_deadline : null;
     let registrationStatus = ["not_announced","not_open","open","closing_soon","closed","unknown"].includes(assessment.registration_status) ? assessment.registration_status : "unknown";
+    if (eventStart && eventEnd && eventEnd < eventStart) eventEnd = null;
+    if (eventStart && deadline && deadline > eventStart) deadline = null;
+    if (assessment.registration_deadline && !deadline && ["open","closing_soon"].includes(registrationStatus)) registrationStatus = "unknown";
     if (deadline && deadline < new Date().toISOString().slice(0, 10) && ["open","closing_soon"].includes(registrationStatus)) registrationStatus = "closed";
     const event = {
       item_id: String(row.item_id),
@@ -970,7 +973,21 @@ async function syncTournamentLifecycle(env) {
     const saved = await env.DB.prepare("SELECT id FROM tournament_events WHERE item_id = ? LIMIT 1").bind(event.item_id).first();
     if (!saved?.id) continue;
     tracked++;
-    if (event.recommendation === "reject" || event.approval_status !== "approved" || !event.event_start_date) continue;
+    const alertEligible = event.recommendation !== "reject" && event.approval_status === "approved" && Boolean(event.event_start_date);
+    if (!alertEligible) {
+      await env.DB.prepare("UPDATE tournament_alerts SET status = 'cancelled' WHERE event_id = ? AND status = 'pending'")
+        .bind(saved.id).run();
+      continue;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (!event.event_start_date || event.event_start_date < today) {
+      await env.DB.prepare("UPDATE tournament_alerts SET status = 'cancelled' WHERE event_id = ? AND status = 'pending' AND alert_type IN ('event_24h','event_day')")
+        .bind(saved.id).run();
+    }
+    if (!["open","closing_soon"].includes(event.registration_status) || !event.registration_deadline || event.registration_deadline < today) {
+      await env.DB.prepare("UPDATE tournament_alerts SET status = 'cancelled' WHERE event_id = ? AND status = 'pending' AND alert_type IN ('registration_72h','registration_24h','registration_6h')")
+        .bind(saved.id).run();
+    }
     for (const alert of buildTournamentAlertSchedule(event)) {
       await env.DB.prepare(
         "INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO UPDATE SET due_at=excluded.due_at, message=excluded.message, status=CASE WHEN tournament_alerts.due_at != excluded.due_at THEN 'pending' WHEN tournament_alerts.status='acknowledged' THEN 'acknowledged' ELSE 'pending' END"
