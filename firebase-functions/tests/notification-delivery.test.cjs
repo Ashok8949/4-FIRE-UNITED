@@ -17,3 +17,14 @@ test("FCM delivery summary reports sent, partial, failed and skipped", () => {
   assert.equal(summarizeFcmResponses([{success: false}]).status, "failed");
   assert.equal(summarizeFcmResponses([]).status, "skipped");
 });
+
+test("admin push input is bounded and only accepts safe same-site paths", () => {
+  const {validateAdminPushInput} = require("../notification-delivery");
+  assert.deepEqual(validateAdminPushInput({title:"  Update  ",message:"  Match starts soon ",link:"/tournaments.html"}), {
+    title:"Update", message:"Match starts soon", link:"/tournaments.html", target:"ALL"
+  });
+  assert.throws(() => validateAdminPushInput({title:"",message:"hello"}), /title-required/);
+  assert.throws(() => validateAdminPushInput({title:"hello",message:""}), /message-required/);
+  assert.throws(() => validateAdminPushInput({title:"hello",message:"ok",link:"//evil.example"}), /invalid-link/);
+  assert.throws(() => validateAdminPushInput({title:"hello",message:"ok",link:"javascript:alert(1)"}), /invalid-link/);
+});
