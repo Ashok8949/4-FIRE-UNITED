@@ -555,6 +555,32 @@ function parseModelJson(raw) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+function extractExplicitIsoDates(text = "") {
+  const value = String(text || "");
+  const found = new Set();
+  const patterns = [
+    /\\b(20\\d{2})-(\\d{2})-(\\d{2})\\b/g,
+    /\\b(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b/gi,
+    /\\b(\\d{1,2})\\s+(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(20\\d{2})\\b/gi
+  ];
+  const monthNumber = name => String(["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(String(name).toLowerCase()) + 1).padStart(2, "0");
+  for (const match of value.matchAll(patterns[0])) {
+    const iso = match[0], date = new Date(iso + "T00:00:00Z");
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
+  }
+  for (const match of value.matchAll(patterns[1])) {
+    const iso = match[3] + "-" + monthNumber(match[1]) + "-" + String(match[2]).padStart(2, "0");
+    const date = new Date(iso + "T00:00:00Z");
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
+  }
+  for (const match of value.matchAll(patterns[2])) {
+    const iso = match[3] + "-" + monthNumber(match[2]) + "-" + String(match[1]).padStart(2, "0");
+    const date = new Date(iso + "T00:00:00Z");
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso) found.add(iso);
+  }
+  return [...found].sort();
+}
+
 async function verifyNewsItem(env, approvalId) {
   const item = await env.DB.prepare(
     `SELECT a.id AS approval_id, a.status, a.content AS approval_content,
@@ -596,34 +622,40 @@ async function verifyNewsItem(env, approvalId) {
     "Story URL: " + (item.content_url || ""),
     "Region: " + (item.region || "Global"),
     "Published date: " + (item.published_at || "Not provided")
-  ].join("\n");
-
-  const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
-    messages: [
-      { role: "system", content: "You are a cautious esports news verification assistant. Never invent facts. Return valid JSON only." },
-      { role: "user", content: prompt }
-    ],
-    max_completion_tokens: 700,
-    temperature: 0.1,
-    chat_template_kwargs: { enable_thinking: false }
-  });
-
-  const messageContent = result?.choices?.[0]?.message?.content;
-  const raw = typeof messageContent === "string" ? messageContent
-    : Array.isArray(messageContent) ? messageContent.map(part => part?.text || "").join("\\n")
-    : (result?.response || result?.result?.response || "");
-  const assessment = parseModelJson(raw);
-  const allowed = {
-    category: ["official_announcement", "tournament", "team_roster", "result", "game_update", "community", "rumour", "other"],
-    credibility: ["official_source", "established_media", "unverified", "unclear"],
-    risk: ["low", "medium", "high"],
-    recommendation: ["human_review", "eligible_for_draft", "reject"]
+  ].joi  const eventStatuses = ["announced", "registration_open", "registration_closing_soon", "upcoming", "ongoing", "completed", "results_published", "unknown"];
+  const registrationStatuses = ["not_announced", "not_open", "open", "closing_soon", "closed", "unknown"];
+  const safeDate = value => {
+    if (typeof value !== "string" || !/^20\\d{2}-\\d{2}-\\d{2}$/.test(value)) return null;
+    const parsed = new Date(value + "T00:00:00Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
   };
-  for (const key of Object.keys(allowed)) {
-    if (!allowed[key].includes(assessment[key])) assessment[key] = key === "recommendation" ? "human_review" : "unclear";
-  }
-  const confidence = Math.max(0, Math.min(100, Number(assessment.confidence) || 0));
-  if (assessment.credibility === "unverified" || assessment.credibility === "unclear" ||
+  const sourceText = String(item.title || "") + " " + String(item.description || "");
+  const explicitSourceDates = extractExplicitIsoDates(sourceText);
+  const sourceBackedDate = value => {
+    const parsed = safeDate(value);
+    return parsed && explicitSourceDates.includes(parsed) ? parsed : null;
+  };
+  const eventStartDate = sourceBackedDate(assessment.event_start_date);
+  const eventEndDate = sourceBackedDate(assessment.event_end_date);
+  const registrationDeadline = sourceBackedDate(assessment.registration_deadline);
+  const tournamentLike = assessment.category === "tournament" || isTournamentLead({ title: item.title, description: item.description });
+  const registrationEvidence = /registration\\s+(?:is\\s+)?open|register\\s+now|sign\\s*up\\s+now|entries\\s+open|registration\\s+(?:closes|ends)|last\\s+date\\s+to\\s+register|registration\\s+closed|entries\\s+closed/i.test(sourceText);
+  let registrationStatus = registrationStatuses.includes(assessment.registration_status) ? assessment.registration_status : "unknown";
+  if (!registrationEvidence) registrationStatus = /registration|register|sign.?up|entry/i.test(sourceText) ? "unknown" : "not_announced";
+  if (registrationStatus === "open" && registrationDeadline && Date.parse(registrationDeadline + "T23:59:59Z") < Date.now()) registrationStatus = "closed";
+  let eventStatus = eventStatuses.includes(assessment.event_status) ? assessment.event_status : "unknown";
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (eventStartDate && eventEndDate) {
+    if (eventEndDate < todayUtc) eventStatus = /results?|champion|winner|standings/i.test(sourceText) ? "results_published" : "completed";
+    else if (eventStartDate <= todayUtc && eventEndDate >= todayUtc) eventStatus = "ongoing";
+    else eventStatus = "upcoming";
+  } else if (eventStartDate) {
+    eventStatus = eventStartDate > todayUtc ? "upcoming" : "unknown";
+  } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) {
+    eventStatus = "announced";
+  } else eventStatus = "unknown";
+  if (tournamentLike && (!eventStartDate || registrationStatus === "unknown")) assessment.recommendation = "human_review";
+ || assessment.credibility === "unclear" ||
       assessment.risk !== "low" || confidence < 80) assessment.recommendation = "human_review";
   const eventStatuses = ["announced", "registration_open", "registration_closing_soon", "upcoming", "ongoing", "completed", "results_published", "unknown"];
   const registrationStatuses = ["not_announced", "not_open", "open", "closing_soon", "closed", "unknown"];
