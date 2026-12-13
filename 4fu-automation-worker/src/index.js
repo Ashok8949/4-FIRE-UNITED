@@ -701,7 +701,7 @@ async function verifyNewsItem(env, approvalId) {
   // Result publication requires an explicit source statement of a published
   // outcome. Generic mentions of "results", "champion", or "winner" are not proof.
   const explicitResultEvidence =
-    /\b(?:official\s+)?(?:final\s+)?(?:results?|standings)\s+(?:have\s+been\s+)?(?:published|announced|released|posted|confirmed)\b/i.test(sourceText) ||
+    /\b(?:official\s+)?(?:final\s+)?(?:results?|standings)\s+(?:(?:are|were|have\s+been|has\s+been)\s+)?(?:published|announced|released|posted|confirmed)\b/i.test(sourceText) ||
     /\b(?:published|announced|released|posted)\s+(?:the\s+)?(?:official\s+)?(?:final\s+)?(?:results?|standings)\b/i.test(sourceText) ||
     /\b(?:winner|champion)\s+(?:has\s+been\s+)?(?:announced|confirmed)\b/i.test(sourceText) ||
     /\b(?:champions?|winner)\s+(?:have\s+been\s+)?crowned\b/i.test(sourceText) ||
