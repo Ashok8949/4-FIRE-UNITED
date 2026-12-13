@@ -172,6 +172,35 @@ test("past event without result evidence is completed, not upcoming", async () =
   assert.equal(v.event_status, "completed");
 });
 
+test("past tournament with incidental results wording is completed", async () => {
+  const v = await verify({
+    title: "FFWS Global Finals 2026 — Grand Finals",
+    description: "The event took place November 28, 2026. More results coverage will follow in a later recap.",
+    publishedAt: "2026-11-28T16:54:28Z",
+    assessment: makeAssessment({
+      category: "tournament",
+      event_start_date: "2026-11-28",
+      event_end_date: "2026-11-28",
+      event_status: "results_published"
+    })
+  });
+  assert.equal(v.event_status, "completed");
+  assert.equal(v.recommendation, "human_review");
+});
+
+test("past tournament with an explicitly published winner is results_published", async () => {
+  const v = await verify({
+    title: "City Cup Grand Finals December 10, 2026",
+    description: "Official final standings have been published. Team Alpha won the grand final.",
+    assessment: makeAssessment({
+      category: "tournament",
+      event_start_date: "2026-12-10",
+      event_end_date: "2026-12-10"
+    })
+  });
+  assert.equal(v.event_status, "results_published");
+});
+
 test("past event with explicit result evidence is results_published", async () => {
   const v = await verify({
     title: "City Cup results December 10, 2026",
