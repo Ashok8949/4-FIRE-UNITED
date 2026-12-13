@@ -879,6 +879,111 @@ async function verifyNewsItem(env, approvalId) {
   return { approvalId, verification: safeAssessment };
 }
 
+
+function validTournamentDate(value) {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function buildTournamentAlertSchedule(event, now = Date.now()) {
+  const alerts = [];
+  if (!event || !validTournamentDate(event.event_start_date)) return alerts;
+  const start = Date.parse(event.event_start_date + "T00:00:00Z");
+  if (start > now) {
+    alerts.push({ type: "event_24h", dueAt: new Date(start - 86400000).toISOString(), message: "Tournament event date is tomorrow: " + event.title });
+    alerts.push({ type: "event_day", dueAt: new Date(start).toISOString(), message: "Tournament event date is today: " + event.title });
+  }
+  if (["open", "closing_soon"].includes(event.registration_status) && validTournamentDate(event.registration_deadline)) {
+    const deadline = Date.parse(event.registration_deadline + "T23:59:59Z");
+    for (const [type, hours] of [["registration_72h", 72], ["registration_24h", 24], ["registration_6h", 6]]) {
+      const due = deadline - hours * 3600000;
+      if (due > now) alerts.push({
+        type,
+        dueAt: new Date(due).toISOString(),
+        message: "Tournament registration deadline approaching (" + hours + "h): " + event.title
+      });
+    }
+  }
+  return alerts;
+}
+
+async function ensureTournamentTables(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_events (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL UNIQUE, approval_id TEXT NOT NULL, title TEXT NOT NULL, region TEXT, source_url TEXT, event_status TEXT NOT NULL DEFAULT 'unknown', event_start_date TEXT, event_end_date TEXT, registration_status TEXT NOT NULL DEFAULT 'unknown', registration_deadline TEXT, recommendation TEXT NOT NULL DEFAULT 'human_review', source_reliability TEXT NOT NULL DEFAULT 'unverified', result_review_status TEXT NOT NULL DEFAULT 'awaiting_evidence', approval_status TEXT, updated_at TEXT NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL, alert_type TEXT NOT NULL, due_at TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','cancelled')), created_at TEXT NOT NULL, acknowledged_at TEXT, UNIQUE(event_id, alert_type))").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tournament_events_dates ON tournament_events(event_start_date, registration_deadline)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tournament_alerts_due ON tournament_alerts(status, due_at)").run();
+}
+
+async function syncTournamentLifecycle(env) {
+  await ensureTournamentTables(env);
+  const rows = await env.DB.prepare(
+    "SELECT a.id AS approval_id, a.item_id, a.status AS approval_status, a.content, d.item_type, d.title, d.region, d.content_url, d.description FROM approvals a JOIN discovered_items d ON d.id = a.item_id WHERE a.status != 'rejected' ORDER BY a.updated_at DESC LIMIT 1000"
+  ).all();
+  let tracked = 0;
+  let reviewRequired = 0;
+  let alertsUpserted = 0;
+  for (const row of rows.results || []) {
+    let content = {};
+    try { content = JSON.parse(row.content || "{}"); } catch {}
+    const assessment = content.ai_verification || {};
+    if (row.item_type !== "tournament" && !["tournament", "result"].includes(assessment.category)) continue;
+    const eventStart = validTournamentDate(assessment.event_start_date) ? assessment.event_start_date : null;
+    const eventEnd = validTournamentDate(assessment.event_end_date) ? assessment.event_end_date : null;
+    const deadline = validTournamentDate(assessment.registration_deadline) ? assessment.registration_deadline : null;
+    const event = {
+      item_id: String(row.item_id),
+      approval_id: String(row.approval_id),
+      title: String(row.title || "Untitled tournament").slice(0, 500),
+      region: String(row.region || "Global").slice(0, 80),
+      source_url: String(row.content_url || "").slice(0, 1500),
+      event_status: ["announced","registration_open","registration_closing_soon","upcoming","ongoing","completed","results_published","unknown"].includes(assessment.event_status) ? assessment.event_status : "unknown",
+      event_start_date: eventStart,
+      event_end_date: eventEnd,
+      registration_status: ["not_announced","not_open","open","closing_soon","closed","unknown"].includes(assessment.registration_status) ? assessment.registration_status : "unknown",
+      registration_deadline: deadline,
+      recommendation: ["eligible_for_draft","human_review","reject"].includes(assessment.recommendation) ? assessment.recommendation : "human_review",
+      source_reliability: String(assessment.source_reliability?.tier || assessment.credibility || "unverified"),
+      result_review_status: assessment.event_status === "results_published" ? "source_evidence_found" : "awaiting_evidence",
+      approval_status: String(row.approval_status || ""),
+      updated_at: new Date().toISOString()
+    };
+    if (!event.event_start_date || !event.event_end_date || ["unknown","not_announced"].includes(event.registration_status) || event.recommendation === "human_review") reviewRequired++;
+    await env.DB.prepare(
+      "INSERT INTO tournament_events (item_id, approval_id, title, region, source_url, event_status, event_start_date, event_end_date, registration_status, registration_deadline, recommendation, source_reliability, result_review_status, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET approval_id=excluded.approval_id, title=excluded.title, region=excluded.region, source_url=excluded.source_url, event_status=excluded.event_status, event_start_date=excluded.event_start_date, event_end_date=excluded.event_end_date, registration_status=excluded.registration_status, registration_deadline=excluded.registration_deadline, recommendation=excluded.recommendation, source_reliability=excluded.source_reliability, result_review_status=CASE WHEN tournament_events.result_review_status IN ('human_confirmed','rejected') THEN tournament_events.result_review_status ELSE excluded.result_review_status END, approval_status=excluded.approval_status, updated_at=excluded.updated_at"
+    ).bind(
+      event.item_id, event.approval_id, event.title, event.region, event.source_url, event.event_status,
+      event.event_start_date, event.event_end_date, event.registration_status, event.registration_deadline,
+      event.recommendation, event.source_reliability, event.result_review_status, event.approval_status, event.updated_at
+    ).run();
+    const saved = await env.DB.prepare("SELECT id FROM tournament_events WHERE item_id = ? LIMIT 1").bind(event.item_id).first();
+    if (!saved?.id) continue;
+    tracked++;
+    if (event.recommendation === "reject" || event.approval_status === "rejected" || !event.event_start_date) continue;
+    for (const alert of buildTournamentAlertSchedule(event)) {
+      await env.DB.prepare(
+        "INSERT INTO tournament_alerts (event_id, alert_type, due_at, message, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?) ON CONFLICT(event_id, alert_type) DO UPDATE SET due_at=excluded.due_at, message=excluded.message, status=CASE WHEN tournament_alerts.status='acknowledged' THEN 'acknowledged' ELSE 'pending' END"
+      ).bind(saved.id, alert.type, alert.dueAt, alert.message, new Date().toISOString()).run();
+      alertsUpserted++;
+    }
+  }
+  if (tracked || reviewRequired || alertsUpserted) {
+    await writeLog(env, "tournament.lifecycle_synced", "Tournament lifecycle records and reminder queue synchronized.", { tracked, reviewRequired, alertsUpserted });
+  }
+  return { tracked, reviewRequired, alertsUpserted };
+}
+
+async function refreshTournamentResult(env, eventId) {
+  await ensureTournamentTables(env);
+  const event = await env.DB.prepare("SELECT id, approval_id FROM tournament_events WHERE id = ? LIMIT 1").bind(eventId).first();
+  if (!event) return { error: "Tournament not found", status: 404 };
+  const result = await verifyNewsItem(env, Number(event.approval_id));
+  if (result.error) return result;
+  await syncTournamentLifecycle(env);
+  const updated = await env.DB.prepare("SELECT id, event_status, result_review_status FROM tournament_events WHERE id = ? LIMIT 1").bind(eventId).first();
+  return { refreshed: true, verification: result.verification, tournament: updated };
+}
+
 async function generateAiDraft(env, approvalId, platform, language) {
   const item = await env.DB.prepare(
     `SELECT a.id AS approval_id, a.status, a.content AS approval_content,
