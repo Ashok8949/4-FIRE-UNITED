@@ -683,6 +683,13 @@ async function verifyNewsItem(env, approvalId) {
   } else if (/coming soon|to be announced|will announce|announced/i.test(sourceText)) eventStatus = "announced";
   else eventStatus = "unknown";
   if (tournamentLike && (!eventStartDate || registrationStatus === "unknown")) assessment.recommendation = "human_review";
+  const missingInformation = Array.isArray(assessment.missing_information)
+    ? assessment.missing_information.map(x => String(x).slice(0, 250))
+    : [];
+  if (tournamentLike && !eventStartDate) missingInformation.push("A confirmed event start date is not explicitly present in the source.");
+  if (tournamentLike && !eventEndDate) missingInformation.push("A confirmed event end date is not explicitly present in the source.");
+  if (tournamentLike && registrationStatus === "unknown") missingInformation.push("Registration status is not explicitly confirmed by the source.");
+  if (tournamentLike && registrationStatus === "not_announced") missingInformation.push("Registration opening details have not been announced in the supplied source.");
   const safeAssessment = {
     category: assessment.category,
     credibility: assessment.credibility,
@@ -690,7 +697,7 @@ async function verifyNewsItem(env, approvalId) {
     risk: assessment.risk,
     summary: String(assessment.summary || "").slice(0, 1200),
     key_facts: Array.isArray(assessment.key_facts) ? assessment.key_facts.map(x => String(x).slice(0, 300)).slice(0, 8) : [],
-    missing_information: Array.isArray(assessment.missing_information) ? assessment.missing_information.map(x => String(x).slice(0, 250)).slice(0, 8) : [],
+    missing_information: [...new Set(missingInformation)].slice(0, 8),
     event_status: eventStatus,
     event_start_date: eventStartDate,
     event_end_date: eventEndDate,
