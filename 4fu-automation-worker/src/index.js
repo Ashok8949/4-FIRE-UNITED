@@ -194,11 +194,19 @@ function newsTitleSimilarity(left, right) {
 
   const aNumbers = new Set(a.filter(word => /^\d+$/.test(word)));
   const bNumbers = new Set(b.filter(word => /^\d+$/.test(word)));
-  // Never merge two numbered/date-specific headlines when their numeric
-  // identifiers conflict; prefer a missed merge over hiding distinct news.
+  // Keep numbered/date-specific headlines separate when identifiers conflict.
   if (aNumbers.size && bNumbers.size &&
       (aNumbers.size !== bNumbers.size ||
        [...aNumbers].some(number => !bNumbers.has(number)))) return 0;
+
+  // Recurring tournament editions are separate events even when most title
+  // words match (for example, Asia Invitational Summer vs Fall).
+  const editions = ["spring", "summer", "fall", "autumn", "winter"];
+  const aEditions = new Set(a.filter(word => editions.includes(word)));
+  const bEditions = new Set(b.filter(word => editions.includes(word)));
+  if (aEditions.size && bEditions.size &&
+      (aEditions.size !== bEditions.size ||
+       [...aEditions].some(edition => !bEditions.has(edition)))) return 0;
 
   const aSet = new Set(a);
   const bSet = new Set(b);
@@ -1018,6 +1026,11 @@ export default {
         const result = await env.DB.prepare(
           `SELECT d.id, d.source_id, d.item_type, d.region, d.title, d.description,
                   d.content_url, d.published_at, d.status,
+                  CASE
+                    WHEN d.published_at IS NULL OR julianday(d.published_at) IS NULL THEN 'undated_review'
+                    WHEN julianday(d.published_at) >= julianday('now', '-30 days') THEN 'recent'
+                    ELSE 'archive'
+                  END AS freshness_label,
                   sr.source_name,
                   a.id AS approval_id, a.status AS approval_status
            FROM discovered_items d
@@ -1025,7 +1038,13 @@ export default {
            LEFT JOIN approvals a ON a.item_id = d.id
            WHERE (? = '' OR d.region = ?)
              AND (? = '' OR d.title LIKE ? OR d.description LIKE ?)
-           ORDER BY d.id DESC
+           ORDER BY
+             CASE
+               WHEN d.published_at IS NOT NULL AND julianday(d.published_at) >= julianday('now', '-30 days') THEN 0
+               ELSE 1
+             END ASC,
+             julianday(d.published_at) DESC,
+             d.id DESC
            LIMIT ?`
         ).bind(region, region, search, "%" + search + "%", "%" + search + "%", limit).all();
         return json({ ok: true, discoveries: result.results || [] });
