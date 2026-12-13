@@ -31,4 +31,15 @@ function summarizeFcmResponses(responses) {
   };
 }
 
-module.exports = {MAX_FCM_MULTICAST_TOKENS, chunkTokens, summarizeFcmResponses};
+function validateAdminPushInput(input) {
+  const data = input && typeof input === "object" ? input : {};
+  const title = String(data.title || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 100);
+  const message = String(data.message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 500);
+  const link = String(data.link || "/player-dashboard.html").trim();
+  if (!title) throw new Error("title-required");
+  if (!message) throw new Error("message-required");
+  if (!link.startsWith("/") || link.startsWith("//") || /[\\r\\n\\\\]/.test(link)) throw new Error("invalid-link");
+  return {title, message, link, target: "ALL"};
+}
+
+module.exports = {MAX_FCM_MULTICAST_TOKENS, chunkTokens, summarizeFcmResponses, validateAdminPushInput};
