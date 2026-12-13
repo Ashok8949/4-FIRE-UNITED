@@ -3,6 +3,7 @@ const {isAllowedTelegramAdmin, buildTelegramAdminRequest} = require("./telegram-
 /**
  * Builds the callable handler with injectable secrets and fetch for deterministic
  * integration tests. Production supplies Firebase secrets and global fetch.
+ * @return {Function} Firebase callable request handler.
  */
 function createTelegramAdminGatewayHandler({getAllowlist, getBaseUrl, getToken, fetchImpl = fetch, HttpsError}) {
   return async function telegramAdminGatewayHandler(request) {
