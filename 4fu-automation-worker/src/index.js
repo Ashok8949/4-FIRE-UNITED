@@ -1,3 +1,4 @@
+import { getTelegramStatus, dispatchTelegramAlerts, telegramConfiguration } from "./telegram.js";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -2445,6 +2446,29 @@ export default {
       }
     }
 
+
+    if (request.method === "GET" && url.pathname === "/api/telegram/status") {
+      try {
+        const status = await getTelegramStatus(env);
+        return json({ ok: true, ...status });
+      } catch (error) {
+        console.error("4FU Telegram status failed:", String(error?.message || error).slice(0, 200));
+        return json({ ok: false, error: "Unable to read Telegram delivery status" }, 500);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/telegram/dispatch") {
+      const config = telegramConfiguration(env);
+      if (!config.enabled) return json({ ok: false, error: "Live Telegram delivery is disabled. Both TELEGRAM_ENABLED and TELEGRAM_LIVE_SEND must be true." }, 409);
+      try {
+        const result = await dispatchTelegramAlerts(env);
+        return json(result, result.ok ? 200 : 503);
+      } catch (error) {
+        console.error("4FU Telegram dispatch failed:", String(error?.message || error).slice(0, 200));
+        return json({ ok: false, error: "Telegram dispatch failed" }, 500);
+      }
+    }
+
     return json({ ok: false, error: "Not found" }, 404);
   },
 
@@ -2464,13 +2488,15 @@ export default {
         const aiBatch = await verifyPendingNewsBatch(env, 2);
         const draftBatch = await generateEligibleNewsDraftBatch(env, 1);
         const tournamentBatch = await syncTournamentLifecycle(env);
+        const telegramBatch = telegramConfiguration(env).enabled ? await dispatchTelegramAlerts(env) : { sent: 0, skipped: "live_delivery_disabled" };
         details = "Heartbeat, source discovery, approval queue, limited AI assessment, eligible draft generation, and tournament lifecycle synchronization completed. Checked " +
           discovery.checked + " sources; inserted " + discovery.inserted +
           " new items; auto-queued " + queued + "; AI assessed " + aiBatch.assessed.length +
           "; drafts generated " + draftBatch.generated.length + "; AI errors " + aiBatch.failed.length +
           "; draft errors " + draftBatch.failed.length + "; feed errors " + discovery.errors.length +
           "; tournaments tracked " + tournamentBatch.tracked + "; reminders queued " + tournamentBatch.alertsUpserted + ".";
-        if (discovery.errors.length || aiBatch.failed.length || draftBatch.failed.length) status = "partial";
+        details += " Telegram delivered " + (telegramBatch.sent || 0) + "; Telegram state " + (telegramBatch.skipped || "processed") + ".";
+        if (discovery.errors.length || aiBatch.failed.length || draftBatch.failed.length || (telegramBatch.failed || 0) > 0) status = "partial";
       } catch (error) {
         status = "failed";
         details = String(error?.message || error).slice(0, 1000);
