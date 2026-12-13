@@ -120,9 +120,53 @@ function parseFeed(xml) {
       title: tagValue(entry, "title") || "Untitled feed item",
       description: tagValue(entry, "media:description") || tagValue(entry, "description") || tagValue(entry, "summary"),
       url,
-      publishedAt: tagValue(entry, "published") || tagValue(entry, "pubDate") || null,
+      publishedAt: tagValue(entry, "published") || tagValue(entry, "updated") || tagValue(entry, "pubDate") || null,
     };
   }).filter(item => item.externalId && item.url);
+}
+
+const NEWS_FRESHNESS_DAYS = 30;
+const TOURNAMENT_LOOKAHEAD_DAYS = 180;
+
+function isTournamentLead(item) {
+  return /tournament|esports|esport|championship|cup|league|series|qualifier|finals|scrim|clash squad|ffws|ewc|registration|sign.?up/i
+    .test(String(item.title || "") + " " + String(item.description || ""));
+}
+
+function hasFutureEventDate(item, now = Date.now()) {
+  const text = String(item.title || "") + " " + String(item.description || "");
+  const monthNames = "January|February|March|April|May|June|July|August|September|October|November|December";
+  const patterns = [
+    new RegExp("\\b(?:" + monthNames + ")\\s+\\d{1,2}(?:,?\\s+20\\d{2})?\\b", "gi"),
+    new RegExp("\\b\\d{1,2}\\s+(?:" + monthNames + ")(?:\\s+20\\d{2})?\\b", "gi"),
+    /\\b20\\d{2}-\\d{2}-\\d{2}\\b/g
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const raw = match[0];
+      let date = new Date(raw);
+      if (!/20\\d{2}/.test(raw)) {
+        const year = new Date(now).getUTCFullYear();
+        date = new Date(raw + " " + year);
+        if (date.getTime() < now - 86400000) date = new Date(raw + " " + (year + 1));
+      }
+      if (Number.isFinite(date.getTime()) && date.getTime() >= now - 86400000 &&
+          date.getTime() <= now + TOURNAMENT_LOOKAHEAD_DAYS * 86400000) return true;
+    }
+  }
+  return false;
+}
+
+function feedFreshness(item, now = Date.now()) {
+  const published = Date.parse(item.publishedAt || "");
+  if (!Number.isFinite(published)) return { keep: false, reason: "missing_or_invalid_publish_date" };
+  if (published > now + 86400000) return { keep: false, reason: "publish_date_in_future" };
+  const ageDays = (now - published) / 86400000;
+  if (ageDays <= NEWS_FRESHNESS_DAYS) return { keep: true, reason: "recent" };
+  if (isTournamentLead(item) && hasFutureEventDate(item, now)) {
+    return { keep: true, reason: "upcoming_tournament_announcement" };
+  }
+  return { keep: false, reason: "stale_news" };
 }
 
 function normalizeNewsTitle(value = "") {
@@ -186,6 +230,9 @@ async function pollSources(env) {
   let checked = 0;
   let inserted = 0;
   let duplicates = 0;
+  let staleSkipped = 0;
+  let undatedSkipped = 0;
+  let upcomingTournamentKept = 0;
   const errors = [];
   const recentResult = await env.DB.prepare(
     "SELECT id, title FROM discovered_items ORDER BY id DESC LIMIT 400"
@@ -209,6 +256,13 @@ async function pollSources(env) {
       const items = parseFeed(xml).slice(0, 20);
 
       for (const item of items) {
+        const freshness = feedFreshness(item);
+        if (!freshness.keep) {
+          if (freshness.reason === "missing_or_invalid_publish_date") undatedSkipped++;
+          else staleSkipped++;
+          continue;
+        }
+        if (freshness.reason === "upcoming_tournament_announcement") upcomingTournamentKept++;
         const exists = await env.DB.prepare(
           "SELECT id FROM discovered_items WHERE source_id = ? AND external_id = ? LIMIT 1"
         ).bind(source.id, item.externalId).first();
@@ -267,7 +321,7 @@ async function pollSources(env) {
         ).bind(
           source.id,
           item.externalId,
-          "news",
+          isTournamentLead(item) ? "tournament" : "news",
           source.region || "Global",
           item.title.slice(0, 500),
           item.description.slice(0, 4000),
@@ -291,9 +345,9 @@ async function pollSources(env) {
   }
 
   await writeLog(env, "discovery.completed", "Source discovery cycle completed.", {
-    checked, inserted, duplicates, errors: errors.length,
+    checked, inserted, duplicates, staleSkipped, undatedSkipped, upcomingTournamentKept, errors: errors.length,
   });
-  return { checked, inserted, duplicates, errors };
+  return { checked, inserted, duplicates, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
 }
 
 async function verifyPendingNewsBatch(env, limit = 2) {
@@ -442,6 +496,7 @@ async function verifyNewsItem(env, approvalId) {
     "risk: low, medium, high. recommendation: human_review, eligible_for_draft, reject.",
     "If the source is an official Garena or official team channel, label official_source only when the source name/URL clearly indicates that. Media outlets are established_media, not official.",
     "Rumours, leaks, anonymous claims, and unsupported roster claims must be high risk and human_review.",
+    "Freshness policy: ordinary news older than 30 days is stale and must be rejected unless there is a genuinely new development. Tournament announcements may remain relevant when the event date is still in the future; explicitly identify registration status, event start/end dates, and whether the event is upcoming, ongoing, or ended. Never describe an ended event as upcoming. If dates/status are missing or ambiguous, use human_review and list the missing details.",
     "summary must be a neutral original summary using only provided facts. key_facts must be an array. Missing evidence must be listed.",
     "Source name: " + (item.source_name || "Unknown"),
     "Feed URL: " + (item.feed_url || ""),
