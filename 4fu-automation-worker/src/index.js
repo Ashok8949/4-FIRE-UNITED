@@ -139,13 +139,13 @@ function hasFutureEventDate(item, now = Date.now()) {
   const patterns = [
     new RegExp("\\b(?:" + monthNames + ")\\s+\\d{1,2}(?:,?\\s+20\\d{2})?\\b", "gi"),
     new RegExp("\\b\\d{1,2}\\s+(?:" + monthNames + ")(?:\\s+20\\d{2})?\\b", "gi"),
-    /\\b20\\d{2}-\\d{2}-\\d{2}\\b/g
+    /\b20\d{2}-\d{2}-\d{2}\b/g
   ];
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
       const raw = match[0];
       let date = new Date(raw);
-      if (!/20\\d{2}/.test(raw)) {
+      if (!/20\d{2}/.test(raw)) {
         const year = new Date(now).getUTCFullYear();
         date = new Date(raw + " " + year);
         if (date.getTime() < now - 86400000) date = new Date(raw + " " + (year + 1));
