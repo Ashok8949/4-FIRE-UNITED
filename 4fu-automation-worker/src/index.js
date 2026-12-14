@@ -2613,6 +2613,41 @@ export default {
     }
 
 
+    if (request.method === "GET" && url.pathname === "/api/telegram/verify") {
+      const config = telegramConfiguration(env);
+      if (!config.configured) {
+        return json({ ok: false, verified: false, error: "Telegram credentials are not configured." }, 409);
+      }
+      try {
+        const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe", {
+          method: "GET",
+          signal: AbortSignal.timeout(10000)
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok !== true || !payload.result?.id) {
+          return json({
+            ok: true,
+            verified: false,
+            error: "Telegram rejected the bot token. Check the Preview secret."
+          });
+        }
+        return json({
+          ok: true,
+          verified: true,
+          bot: {
+            id: String(payload.result.id),
+            username: String(payload.result.username || ""),
+            isBot: payload.result.is_bot === true
+          },
+          chatCount: config.chatCount,
+          liveSendingEnabled: config.enabled
+        });
+      } catch (error) {
+        console.error("4FU Telegram bot verification failed:", String(error?.message || error).slice(0, 160));
+        return json({ ok: false, verified: false, error: "Telegram verification request failed." }, 502);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/telegram/status") {
       try {
         const status = await getTelegramStatus(env);
