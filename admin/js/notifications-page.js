@@ -74,100 +74,78 @@ document.getElementById("markAllRead").onclick = async () => {
 
 };
 
+function escapeNotificationText(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+}
+
+function safeNotificationLink(value) {
+    const link = String(value || "/player-dashboard.html").trim();
+    if (link.startsWith("/") && !link.startsWith("//")) return link;
+    try {
+        const parsed = new URL(link, window.location.origin);
+        return parsed.protocol === "https:" && parsed.origin === window.location.origin
+            ? parsed.pathname + parsed.search + parsed.hash
+            : "/player-dashboard.html";
+    } catch (_) {
+        return "/player-dashboard.html";
+    }
+}
+
+function renderDeliveryOverview() {
+    const count = (status) => notifications.filter((item) => item.delivery?.status === status).length;
+    const set = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = String(value);
+    };
+    set("pushTotal", notifications.filter((item) => item.type === "push").length);
+    set("pushSent", count("sent"));
+    set("pushPartial", count("partial"));
+    set("pushIssues", count("failed") + count("skipped"));
+}
+
 function renderNotifications() {
-
     container.innerHTML = "";
-
-    const search =
-        searchBox.value.toLowerCase();
-
-    const filter =
-        filterBox.value;
-
-    let filtered = notifications.filter(item => {
-
-        const matchSearch =
-
-            item.title.toLowerCase().includes(search) ||
-
-            item.message.toLowerCase().includes(search);
-
-        let matchFilter = true;
-
-        if (filter === "read") {
-
-            matchFilter = item.isRead;
-
-        }
-
-        if (filter === "unread") {
-
-            matchFilter = !item.isRead;
-
-        }
-
+    const search = searchBox.value.toLowerCase();
+    const filter = filterBox.value;
+    const filtered = notifications.filter((item) => {
+        const matchSearch = String(item.title || "").toLowerCase().includes(search) ||
+            String(item.message || "").toLowerCase().includes(search);
+        const matchFilter = filter === "read" ? Boolean(item.isRead) :
+            filter === "unread" ? !item.isRead : true;
         return matchSearch && matchFilter;
-
     });
 
     if (filtered.length === 0) {
-
-        container.innerHTML = `
-
-        <div class="dashboard-section">
-
-            <h2>No Notifications Found</h2>
-
-        </div>
-
-        `;
-
+        container.innerHTML = '<div class="dashboard-section"><h2>No Notifications Found</h2></div>';
         return;
-
     }
 
-    filtered.forEach((n) => {
-
-        container.innerHTML += `
-
-<div class="dashboard-section">
-
-    <div class="activity-item ${n.isRead ? "" : "unread"}">
-
-        <input
-            type="checkbox"
-            class="notification-check"
-            value="${n.id}"
-            onchange="toggleNotification('${n.id}',this.checked)">
-
-        <i class="fa-solid fa-bell"></i>
-
-        <div style="flex:1">
-
-            <h4>${n.title}</h4>
-
-            <p>${n.message}</p>
-
-        </div>
-
-        <button
-            class="notification-open-btn"
-            onclick="window.location='${n.link}'">
-
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
-
-            Open
-
-        </button>
-
-    </div>
-
-</div>
-
-`;
-
+    filtered.forEach((notification) => {
+        const deliveryStatus = notification.delivery?.status || "awaiting";
+        const deliveryText = deliveryStatus === "awaiting" ? "Awaiting provider result" :
+            "FCM: " + deliveryStatus.toUpperCase() +
+            " · sent " + Number(notification.delivery?.successCount || 0) +
+            " / failed " + Number(notification.delivery?.failureCount || 0);
+        const link = safeNotificationLink(notification.link);
+        container.insertAdjacentHTML("beforeend", `
+          <div class="dashboard-section">
+            <div class="activity-item ${notification.isRead ? "" : "unread"}">
+              <input type="checkbox" class="notification-check" value="${escapeNotificationText(notification.id)}"
+                onchange="toggleNotification('${escapeNotificationText(notification.id)}',this.checked)">
+              <i class="fa-solid fa-bell"></i>
+              <div style="flex:1;min-width:0">
+                <h4>${escapeNotificationText(notification.title || "4 FIRE UNITED")}</h4>
+                <p>${escapeNotificationText(notification.message || "")}</p>
+                <small style="display:block;color:#aaa;margin-top:6px">${escapeNotificationText(deliveryText)}</small>
+              </div>
+              <a class="notification-open-btn" href="${escapeNotificationText(link)}">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Open
+              </a>
+            </div>
+          </div>`);
     });
-
 }
 
 function toggleNotification(id, checked){

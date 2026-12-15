@@ -7,18 +7,30 @@ on:
       - feature/4fu-telegram-notification-delivery
       - feature/4fu-tournament-operations
       - feature/4fu-telegram-results-admin-controls
+      - feature/4fu-notification-admin-dashboard
     paths:
       - "4fu-automation-worker/src/**"
       - "firebase-functions/**"
+      - "firebase.json"
+      - "admin/challenge-registrations.html"
+      - "admin/dashboard.html"
+      - "admin/js/telegram-deliveries.js"
+      - "admin/telegram-deliveries.html"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
   pull_request:
     branches:
       - feature/4fu-editorial-quality-engine
       - feature/4fu-telegram-notification-delivery
+      - feature/4fu-telegram-results-admin-controls
     paths:
       - "4fu-automation-worker/src/**"
       - "firebase-functions/**"
+      - "firebase.json"
+      - "admin/challenge-registrations.html"
+      - "admin/dashboard.html"
+      - "admin/js/telegram-deliveries.js"
+      - "admin/telegram-deliveries.html"
       - "4fu-automation-worker/tests/**"
       - ".github/workflows/approval-queue-tests.yml"
 
@@ -26,6 +38,7 @@ permissions:
   contents: read
 
 jobs:
+  # Keep Firebase's predeploy lint in CI so deployment cannot fail on parser/style checks.
   editorial-quality:
     runs-on: ubuntu-latest
     defaults:
@@ -38,5 +51,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run all lifecycle, security, queue, feed, editorial, tournament operations, Telegram delivery, and Firebase registration notification tests
-        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs tests/telegram-delivery.test.mjs && node --check ../firebase-functions/index.js && node --test ../firebase-functions/tests/telegram-notifications.test.cjs
+      - name: Run Worker and Firebase helper regression tests
+        run: node --test tests/tournament-lifecycle.test.mjs tests/security-auth.test.mjs tests/approval-queue-integrity.test.mjs tests/feed-quality.test.mjs tests/editorial-quality.test.mjs tests/tournament-operations.test.mjs tests/telegram-delivery.test.mjs tests/activity-log-schema.test.mjs && node --check ../firebase-functions/index.js && node --test ../firebase-functions/tests/telegram-notifications.test.cjs ../firebase-functions/tests/telegram-admin-gateway.test.cjs ../firebase-functions/tests/telegram-admin-gateway-handler.test.cjs ../firebase-functions/tests/notification-delivery.test.cjs ../firebase-functions/tests/player-notification-center.test.cjs ../firebase-functions/tests/player-dashboard-script.test.cjs ../firebase-functions/tests/telegram-admin-dashboard-client.test.cjs
+      - name: Install Firebase Functions dependencies
+        run: npm ci --prefix ../firebase-functions
+      - name: Run Firebase Functions deployment lint
+        run: npm --prefix ../firebase-functions run lint

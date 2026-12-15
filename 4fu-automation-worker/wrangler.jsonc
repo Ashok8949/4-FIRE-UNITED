@@ -6,6 +6,11 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "previews": {
+    "vars": {
+      "TELEGRAM_CHAT_IDS": "6176431029",
+      "TELEGRAM_ENABLED": "false",
+      "TELEGRAM_LIVE_SEND": "false"
+    },
     "ai": { "binding": "AI" },
     "d1_databases": [
       {

@@ -18,10 +18,10 @@ class FixedDate extends Date {
 }
 const context = vm.createContext({ Date: FixedDate, console });
 new vm.Script(
-  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, newsTitleSimilarity, hasFutureEventDate };",
+  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate };",
   { filename: "src/index.js" }
 ).runInContext(context);
-const { feedFreshness, isNewsworthyFeedItem, newsTitleSimilarity, hasFutureEventDate } = context.__test;
+const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate } = context.__test;
 function assertFreshness(actual, keep, reason) {
   assert.equal(actual.keep, keep);
   assert.equal(actual.reason, reason);
@@ -128,4 +128,24 @@ test("future event date helper accepts an explicit in-range date", () => {
     title: "Championship",
     description: "Grand finals December 20, 2026."
   }), true);
+});
+
+
+test("hashtags alone do not make a YouTube Short newsworthy or a tournament", () => {
+  const item = { title: "Socha sabko ye fight yaad dila du 🔥 #FFWS2026" };
+  const source = { source_type: "youtube_rss", id: 3, source_name: "Free Fire India Esports Official YouTube" };
+  assert.equal(isNewsworthyFeedItem(item, source), false);
+  assert.equal(isTournamentLead(item), false);
+  assert.equal(isTournamentLead({ title: "❤️🇮🇳 #FFWS2026" }), false);
+});
+
+test("named official competition announcements remain tournament leads", () => {
+  assert.equal(isTournamentLead({ title: "FFWS India 2027 Spring | Format Explainer" }), true);
+  assert.equal(isTournamentLead({ title: "Free Fire Asia Invitational 2026 Summer" }), true);
+  assert.equal(isTournamentLead({ title: "[EN] Campus Cup Season 2 | Grand Finals" }), true);
+});
+
+test("hashtag cleanup preserves readable words while removing hashtag-only signals", () => {
+  assert.equal(cleanDiscoveryText("FFWS India 2027 #FFWS2027").includes("FFWS India 2027"), true);
+  assert.equal(cleanDiscoveryText("#FFWS2027 🇮🇳").trim(), "");
 });
