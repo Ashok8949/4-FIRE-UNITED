@@ -2648,6 +2648,43 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/telegram/verify-chat") {
+      const config = telegramConfiguration(env);
+      if (!config.configured) {
+        return json({ ok: false, verified: false, error: "Telegram credentials are not configured." }, 409);
+      }
+      try {
+        const chatIds = String(env.TELEGRAM_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
+        const results = await Promise.all(chatIds.map(async (chatId) => {
+          const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getChat?chat_id=" + encodeURIComponent(chatId), {
+            method: "GET",
+            signal: AbortSignal.timeout(10000)
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.ok !== true || !payload.result?.id) {
+            return { verified: false, error: String(payload.description || "Telegram could not access this chat.").slice(0, 180) };
+          }
+          return {
+            verified: true,
+            chat: {
+              type: String(payload.result.type || ""),
+              title: payload.result.title ? String(payload.result.title) : null,
+              username: payload.result.username ? String(payload.result.username) : null
+            }
+          };
+        }));
+        return json({
+          ok: true,
+          verified: results.every(x => x.verified),
+          chatCount: results.length,
+          chats: results
+        });
+      } catch (error) {
+        console.error("4FU Telegram chat verification failed:", String(error?.message || error).slice(0, 160));
+        return json({ ok: false, verified: false, error: "Unable to verify configured Telegram chat access." }, 502);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/telegram/status") {
       try {
         const status = await getTelegramStatus(env);
