@@ -2088,7 +2088,7 @@ function renderDrafts(){
  host.innerHTML=drafts.map(d=>{
   const id=Number(d.id),status=String(d.status||"draft");
   const controls=status==="draft"?
-   '<div class="actions"><button class="secondary" onclick="saveDraft('+id+')">SAVE EDITS</button><button class="approve" onclick="decideDraft('+id+',\'approved\')">✓ APPROVE DRAFT</button><button class="reject" onclick="decideDraft('+id+',\'rejected\')">✕ REJECT DRAFT</button></div>':
+   '<div class="actions"><button class="secondary" onclick="saveDraft('+id+')">SAVE EDITS</button><button class="approve" onclick="decideDraft('+id+',\\'approved\\')">✓ APPROVE DRAFT</button><button class="reject" onclick="decideDraft('+id+',\\'rejected\\')">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>':
    status==="approved"?
