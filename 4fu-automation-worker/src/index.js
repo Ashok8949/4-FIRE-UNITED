@@ -2041,11 +2041,9 @@ async function generateBatch(){
   const d=await api("/api/ai/generate/batch","POST",{platform:"Instagram",language:"English",limit:5});
   const generated=Number(d.generatedCount||0),skipped=Number(d.skippedCount||0),failed=Number(d.failedCount||0);
   await load();
-  if(!generated&&!failed){
-   el("message").textContent="No drafts generated · "+skipped+" skipped. Check that at least one APPROVED item is marked eligible_for_draft.";
-  }else{
-   el("message").textContent="AI drafts · Generated: "+generated+" · Skipped: "+skipped+" · Failed: "+failed+" · Nothing published.";
-  }
+  const alreadyExists=(Array.isArray(d.skipped)?d.skipped.filter(x=>x.reason==="draft_already_exists").length:0);
+  const otherSkipped=Math.max(0,skipped-alreadyExists);
+  el("message").textContent="AI drafts · Generated: "+generated+" · Already existed: "+alreadyExists+" · Other skipped: "+otherSkipped+" · Failed: "+failed+" · Nothing published.";
  }catch(e){
   el("message").textContent="Draft generation error: "+e.message;
  }finally{
