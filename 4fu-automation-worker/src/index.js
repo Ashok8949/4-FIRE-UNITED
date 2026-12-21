@@ -39,19 +39,19 @@ const OFFICIAL_SOURCES = [
     source_url: "https://in.ign.com/garena-free-fire.xml",
   },
   {
-    source_name: "Google News — Free Fire Esports India",
+    source_name: "Google News Ã¢â‚¬â€ Free Fire Esports India",
     source_type: "rss",
     region: "India",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-IN&gl=IN&ceid=IN:en",
   },
   {
-    source_name: "Google News — Free Fire Esports Global",
+    source_name: "Google News Ã¢â‚¬â€ Free Fire Esports Global",
     source_type: "rss",
     region: "Global",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-US&gl=US&ceid=US:en",
   },
   {
-    source_name: "Google News — Free Fire MAX Tournaments",
+    source_name: "Google News Ã¢â‚¬â€ Free Fire MAX Tournaments",
     source_type: "rss",
     region: "India and Global",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+MAX+tournament&hl=en&gl=US&ceid=US:en",
@@ -71,7 +71,7 @@ const tagValue = (xml, tag) => {
 
 async function writeLog(env, eventType, message, metadata = {}) {
   await env.DB.prepare(
-    "INSERT INTO activity_logs (event_type, message, metadata_json) VALUES (?, ?, ?)"
+    "INSERT INTO activity_logs (event_type, message, metadata) VALUES (?, ?, ?)"
   ).bind(eventType, message, JSON.stringify(metadata)).run();
 }
 
@@ -246,32 +246,48 @@ function isTournamentLead(item) {
   return namedCompetition.test(title) || explicitTournamentAction.test(text) || competitionFormat;
 }
 
-// Focus YouTube discovery on newsroom-worthy updates, not routine entertainment clips.
+// Smart News Filter: reject harmful/irrelevant content across ALL feed types.
 function isNewsworthyFeedItem(item, source) {
   const title = String(item.title || "").trim();
   const description = String(item.description || "").trim();
   const cleanTitle = cleanDiscoveryText(title);
   const cleanDescription = cleanDiscoveryText(description);
-  const text = cleanTitle + " " + cleanDescription;
-  if (!title || /^untitled feed item$/i.test(title) || cleanTitle.length < 5) return false;
-  if (source?.source_type !== "youtube_rss") return true;
+  const text = (cleanTitle + " " + cleanDescription).toLowerCase();
 
-  const routineFormat = /\b(?:weekly vlog|vlog|behind[- ]the[- ]scenes|day in the life|reaction video|fun(?:ny)? moments|best moments|gameplay highlights|montage)\b/i;
-  if (routineFormat.test(cleanTitle)) return false;
+  if (!title || /^untitled feed item$/i.test(title) || cleanTitle.length < 5) {
+    return false;
+  }
 
+  // Hard rejection: cheats, hacks, illegal tools and exploit promotions.
+  const harmfulContent = /\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti ban hack|bypass anti.?cheat|config file|headshot config|auto headshot|script hack|glitch abuse|exploit tool)\b/i;
+  if (harmfulContent.test(text)) return false;
+
+  // Routine entertainment is excluded unless it contains a genuine news signal.
+  const routineFormat = /\b(?:daily vlog|weekly vlog|gaming vlog|my vlog|day in the life|reaction video|reacting to|funny moments|fun moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay)\b/i;
+
+  const newsSignal = /\b(?:ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|fixtures|match schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward event|event announcement|official announcement|reveals?|announces?|announced|partnership|team signing|player signing|prize pool)\b/i;
+
+  if (routineFormat.test(text) && !newsSignal.test(text)) return false;
+
+  // Official Free Fire announcements and genuine competition coverage.
   const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
     /official/i.test(String(source?.source_name || ""));
-  const officialTeaser = officialSource &&
-    /(?:something(?:'|\u2019)s coming|something big is coming|coming soon|event trailer|animation trailer|winterlands.{0,35}(?:event|before dawn)|(?:event|update).{0,35}teaser)/i.test(text);
-  if (officialTeaser) return true;
 
-  const highValue = /\b(?:ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward|event announcement|official announcement|coming soon|reveals?|announces?)\b/i;
-  const lowValue = /\b(?:shorts?|fun moments|funny moments|best moments|reaction|reacts|memes?|attitude|who.?s the better|comment karo|look changer|one tap|headshot montage|gameplay highlights)\b/i;
-  if (highValue.test(text)) return true;
-  if (lowValue.test(text)) return false;
-  return /official.{0,30}(event|tournament|update|announcement)|event.{0,30}official/i.test(cleanDescription);
+  const officialAnnouncement = officialSource &&
+    /\b(?:free fire|garena|announcement|announces?|reveals?|update|event|maintenance|patch notes|collaboration|redeem code|reward)\b/i.test(text);
+
+  const tournamentNews = isTournamentLead(item) &&
+    /\b(?:free fire|ffws|esports?|tournament|championship|qualifier|cup|league|invitational|grand finals|registration|roster|results?|standings)\b/i.test(text);
+
+  if (officialAnnouncement || tournamentNews || newsSignal.test(text)) return true;
+
+  // Non-YouTube RSS/Atom items remain eligible for AI assessment.
+  // Unclear items are retained for human review, not silently discarded.
+  if (source?.source_type !== "youtube_rss") return true;
+
+  // Unknown YouTube items are retained for AI/human review.
+  return true;
 }
-
 function hasFutureEventDate(item, now = Date.now()) {
   const text = String(item.title || "") + " " + String(item.description || "");
   const monthNames = "January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sep|October|Oct|November|Nov|December|Dec";
@@ -424,7 +440,7 @@ async function pollSources(env) {
             "SELECT id, description FROM discovered_items WHERE id = ? LIMIT 1"
           ).bind(duplicate.id).first();
           const sourceLabel = source.source_name || "Additional source";
-          const sourceNote = "\n\nAdditional coverage: " + sourceLabel + " — " + item.url;
+          const sourceNote = "\n\nAdditional coverage: " + sourceLabel + " Ã¢â‚¬â€ " + item.url;
           if (existingStory && !String(existingStory.description || "").includes(item.url)) {
             const enrichedDescription = (String(existingStory.description || "") + sourceNote).slice(0, 4000);
             await env.DB.prepare(
@@ -826,14 +842,46 @@ async function verifyNewsItem(env, approvalId) {
   // A model category of "result" cannot override missing source evidence.
   // Keep this guard for both tournament and result classifications.
   if (assessment.category === "result" && !explicitResultEvidence) eventStatus = "unknown";
-  if (tournamentLike && (!eventStartDate || !eventEndDate || registrationStatus === "unknown" || registrationStatus === "not_announced")) assessment.recommendation = "human_review";
+     // Completed results do not require registration or event-date details.
+  // Explicit source evidence is still mandatory for result classification.
+  const requiresTournamentDetails =
+    tournamentLike && assessment.category !== "result";
+
+  if (assessment.category === "result" && !explicitResultEvidence) {
+    assessment.recommendation = "human_review";
+  }
+
+  if (
+    requiresTournamentDetails &&
+    (
+      !eventStartDate ||
+      !eventEndDate ||
+      registrationStatus === "unknown" ||
+      registrationStatus === "not_announced"
+    )
+  ) {
+    assessment.recommendation = "human_review";
+  }
+
   const missingInformation = Array.isArray(assessment.missing_information)
     ? assessment.missing_information.map(x => String(x).slice(0, 250))
     : [];
-  if (tournamentLike && !eventStartDate) missingInformation.push("A confirmed event start date is not explicitly present in the source.");
-  if (tournamentLike && !eventEndDate) missingInformation.push("A confirmed event end date is not explicitly present in the source.");
-  if (tournamentLike && registrationStatus === "unknown") missingInformation.push("Registration status is not explicitly confirmed by the source.");
-  if (tournamentLike && registrationStatus === "not_announced") missingInformation.push("Registration opening details have not been announced in the supplied source.");
+
+  if (requiresTournamentDetails && !eventStartDate) {
+    missingInformation.push("A confirmed event start date is not explicitly present in the source.");
+  }
+
+  if (requiresTournamentDetails && !eventEndDate) {
+    missingInformation.push("A confirmed event end date is not explicitly present in the source.");
+  }
+
+  if (requiresTournamentDetails && registrationStatus === "unknown") {
+    missingInformation.push("Registration status is not explicitly confirmed by the source.");
+  }
+
+  if (requiresTournamentDetails && registrationStatus === "not_announced") {
+    missingInformation.push("Registration opening details have not been announced in the supplied source.");
+  }
   const safeAssessment = {
     category: assessment.category,
     credibility: assessment.credibility,
@@ -1534,7 +1582,274 @@ async function dispatchTelegramAlerts(env, options = {}) {
   }
   return { ok: true, considered: rows.results?.length || 0, sent, failed, skipped };
 }
+const CRON_LOCK_NAME = "automation-pipeline";
+const CRON_LOCK_TTL_MS = 20 * 60 * 1000;
 
+async function acquireCronLock(env) {
+  const now = new Date();
+  const acquiredAt = now.toISOString();
+  const expiresAt = new Date(
+    now.getTime() + CRON_LOCK_TTL_MS
+  ).toISOString();
+
+  const ownerToken = crypto.randomUUID();
+
+  const result = await env.DB.prepare(`
+    INSERT INTO automation_locks
+      (lock_name, owner_token, expires_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(lock_name) DO UPDATE SET
+      owner_token = excluded.owner_token,
+      expires_at = excluded.expires_at,
+      updated_at = excluded.updated_at
+    WHERE automation_locks.expires_at <= excluded.created_at
+  `).bind(
+    CRON_LOCK_NAME,
+    ownerToken,
+    expiresAt,
+    acquiredAt,
+    acquiredAt
+  ).run();
+
+  if (result?.meta?.changes !== 1) {
+    return null;
+  }
+
+  return ownerToken;
+}
+
+async function releaseCronLock(env, ownerToken) {
+  await env.DB.prepare(
+    "DELETE FROM automation_locks WHERE lock_name = ? AND owner_token = ?"
+  ).bind(CRON_LOCK_NAME, ownerToken).run();
+}
+
+async function enqueueNewsVerificationJobs(env, scheduledTime = null) {
+  if (!env.AUTOMATION_QUEUE) {
+    return { enabled: false, queued: 0, sent: 0, failed: 0, errors: [] };
+  }
+
+  const parsedTime = scheduledTime == null
+    ? Date.now()
+    : typeof scheduledTime === "number"
+      ? scheduledTime
+      : Date.parse(scheduledTime);
+
+  const cycleTime = Number.isFinite(parsedTime)
+    ? new Date(parsedTime)
+    : new Date();
+
+  const now = new Date().toISOString();
+  const jobKey = `news-verify-${cycleTime.getTime()}`;
+  const payload = { limit: 2 };
+
+  await env.DB.prepare(`
+    INSERT OR IGNORE INTO automation_jobs (
+      job_key, job_type, payload_json, status,
+      attempts, max_attempts, available_at,
+      created_at, updated_at
+    ) VALUES (?, 'news_verify_batch', ?, 'queued', 0, 5, ?, ?, ?)
+  `).bind(
+    jobKey,
+    JSON.stringify(payload),
+    now,
+    now,
+    now
+  ).run();
+
+  const pending = await env.DB.prepare(`
+    SELECT job_key, job_type
+    FROM automation_jobs
+    WHERE queue_sent_at IS NULL
+      AND status IN ('queued', 'retry')
+      AND job_type IN ('news_verify_batch', 'ai_draft_batch')
+      AND available_at <= ?
+    ORDER BY created_at ASC
+    LIMIT 10
+  `).bind(now).all();
+
+  let sent = 0;
+  let failed = 0;
+  const errors = [];
+
+  for (const job of (pending.results || [])) {
+    try {
+      await env.AUTOMATION_QUEUE.send({
+        jobKey: job.job_key,
+        jobType: job.job_type
+      });
+
+      const sentAt = new Date().toISOString();
+
+      await env.DB.prepare(`
+        UPDATE automation_jobs
+        SET queue_sent_at = ?, updated_at = ?
+        WHERE job_key = ?
+          AND queue_sent_at IS NULL
+          AND status IN ('queued', 'retry')
+      `).bind(sentAt, sentAt, job.job_key).run();
+
+      sent++;
+    } catch (error) {
+      failed++;
+      errors.push({
+        jobKey: job.job_key,
+        error: String(error?.message || error).slice(0, 300)
+      });
+    }
+  }
+
+  return {
+    enabled: true,
+    createdJobKey: jobKey,
+    pendingFound: (pending.results || []).length,
+    queued: 1,
+    sent,
+    failed,
+    errors
+  };
+}
+async function runAutomationPipelineUnlocked(env, {
+  cron = null,
+  scheduledTime = null,
+  allowTelegram = false
+} = {}) {
+  const startedAt = new Date().toISOString();
+
+  if (!env.DB) {
+    return { ok: false, error: "D1 binding is not configured." };
+  }
+
+  let status = "success";
+  let details = "Scheduled heartbeat completed.";
+  let result = {};
+
+  try {
+    const discovery = await pollSources(env);
+    const queued = await queueNewDiscoveries(env);
+
+    // When the Queue binding is present, persist and dispatch a verification job.
+    // The Consumer chains the AI-draft job after successful verification.
+    // Without Queue, retain the existing synchronous path for compatibility.
+    const queueDispatch = await enqueueNewsVerificationJobs(env, scheduledTime);
+    const aiBatch = queueDispatch.enabled
+      ? { assessed: [], failed: [], queued: true }
+      : await verifyPendingNewsBatch(env, 2);
+    const draftBatch = queueDispatch.enabled
+      ? { generated: [], skipped: [], failed: [], queued: true }
+      : await generateEligibleNewsDraftBatch(env, 1);
+
+    // Tournament lifecycle and Telegram delivery intentionally remain in Cron.
+    const tournamentBatch = await syncTournamentLifecycle(env);
+    const telegramBatch =
+      allowTelegram && telegramConfiguration(env).enabled
+        ? await dispatchTelegramAlerts(env)
+        : { sent: 0, skipped: "disabled_for_test_or_live_delivery_disabled" };
+
+    details =
+      "Heartbeat, source discovery, approval queue, news processing, and tournament lifecycle synchronization completed. Checked " +
+      discovery.checked + " sources; inserted " + discovery.inserted +
+      " new items; auto-queued " + queued +
+      (queueDispatch.enabled
+        ? "; Queue jobs sent " + queueDispatch.sent +
+          "; Queue dispatch failures " + queueDispatch.failed
+        : "; AI assessed " + aiBatch.assessed.length +
+          "; drafts generated " + draftBatch.generated.length) +
+      "; AI errors " + aiBatch.failed.length +
+      "; draft errors " + draftBatch.failed.length +
+      "; feed errors " + discovery.errors.length +
+      "; tournaments tracked " + tournamentBatch.tracked +
+      "; reminders queued " + tournamentBatch.alertsUpserted + ".";
+
+    details += " Telegram delivered " + (telegramBatch.sent || 0) +
+      "; Telegram state " + (telegramBatch.skipped || "processed") + ".";
+
+    if (
+      discovery.errors.length ||
+      aiBatch.failed.length ||
+      draftBatch.failed.length ||
+      (queueDispatch.failed || 0) > 0 ||
+      (telegramBatch.failed || 0) > 0
+    ) {
+      status = "partial";
+    }
+
+    result = {
+      discovery,
+      queued,
+      queueDispatch,
+      aiBatch,
+      draftBatch,
+      tournamentBatch,
+      telegramBatch
+    };
+  } catch (error) {
+    status = "failed";
+    details = String(error?.message || error).slice(0, 1000);
+    console.error("4FU automation pipeline failed:", error);
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
+  ).bind(
+    allowTelegram ? "source-discovery" : "preview-manual-test",
+    status,
+    startedAt,
+    new Date().toISOString(),
+    details
+  ).run();
+
+  await writeLog(
+    env,
+    allowTelegram ? "cron.discovery" : "preview.cron_test",
+    "Automation pipeline finished.",
+    { cron, scheduledTime, status, details }
+  );
+
+  return { ok: status !== "failed", status, details, ...result };
+}
+
+async function runAutomationPipeline(env, options = {}) {
+  if (env.PREVIEW_CRON_LOCK_ENABLED !== "true") {
+    return runAutomationPipelineUnlocked(env, options);
+  }
+
+  if (!env.DB) {
+    return { ok: false, error: "D1 binding is not configured." };
+  }
+
+  let ownerToken;
+
+  try {
+    ownerToken = await acquireCronLock(env);
+  } catch (error) {
+    console.error("Cron lock acquisition failed:", error);
+    return {
+      ok: false,
+      status: "failed",
+      error: "Cron lock acquisition failed."
+    };
+  }
+
+  if (!ownerToken) {
+    return {
+      ok: true,
+      status: "skipped",
+      reason: "already_running",
+      details: "Another automation pipeline execution is already running."
+    };
+  }
+
+  try {
+    return await runAutomationPipelineUnlocked(env, options);
+  } finally {
+    try {
+      await releaseCronLock(env, ownerToken);
+    } catch (error) {
+      console.error("Cron lock release failed:", error);
+    }
+  }
+}
 
 export default {
   async fetch(request, env) {
@@ -1549,9 +1864,173 @@ export default {
       });
     }
 
+    if (request.method === "GET" && url.pathname === "/admin/approvals") {
+      const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4FU | News Command Center</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090b12;color:#edf0f8;font-family:Inter,Segoe UI,Arial,sans-serif}
+header{padding:24px 5%;background:linear-gradient(110deg,#17101b,#101522);border-bottom:1px solid #292536;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.logo{font-size:25px;font-weight:900;letter-spacing:2px}.logo span{color:#ff7138}
+.sub{color:#8f96a9;font-size:12px;margin-top:5px}.badge{color:#ff9a65;border:1px solid #713b2a;padding:8px 12px;border-radius:8px;font-size:11px}
+main{max-width:1250px;margin:30px auto;padding:0 20px}
+h2{font-size:21px;margin:0 0 7px}.muted{color:#8f96a9;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:24px 0}
+.stat,.panel,.card{background:#111622;border:1px solid #252d3e;border-radius:13px}
+.stat{padding:18px}.stat small{color:#9099ac}.stat strong{display:block;font-size:28px;margin-top:8px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+input,select{background:#0b101a;color:white;border:1px solid #30394c;border-radius:8px;padding:12px;outline:none}
+input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px;font-weight:750;cursor:pointer}
+.primary{background:#ff7138;color:#160d09}.secondary{background:#242e40;color:#fff}
+.approve{background:#176b4a;color:white}.reject{background:#842f3c;color:white}.verify{background:#55418e;color:white}
+.cards{display:grid;gap:13px}.card{padding:19px}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.title{font-size:17px;font-weight:750;margin:12px 0}.meta{font-size:12px;color:#929caf;line-height:1.8}
+.status{font-size:11px;padding:6px 9px;border-radius:6px;background:#283247;color:#c8d5f0}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color:#9ba4b7}
+#message{margin:12px 0;color:#ffad7e;font-size:13px}
+@media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}header{padding:18px}}
+</style>
+</head>
+<body>
+<header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
+<main>
+<h2>News Approval Dashboard</h2>
+<div class="muted">Review discoveries, verify news and control AI content drafts.</div>
+<div class="toolbar">
+<input id="token" type="password" placeholder="Enter ADMIN_API_TOKEN">
+<button class="primary" onclick="connect()">CONNECT</button>
+<button class="secondary" onclick="load()">↻ REFRESH</button>
+</div>
+<div id="message">Enter your admin token to load approvals.</div>
+<div class="stats">
+<div class="stat"><small>TOTAL NEWS</small><strong id="total">—</strong></div>
+<div class="stat"><small>PENDING</small><strong id="pending">—</strong></div>
+<div class="stat"><small>APPROVED</small><strong id="approved">—</strong></div>
+<div class="stat"><small>REJECTED</small><strong id="rejected">—</strong></div>
+</div>
+<div class="toolbar">
+<input id="search" placeholder="Search news..." oninput="render()">
+<select id="filter" onchange="render()">
+<option value="all">All statuses</option><option value="pending">Pending</option>
+<option value="approved">Approved</option><option value="rejected">Rejected</option>
+</select>
+<button class="verify" onclick="verifyBatch()">VERIFY NEWS BATCH</button>
+<button class="primary" onclick="generateBatch()">GENERATE AI DRAFT</button>
+</div>
+<div id="cards" class="cards"><div class="empty">Connect admin token to begin.</div></div>
+</main>
+<script>
+let key="",items=[];
+const el=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path,method="GET",body){
+ const r=await fetch(path,{method,headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({error:"Invalid server response"}));
+ if(!r.ok)throw Error(d.error||("HTTP "+r.status));
+ return d;
+}
+function connect(){key=el("token").value.trim();if(!key){el("message").textContent="Admin token required.";return}load()}
+async function load(){
+ if(!key)return;
+ el("message").textContent="Loading approvals...";
+ try{
+ const d=await api("/api/approvals");items=d.approvals||[];
+ el("total").textContent=items.length;
+ el("pending").textContent=items.filter(x=>x.status==="pending").length;
+ el("approved").textContent=items.filter(x=>x.status==="approved").length;
+ el("rejected").textContent=items.filter(x=>x.status==="rejected").length;
+ el("message").textContent="Connected · "+new Date().toLocaleTimeString();
+ render();
+ }catch(e){el("message").textContent="Error: "+e.message}
+}
+function render(){
+ const q=el("search").value.toLowerCase(),f=el("filter").value;
+ const list=items.filter(a=>(f==="all"||a.status===f)&&JSON.stringify(a).toLowerCase().includes(q));
+ el("cards").innerHTML=list.length?list.map(a=>{
+ let title=a.title||"Untitled news item",o={};
+ try{o=typeof a.content==="string"?JSON.parse(a.content||"{}"):(a.content||{});title=o.title||title}catch{}
+ const ai=o.ai_verification||{};
+ const assessed=!!ai.assessed_at;
+ const missing=Array.isArray(ai.missing_information)?ai.missing_information:[];
+ const facts=Array.isArray(ai.key_facts)?ai.key_facts:[];
+ const aiHtml=assessed?
+ '<section style="margin-top:15px;padding:14px;background:#0b101a;border:1px solid #34304b;border-radius:10px">'+
+ '<div style="font-weight:800;color:#c6a8ff;margin-bottom:10px">✦ AI VERIFICATION RESULTS</div>'+
+ '<div class="meta">Credibility: <b>'+esc(ai.credibility||"—")+'</b> · Confidence: <b>'+esc(ai.confidence??"—")+'</b> · Risk: <b>'+esc(ai.risk||"—")+'</b></div>'+
+ '<div style="margin-top:9px">Recommendation: <b style="color:#ffad7e">'+esc(ai.recommendation||"—")+'</b></div>'+
+ (ai.reason?'<p class="meta">Reason: '+esc(ai.reason)+'</p>':'')+
+ (missing.length?'<p class="meta">Missing information:<br>'+missing.map(x=>'• '+esc(x)).join("<br>")+'</p>':'')+
+ (facts.length?'<p class="meta">Key facts:<br>'+facts.map(x=>'• '+esc(x)).join("<br>")+'</p>':'')+
+ '</section>':
+ '<div class="meta" style="margin-top:12px;color:#a99acb">AI verification: Not assessed yet</div>';
+ return '<article class="card"><div class="top"><span class="status">'+esc(a.status)+'</span><span class="meta">ID #'+Number(a.approval_id)+'</span></div><div class="title">'+esc(title)+'</div><div class="meta">Region: '+esc(a.region||"Global")+' · Platform: '+esc(a.platform||"News")+'<br>Created: '+esc(a.created_at||"—")+'</div>'+
+ (a.content_url?'<p><a href="'+esc(a.content_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
+ aiHtml+
+ '<div class="actions">'+(a.status==="pending"?'<button class="approve" data-id="'+Number(a.approval_id)+'" data-action="approved">✓ APPROVE</button><button class="reject" data-id="'+Number(a.approval_id)+'" data-action="rejected">✕ REJECT</button>':'')+
+ '<button class="verify" data-id="'+Number(a.approval_id)+'" data-action="verify">AI VERIFY</button></div></article>';
+ }).join(""):'<div class="empty">No matching news found.</div>';
+}
+el("cards").addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-action]");if(!b)return;
+ const id=Number(b.dataset.id),action=b.dataset.action;
+ try{
+ b.disabled=true;
+ if(action==="verify")await api("/api/news/verify/"+id,"POST",{});
+ else await api("/api/approvals/"+id+"/decision","POST",{decision:action,admin:"4FU Dashboard"});
+ el("message").textContent="Action completed for news #"+id;
+ await load();
+ }catch(err){el("message").textContent="Error: "+err.message;b.disabled=false}
+});
+async function verifyBatch(){
+ try{el("message").textContent="Running AI verification...";
+ const d=await api("/api/news/verify/batch","POST",{limit:5});
+ await load();el("message").textContent="AI verification complete · Assessed: "+(d.assessedCount??0)+" · Failed: "+(d.failedCount??0)+" · Already assessed: "+(d.skippedCount??0);
+ }catch(e){el("message").textContent="Verification error: "+e.message}
+}
+async function generateBatch(){
+ try{el("message").textContent="Generating eligible AI drafts...";
+ const d=await api("/api/ai/generate/batch","POST",{platform:"Instagram",language:"English",limit:5});
+ el("message").textContent="Draft generation result · "+JSON.stringify(d).slice(0,220);await load();
+ }catch(e){el("message").textContent="Draft error: "+e.message}
+}
+</script>
+</body></html>`;
+      return new Response(html, {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
     if (url.pathname.startsWith("/api/") && !(await requireAdmin(request, env))) {
       return json({ ok: false, error: "Unauthorized" }, 401);
     }
+if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
+  if (
+    url.hostname !== "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" ||
+    env.PREVIEW_CRON_TEST_ENABLED !== "true"
+  ) {
+    return json({ ok: false, error: "Preview test endpoint disabled." }, 404);
+  }
+
+  try {
+    const result = await runAutomationPipeline(env, {
+      cron: "manual-preview-test",
+      scheduledTime: new Date().toISOString(),
+      allowTelegram: false
+    });
+
+    return json(result, result.ok ? 200 : 500);
+  } catch (error) {
+    console.error(
+      "Preview Cron test failed:",
+      String(error?.message || error).slice(0, 250)
+    );
+
+    return json({ ok: false, error: "Preview Cron test failed." }, 500);
+  }
+}
 
     if (request.method === "GET" && url.pathname === "/api/status") {
       try {
@@ -1567,7 +2046,7 @@ export default {
         const requested = Number(url.searchParams.get("limit") || 30);
         const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 30));
         const result = await env.DB.prepare(
-          "SELECT id, event_type, message, metadata_json AS metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
+          "SELECT id, event_type, message, metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
         ).bind(limit).all();
         return json({ ok: true, activity: result.results || [] });
       } catch (error) {
@@ -2064,8 +2543,9 @@ export default {
 
         const generated = [];
         const skipped = [];
+        const failed = [];
         for (const candidate of (candidates.results || [])) {
-          if (generated.length >= limit) break;
+          if (generated.length + failed.length >= limit) break;
           let content = {};
           try { content = JSON.parse(candidate.approval_content || "{}"); } catch {}
           const assessment = content.ai_verification;
@@ -2082,12 +2562,12 @@ export default {
           try {
             const result = await generateAiDraft(env, candidate.approval_id, platform, language);
             if (result.error) {
-              skipped.push({ approvalId: candidate.approval_id, reason: result.error });
+              failed.push({ approvalId: candidate.approval_id, reason: String(result.error).slice(0, 180) });
             } else {
               generated.push(result.draft);
             }
           } catch (error) {
-            skipped.push({
+            failed.push({
               approvalId: candidate.approval_id,
               reason: String(error?.message || "generation_failed").slice(0, 180)
             });
@@ -2095,7 +2575,7 @@ export default {
         }
 
         await writeLog(env, "ai.draft.batch_generated", "Batch AI draft generation completed.", {
-          platform, language, generated: generated.length, skipped: skipped.length
+          platform, language, generated: generated.length, skipped: skipped.length, failed: failed.length
         });
         return json({
           ok: true,
@@ -2103,8 +2583,10 @@ export default {
           language,
           generatedCount: generated.length,
           skippedCount: skipped.length,
+          failedCount: failed.length,
           generated,
           skipped,
+          failed,
           message: "Drafts were created for eligible verified items only. Nothing was scheduled or published."
         });
       } catch (error) {
@@ -2613,78 +3095,6 @@ export default {
     }
 
 
-    if (request.method === "GET" && url.pathname === "/api/telegram/verify") {
-      const config = telegramConfiguration(env);
-      if (!config.configured) {
-        return json({ ok: false, verified: false, error: "Telegram credentials are not configured." }, 409);
-      }
-      try {
-        const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe", {
-          method: "GET",
-          signal: AbortSignal.timeout(10000)
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || payload.ok !== true || !payload.result?.id) {
-          return json({
-            ok: true,
-            verified: false,
-            error: "Telegram rejected the bot token. Check the Preview secret."
-          });
-        }
-        return json({
-          ok: true,
-          verified: true,
-          bot: {
-            id: String(payload.result.id),
-            username: String(payload.result.username || ""),
-            isBot: payload.result.is_bot === true
-          },
-          chatCount: config.chatCount,
-          liveSendingEnabled: config.enabled
-        });
-      } catch (error) {
-        console.error("4FU Telegram bot verification failed:", String(error?.message || error).slice(0, 160));
-        return json({ ok: false, verified: false, error: "Telegram verification request failed." }, 502);
-      }
-    }
-
-    if (request.method === "GET" && url.pathname === "/api/telegram/verify-chat") {
-      const config = telegramConfiguration(env);
-      if (!config.configured) {
-        return json({ ok: false, verified: false, error: "Telegram credentials are not configured." }, 409);
-      }
-      try {
-        const chatIds = String(env.TELEGRAM_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
-        const results = await Promise.all(chatIds.map(async (chatId) => {
-          const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getChat?chat_id=" + encodeURIComponent(chatId), {
-            method: "GET",
-            signal: AbortSignal.timeout(10000)
-          });
-          const payload = await response.json().catch(() => ({}));
-          if (!response.ok || payload.ok !== true || !payload.result?.id) {
-            return { verified: false, error: String(payload.description || "Telegram could not access this chat.").slice(0, 180) };
-          }
-          return {
-            verified: true,
-            chat: {
-              type: String(payload.result.type || ""),
-              title: payload.result.title ? String(payload.result.title) : null,
-              username: payload.result.username ? String(payload.result.username) : null
-            }
-          };
-        }));
-        return json({
-          ok: true,
-          verified: results.every(x => x.verified),
-          chatCount: results.length,
-          chats: results
-        });
-      } catch (error) {
-        console.error("4FU Telegram chat verification failed:", String(error?.message || error).slice(0, 160));
-        return json({ ok: false, verified: false, error: "Unable to verify configured Telegram chat access." }, 502);
-      }
-    }
-
     if (request.method === "GET" && url.pathname === "/api/telegram/status") {
       try {
         const status = await getTelegramStatus(env);
@@ -2746,54 +3156,16 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    const startedAt = new Date().toISOString();
-    const task = (async () => {
-      if (!env.DB) {
-        console.warn("4FU automation cron skipped: D1 binding is not configured.");
-        return;
-      }
+  const task = runAutomationPipeline(env, {
+    cron: controller.cron || null,
+    scheduledTime: controller.scheduledTime || null,
+    allowTelegram: true
+  });
 
-      let status = "success";
-      let details = "Scheduled heartbeat completed.";
-      try {
-        const discovery = await pollSources(env);
-        const queued = await queueNewDiscoveries(env);
-        const aiBatch = await verifyPendingNewsBatch(env, 2);
-        const draftBatch = await generateEligibleNewsDraftBatch(env, 1);
-        const tournamentBatch = await syncTournamentLifecycle(env);
-        const telegramBatch = telegramConfiguration(env).enabled ? await dispatchTelegramAlerts(env) : { sent: 0, skipped: "live_delivery_disabled" };
-        details = "Heartbeat, source discovery, approval queue, limited AI assessment, eligible draft generation, and tournament lifecycle synchronization completed. Checked " +
-          discovery.checked + " sources; inserted " + discovery.inserted +
-          " new items; auto-queued " + queued + "; AI assessed " + aiBatch.assessed.length +
-          "; drafts generated " + draftBatch.generated.length + "; AI errors " + aiBatch.failed.length +
-          "; draft errors " + draftBatch.failed.length + "; feed errors " + discovery.errors.length +
-          "; tournaments tracked " + tournamentBatch.tracked + "; reminders queued " + tournamentBatch.alertsUpserted + ".";
-        details += " Telegram delivered " + (telegramBatch.sent || 0) + "; Telegram state " + (telegramBatch.skipped || "processed") + ".";
-        if (discovery.errors.length || aiBatch.failed.length || draftBatch.failed.length || (telegramBatch.failed || 0) > 0) status = "partial";
-      } catch (error) {
-        status = "failed";
-        details = String(error?.message || error).slice(0, 1000);
-        console.error("4FU scheduled discovery failed:", error);
-      }
-
-      await env.DB.prepare(
-        "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
-      ).bind(
-        "source-discovery",
-        status,
-        startedAt,
-        new Date().toISOString(),
-        details
-      ).run();
-
-      await writeLog(env, "cron.discovery", "Scheduled source discovery finished.", {
-        cron: controller.cron || null,
-        scheduledTime: controller.scheduledTime || null,
-        status,
-        details,
-      });
-    })();
-
-    ctx.waitUntil(task);
-  },
+  ctx.waitUntil(task);
+},
 };
+
+
+
+
