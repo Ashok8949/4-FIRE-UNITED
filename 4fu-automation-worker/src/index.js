@@ -515,45 +515,60 @@ async function pollSources(env) {
   return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
 }
 
-// News Priority System: score editorial value and freshness without auto-approving.
+// News Priority System v2: prioritize verified, specific esports news; generic keyword matches never create URGENT.
 function newsAssessmentPriority(content = {}, approvalId = 0) {
   const title = String(content.title || "");
   const description = String(content.description || "");
-  const text = title + " " + description;
+  const text = (title + " " + description).toLowerCase();
   const ai = content.ai_verification || {};
   let score = 0;
   const reasons = [];
 
-  if (/ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|league|cup|series/i.test(text)) {
-    score += 100; reasons.push("Major esports competition");
-  }
-  if (/registration|sign.?up|entry open|qualifier dates|schedule|match dates/i.test(text)) {
-    score += 35; reasons.push("Registration or schedule");
-  }
-  if (/official announcement|announces?|reveals?|coming soon|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|redeem code/i.test(text)) {
-    score += 25; reasons.push("Official game announcement");
-  }
-  if (/results?|champions?|standings|roster|transfer|team signing|player signing/i.test(text)) {
-    score += 20; reasons.push("Competitive result or roster update");
-  }
-  if (/rumou?r|leak|unconfirmed|alleged/i.test(text)) {
-    score -= 40; reasons.push("Unconfirmed information");
-  }
-  if (ai.category === "tournament" || ai.category === "result") score += 20;
-  if (ai.credibility === "official_source") score += 15;
-  if (Number(ai.confidence) >= 80) score += 10;
-  if (ai.risk === "high") score -= 50;
+  const harmful = /\\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti.?ban hack|bypass anti.?cheat|config file|headshot config|auto headshot|script hack|glitch abuse|exploit tool)\\b/i.test(text);
+  const routine = /\\b(?:daily vlog|weekly vlog|gaming vlog|reaction video|reacting to|funny moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|shorts|status video)\\b/i.test(text);
+  const official = ai.credibility === "official_source" || ai.source_reliability?.tier === "official";
+  const highConfidence = Number(ai.confidence) >= 80;
+  const specificCompetition = /\\b(?:ffws(?:\\s+(?:india|global))?|free fire world series|esports world cup|ewc free fire|asia invitational|booyah premier league|bpl season \\d+|free fire(?: max)? (?:national|regional|global) championship)\\b/i.test(title);
+  const concreteCompetitionUpdate = /\\b(?:registration (?:is )?open|sign.?ups? (?:are )?open|qualifier(?:s)? (?:begin|start|dates|schedule)|match schedule|fixtures|grand finals|results published|final standings|champions crowned|roster announcement|team signing|player transfer|prize pool)\\b/i.test(text);
+  const officialGameUpdate = official && /\\b(?:patch notes|game update|maintenance|new mode|new map|collaboration|crossover|redeem code|reward event|official announcement)\\b/i.test(text);
 
-  const published = Date.parse(content.publishedAt || "");
+  if (harmful) {
+    score = -100;
+    reasons.push("Disallowed cheat/config or exploit content");
+  } else if (routine) {
+    score = -35;
+    reasons.push("Routine entertainment, not a news report");
+  } else {
+    if (specificCompetition) { score += 55; reasons.push("Named Free Fire competition"); }
+    if (concreteCompetitionUpdate) { score += 25; reasons.push("Specific competition update"); }
+    if (officialGameUpdate) { score += 35; reasons.push("Official game update"); }
+    if (/\\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\\b/i.test(text)) {
+      score -= 35; reasons.push("Unconfirmed information");
+    }
+    if (ai.category === "tournament" || ai.category === "result") score += 10;
+    if (official) score += 20;
+    else if (ai.credibility === "established_media" || ai.source_reliability?.tier === "established_media") score += 8;
+    if (highConfidence) score += 15;
+    if (ai.risk === "high") score -= 60;
+    else if (ai.risk === "medium") score -= 15;
+  }
+
+  const published = Date.parse(content.publishedAt || content.published_at || "");
   if (Number.isFinite(published)) {
     const ageDays = Math.max(0, (Date.now() - published) / 86400000);
-    score += Math.max(-30, 30 - ageDays);
+    score += Math.max(-25, 15 - ageDays);
   } else {
-    score -= 20;
+    score -= 10;
   }
 
-  const priority = score >= 100 ? "urgent" : score >= 55 ? "high" : score >= 15 ? "normal" : "low";
-  // Stable tie-breaker: newer approval IDs are generally later queue additions.
+  // URGENT is reserved for a specific named competition update with credible evidence.
+  const urgentEligible = !harmful && !routine && (specificCompetition || ai.category === "tournament" || ai.category === "result") &&
+    (concreteCompetitionUpdate || ai.event_status === "results_published" || ai.event_status === "ongoing") &&
+    (official || highConfidence) && ai.risk !== "high" && !/\\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\\b/i.test(text);
+  const priority = urgentEligible && score >= 75 ? "urgent"
+    : score >= 65 ? "high"
+    : score >= 20 ? "normal"
+    : "low";
   return { score, priority, reasons, published: Number.isFinite(published) ? published : 0, approvalId: Number(approvalId) || 0 };
 }
 
