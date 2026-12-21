@@ -1916,6 +1916,13 @@ input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px
 .primary{background:#ff7138;color:#160d09}.secondary{background:#242e40;color:#fff}
 .approve{background:#176b4a;color:white}.reject{background:#842f3c;color:white}.verify{background:#55418e;color:white}
 .cards{display:grid;gap:13px}.card{padding:19px}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel{background:#111622;border:1px solid #252d3e;border-radius:13px}
+.draft-card{background:#0b101a;border:1px solid #30394c;border-radius:11px;padding:16px}
+.draft-card textarea{display:block;width:100%;min-height:82px;margin:8px 0;resize:vertical;font:inherit;line-height:1.5}
+.draft-card input[type=datetime-local]{min-width:220px}
+.draft-label{font-size:11px;color:#9ba7bd;font-weight:800;letter-spacing:.6px;margin-top:12px}
+.draft-card .actions{margin-top:12px}
+@media(max-width:650px){.draft-card input[type=datetime-local]{width:100%}}
 .title{font-size:17px;font-weight:750;margin:12px 0}.meta{font-size:12px;color:#929caf;line-height:1.8}
 .status{font-size:11px;padding:6px 9px;border-radius:6px;background:#283247;color:#c8d5f0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
@@ -1952,9 +1959,20 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 <button class="primary" onclick="generateBatch()">GENERATE AI DRAFT</button>
 </div>
 <div id="cards" class="cards"><div class="empty">Connect admin token to begin.</div></div>
+<section class="panel" style="margin-top:28px;padding:20px">
+ <div class="top" style="align-items:center"><div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; nothing publishes automatically.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+ <div class="stats" style="margin-bottom:12px">
+  <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
+  <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
+  <div class="stat"><small>APPROVED</small><strong id="draftApproved">—</strong></div>
+  <div class="stat"><small>SCHEDULED</small><strong id="draftScheduled">—</strong></div>
+ </div>
+ <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
+ <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
+</section>
 </main>
 <script>
-let key="",items=[];
+let key="",items=[],drafts=[];
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,method="GET",body){
@@ -1975,6 +1993,7 @@ async function load(){
  el("rejected").textContent=items.filter(x=>x.status==="rejected").length;
  el("message").textContent="Connected · "+new Date().toLocaleTimeString();
  render();
+  await loadDrafts();
  }catch(e){el("message").textContent="Error: "+e.message}
 }
 function render(){
@@ -2049,6 +2068,51 @@ async function generateBatch(){
  }finally{
   if(button)button.disabled=false;
  }
+}
+
+async function loadDrafts(){
+ if(!key){el("draftMessage").textContent="Connect admin token first.";return}
+ el("draftMessage").textContent="Loading AI drafts...";
+ try{
+  const d=await api("/api/ai/drafts");drafts=d.drafts||[];
+  el("draftTotal").textContent=drafts.length;
+  el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
+  el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
+  el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
+  renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
+ }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
+}
+function renderDrafts(){
+ const host=el("draftCards");
+ if(!drafts.length){host.innerHTML='<div class="empty">No AI drafts found. Generate drafts from eligible approved news.</div>';return}
+ host.innerHTML=drafts.map(d=>{
+  const id=Number(d.id),status=String(d.status||"draft");
+  const controls=status==="draft"?
+   '<div class="actions"><button class="secondary" onclick="saveDraft('+id+')">SAVE EDITS</button><button class="approve" onclick="decideDraft('+id+',\'approved\')">✓ APPROVE DRAFT</button><button class="reject" onclick="decideDraft('+id+',\'rejected\')">✕ REJECT DRAFT</button></div>':
+   status==="approved"?
+   '<div class="draft-label">SCHEDULE DATE & TIME (YOUR LOCAL TIME)</div><div class="actions"><input type="datetime-local" id="schedule-'+id+'"><button class="primary" onclick="scheduleDraft('+id+')">SCHEDULE POST</button></div>':
+   '<div class="muted">This draft is '+esc(status)+'.</div>';
+  return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
+   '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
+   '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
+   '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
+   '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
+   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+controls+'</article>';
+ }).join("");
+}
+async function saveDraft(id){
+ try{await api("/api/ai/drafts/"+id+"/update","POST",{title:el("draft-title-"+id).value,caption:el("draft-caption-"+id).value,hashtags:el("draft-tags-"+id).value});el("draftMessage").textContent="Draft #"+id+" saved.";await loadDrafts()}
+ catch(e){el("draftMessage").textContent="Save failed: "+e.message}
+}
+async function decideDraft(id,decision){
+ if(!confirm("Are you sure you want to "+(decision==="approved"?"approve":"reject")+" AI draft #"+id+"?"))return;
+ try{const d=await api("/api/ai/drafts/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});el("draftMessage").textContent=d.message||("Draft #"+id+" "+decision+".");await loadDrafts()}
+ catch(e){el("draftMessage").textContent="Draft decision failed: "+e.message}
+}
+async function scheduleDraft(id){
+ const value=el("schedule-"+id)?.value;if(!value){el("draftMessage").textContent="Select a future date and time.";return}
+ try{const d=await api("/api/schedule","POST",{draftId:id,scheduledAt:new Date(value).toISOString()});el("draftMessage").textContent=d.message||("Draft #"+id+" scheduled.");await loadDrafts()}
+ catch(e){el("draftMessage").textContent="Scheduling failed: "+e.message}
 }
 </script>
 </body></html>`;
