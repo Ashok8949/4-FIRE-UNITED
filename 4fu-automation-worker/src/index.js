@@ -258,37 +258,29 @@ function isNewsworthyFeedItem(item, source) {
     return false;
   }
 
-  // Hard rejection: cheats, hacks, illegal tools and exploit promotions.
-  const harmfulContent = /\\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti ban hack|bypass anti.?cheat|config files?|headshot config|auto headshot|script hack|glitch abuse|exploit tool|hologram location config|drag headshot panel)\\b/i;
+  // Hard rejection: cheat/config/exploit promotions are never newsroom news.
+  const harmfulContent = /\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti ban hack|bypass anti.?cheat|config files?|headshot config|auto headshot|script hack|glitch abuse|exploit tool|hologram location config|drag headshot panel)\b/i;
   if (harmfulContent.test(text)) return false;
 
-  // Routine entertainment and creator promotions are not news, even when hashtags mention FFWS.
-  const routineFormat = /\\b(?:daily vlog|weekly vlog|gaming vlog|my vlog|day in the life|reaction(?: video)?|reacting to|funny moments|fun moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|gamer girl|episode \\d+|ep\\s*\\d+|hype clip|fan edit|status video|shorts compilation|highlights compilation)\\b/i;
-  const explicitEditorialNews = /\\b(?:official announcement|patch notes|game update|maintenance|registration (?:is )?open|sign.?ups? (?:are )?open|qualifier dates|match schedule|fixtures|grand finals|results published|final standings|champions crowned|roster announcement|team signing|player transfer|prize pool)\\b/i;
-  if (routineFormat.test(text) && !explicitEditorialNews.test(text)) return false;
-
-  const newsSignal = /\\b(?:ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|fixtures|match schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward event|event announcement|official announcement|reveals?|announces?|announced|partnership|team signing|player signing|prize pool)\\b/i;
-
+  // Routine creator content is excluded even when it uses esports hashtags.
+  const routineFormat = /\b(?:daily vlog|weekly vlog|gaming vlog|my vlog|vlog|day in the life|reaction(?: video)?|reacting to|funny moments|fun moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|gamer girl|episode\s*\d+|ep\s*\d+|hype clip|fan edit|status video|shorts compilation|highlights compilation|full animation|animation video|aura peaked|sigma|who.?s the better|comment karo|feeling sad for)\b/i;
   if (routineFormat.test(text)) return false;
 
-  // Official Free Fire announcements and genuine competition coverage.
+  // Official game announcements and substantive competitive reporting remain eligible.
   const officialSource = [1, 2, 8].includes(Number(source?.id)) ||
     /official/i.test(String(source?.source_name || ""));
+  const newsSignal = /\b(?:ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|registration|sign.?up|roster|transfer|champion|results?|standings|fixtures|match schedule|patch notes|patch highlights|game update|maintenance|new mode|new map|collab(?:oration)?|crossover|redeem code|reward event|event announcement|official announcement|reveals?|announces?|announced|partnership|team signing|player signing|prize pool|auction|season launch)\b/i;
 
   const officialAnnouncement = officialSource &&
-    /\b(?:free fire|garena|announcement|announces?|reveals?|update|event|maintenance|patch notes|collaboration|redeem code|reward)\b/i.test(text);
+    /\b(?:free fire|garena|announcement|announces?|reveals?|update|event|maintenance|patch notes|collaboration|redeem code|reward|new character|new feature|new map|new mode)\b/i.test(text);
 
   const tournamentNews = isTournamentLead(item) &&
-    /\b(?:free fire|ffws|esports?|tournament|championship|qualifier|cup|league|invitational|grand finals|registration|roster|results?|standings)\b/i.test(text);
+    /\b(?:free fire|ffws|esports?|tournament|championship|qualifier|cup|league|invitational|grand finals|registration|roster|results?|standings|schedule|auction)\b/i.test(text);
 
   if (officialAnnouncement || tournamentNews || newsSignal.test(text)) return true;
 
-  // Non-YouTube RSS/Atom items remain eligible for AI assessment.
-  // Unclear items are retained for human review, not silently discarded.
-  if (source?.source_type !== "youtube_rss") return true;
-
-  // Unknown YouTube items are retained for AI/human review.
-  return true;
+  // Non-YouTube RSS/Atom items remain available for AI/human assessment.
+  return source?.source_type !== "youtube_rss";
 }
 function hasFutureEventDate(item, now = Date.now()) {
   const text = String(item.title || "") + " " + String(item.description || "");
