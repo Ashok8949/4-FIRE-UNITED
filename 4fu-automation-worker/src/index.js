@@ -518,13 +518,13 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
   let score = 0;
   const reasons = [];
 
-  const harmful = /\\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti.?ban hack|bypass anti.?cheat|config file|headshot config|auto headshot|script hack|glitch abuse|exploit tool)\\b/i.test(text);
-  const routine = /\\b(?:daily vlog|weekly vlog|gaming vlog|reaction video|reacting to|funny moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|shorts|status video)\\b/i.test(text);
+  const harmful = /\b(?:hack(?:ing|er)?|cheat(?:ing)?|aimbot|wallhack|speedhack|mod menu|mod apk|injector|panel hack|diamond hack|unlimited diamonds|free diamonds generator|anti.?ban hack|bypass anti.?cheat|config file|headshot config|auto headshot|script hack|glitch abuse|exploit tool)\b/i.test(text);
+  const routine = /\b(?:daily vlog|weekly vlog|gaming vlog|reaction video|reacting to|funny moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|shorts|status video)\b/i.test(text);
   const official = ai.credibility === "official_source" || ai.source_reliability?.tier === "official";
   const highConfidence = Number(ai.confidence) >= 80;
-  const specificCompetition = /\\b(?:ffws(?:\\s+(?:india|global))?|free fire world series|esports world cup|ewc free fire|asia invitational|booyah premier league|bpl season \\d+|free fire(?: max)? (?:national|regional|global) championship)\\b/i.test(title);
-  const concreteCompetitionUpdate = /\\b(?:registration (?:is )?open|sign.?ups? (?:are )?open|qualifier(?:s)? (?:begin|start|dates|schedule)|match schedule|fixtures|grand finals|results published|final standings|champions crowned|roster announcement|team signing|player transfer|prize pool)\\b/i.test(text);
-  const officialGameUpdate = official && /\\b(?:patch notes|game update|maintenance|new mode|new map|collaboration|crossover|redeem code|reward event|official announcement)\\b/i.test(text);
+  const specificCompetition = /\b(?:ffws(?:\s+(?:india|global))?|free fire world series|esports world cup|ewc free fire|asia invitational|booyah premier league|bpl season \\d+|free fire(?: max)? (?:national|regional|global) championship)\b/i.test(title);
+  const concreteCompetitionUpdate = /\b(?:registration (?:is )?open|sign.?ups? (?:are )?open|qualifier(?:s)? (?:begin|start|dates|schedule)|match schedule|fixtures|grand finals|results published|final standings|champions crowned|roster announcement|team signing|player transfer|prize pool)\b/i.test(text);
+  const officialGameUpdate = official && /\b(?:patch notes|game update|maintenance|new mode|new map|collaboration|crossover|redeem code|reward event|official announcement)\b/i.test(text);
 
   if (harmful) {
     score = -100;
@@ -534,9 +534,10 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
     reasons.push("Routine entertainment, not a news report");
   } else {
     if (specificCompetition) { score += 55; reasons.push("Named Free Fire competition"); }
+    if (specificCompetition && official && highConfidence) { score += 15; reasons.push("Verified official competition source"); }
     if (concreteCompetitionUpdate) { score += 25; reasons.push("Specific competition update"); }
     if (officialGameUpdate) { score += 35; reasons.push("Official game update"); }
-    if (/\\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\\b/i.test(text)) {
+    if (/\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\b/i.test(text)) {
       score -= 35; reasons.push("Unconfirmed information");
     }
     if (ai.category === "tournament" || ai.category === "result") score += 10;
@@ -558,7 +559,7 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
   // URGENT is reserved for a specific named competition update with credible evidence.
   const urgentEligible = !harmful && !routine && (specificCompetition || ai.category === "tournament" || ai.category === "result") &&
     (concreteCompetitionUpdate || ai.event_status === "results_published" || ai.event_status === "ongoing") &&
-    (official || highConfidence) && ai.risk !== "high" && !/\\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\\b/i.test(text);
+    (official || highConfidence) && ai.risk !== "high" && !/\b(?:rumou?r|leak|unconfirmed|alleged|speculation)\b/i.test(text);
   const priority = urgentEligible && score >= 75 ? "urgent"
     : score >= 65 ? "high"
     : score >= 20 ? "normal"
