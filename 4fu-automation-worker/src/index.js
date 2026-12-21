@@ -957,9 +957,11 @@ async function verifyNewsItem(env, approvalId) {
   let prior = {};
   try { prior = JSON.parse(item.approval_content || "{}"); } catch {}
   const updatedContent = JSON.stringify({ ...prior, ai_verification: safeAssessment });
+  const verifiedAt = new Date().toISOString();
+  const autoReject = safeAssessment.recommendation === "reject";
   await env.DB.prepare(
-    "UPDATE approvals SET content = ?, updated_at = ? WHERE id = ?"
-  ).bind(updatedContent, new Date().toISOString(), approvalId).run();
+    "UPDATE approvals SET content = ?, status = CASE WHEN ? = 1 AND status = 'pending' THEN 'rejected' ELSE status END, approved_by = CASE WHEN ? = 1 AND status = 'pending' THEN 'AI_AUTO_REJECT' ELSE approved_by END, updated_at = ? WHERE id = ?"
+  ).bind(updatedContent, autoReject ? 1 : 0, autoReject ? 1 : 0, verifiedAt, approvalId).run();
   await writeLog(env, "news.ai_verified", "AI assessed a discovered news lead.", {
     approvalId, credibility: safeAssessment.credibility, confidence,
     risk: safeAssessment.risk, recommendation: safeAssessment.recommendation
@@ -2376,6 +2378,24 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       } catch (error) {
         console.error("4FU approval queue failed:", error);
         return json({ ok: false, error: "Unable to queue discovered items" }, 500);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/approvals/cleanup") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const now = new Date().toISOString();
+        const changed = await env.DB.prepare(
+          "UPDATE approvals SET status = 'rejected', approved_by = 'AI_AUTO_REJECT', updated_at = ? WHERE status = 'pending' AND json_valid(content) AND json_extract(content, '$.ai_verification.recommendation') = 'reject'"
+        ).bind(now).run();
+        const rejectedCount = changed.meta?.changes ?? 0;
+        await writeLog(env, "approval.ai_cleanup", "Pending items explicitly rejected by AI verification were moved to rejected status.", {
+          rejectedCount, admin: "4FU Dashboard"
+        });
+        return json({ ok: true, rejectedCount, message: "Only pending items with an existing AI recommendation of reject were changed. Human-review items were left untouched." });
+      } catch (error) {
+        console.error("4FU AI approval cleanup failed:", String(error?.message || error).slice(0, 300));
+        return json({ ok: false, error: "Unable to clean AI-rejected approvals" }, 500);
       }
     }
 
