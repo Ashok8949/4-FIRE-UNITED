@@ -515,18 +515,34 @@ async function pollSources(env) {
   return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
 }
 
-// Prioritize recent, high-value newsroom leads before older queue entries.
+// News Priority System: score editorial value and freshness without auto-approving.
 function newsAssessmentPriority(content = {}, approvalId = 0) {
   const title = String(content.title || "");
   const description = String(content.description || "");
   const text = title + " " + description;
+  const ai = content.ai_verification || {};
   let score = 0;
+  const reasons = [];
 
-  if (/ffws|esports?|tournament|championship|qualifier|grand finals|league|cup|series/i.test(text)) score += 100;
-  if (/registration|sign.?up|entry open|qualifier dates|schedule|match dates/i.test(text)) score += 35;
-  if (/official announcement|announces?|reveals?|coming soon|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|redeem code/i.test(text)) score += 25;
-  if (/results?|champions?|standings|roster|transfer/i.test(text)) score += 20;
-  if (/rumou?r|leak|unconfirmed|alleged/i.test(text)) score -= 40;
+  if (/ffws|free fire world series|esports?|tournament|championship|qualifier|grand finals|league|cup|series/i.test(text)) {
+    score += 100; reasons.push("Major esports competition");
+  }
+  if (/registration|sign.?up|entry open|qualifier dates|schedule|match dates/i.test(text)) {
+    score += 35; reasons.push("Registration or schedule");
+  }
+  if (/official announcement|announces?|reveals?|coming soon|patch notes|game update|maintenance|new mode|new map|collab(?:oration)?|redeem code/i.test(text)) {
+    score += 25; reasons.push("Official game announcement");
+  }
+  if (/results?|champions?|standings|roster|transfer|team signing|player signing/i.test(text)) {
+    score += 20; reasons.push("Competitive result or roster update");
+  }
+  if (/rumou?r|leak|unconfirmed|alleged/i.test(text)) {
+    score -= 40; reasons.push("Unconfirmed information");
+  }
+  if (ai.category === "tournament" || ai.category === "result") score += 20;
+  if (ai.credibility === "official_source") score += 15;
+  if (Number(ai.confidence) >= 80) score += 10;
+  if (ai.risk === "high") score -= 50;
 
   const published = Date.parse(content.publishedAt || "");
   if (Number.isFinite(published)) {
@@ -536,8 +552,9 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
     score -= 20;
   }
 
+  const priority = score >= 100 ? "urgent" : score >= 55 ? "high" : score >= 15 ? "normal" : "low";
   // Stable tie-breaker: newer approval IDs are generally later queue additions.
-  return { score, published: Number.isFinite(published) ? published : 0, approvalId: Number(approvalId) || 0 };
+  return { score, priority, reasons, published: Number.isFinite(published) ? published : 0, approvalId: Number(approvalId) || 0 };
 }
 
 async function verifyPendingNewsBatch(env, limit = 2) {
@@ -1967,7 +1984,9 @@ function render(){
  (facts.length?'<p class="meta">Key facts:<br>'+facts.map(x=>'• '+esc(x)).join("<br>")+'</p>':'')+
  '</section>':
  '<div class="meta" style="margin-top:12px;color:#a99acb">AI verification: Not assessed yet</div>';
- return '<article class="card"><div class="top"><span class="status">'+esc(a.status)+'</span><span class="meta">ID #'+Number(a.approval_id)+'</span></div><div class="title">'+esc(title)+'</div><div class="meta">Region: '+esc(a.region||"Global")+' · Platform: '+esc(a.platform||"News")+'<br>Created: '+esc(a.created_at||"—")+'</div>'+
+ const priorityColor=a.priority_level==="urgent"?"#ff6b5f":a.priority_level==="high"?"#ffad55":a.priority_level==="normal"?"#8bc5ff":"#a99acb";
+ const priorityHtml='<span style="font-size:11px;font-weight:800;letter-spacing:.5px;color:'+priorityColor+';border:1px solid '+priorityColor+'66;border-radius:20px;padding:5px 9px">'+esc(String(a.priority_level||"low").toUpperCase())+' PRIORITY · '+Number(a.priority_score||0)+'</span>';
+ return '<article class="card"><div class="top"><span class="status">'+esc(a.status)+'</span><span class="meta">ID #'+Number(a.approval_id)+'</span></div><div style="margin:8px 0">'+priorityHtml+'</div><div class="title">'+esc(title)+'</div><div class="meta">Region: '+esc(a.region||"Global")+' · Platform: '+esc(a.platform||"News")+'<br>Created: '+esc(a.created_at||"—")+'</div>'+
  (a.content_url?'<p><a href="'+esc(a.content_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
  aiHtml+
  '<div class="actions">'+(a.status==="pending"?'<button class="approve" data-id="'+Number(a.approval_id)+'" data-action="approved">✓ APPROVE</button><button class="reject" data-id="'+Number(a.approval_id)+'" data-action="rejected">✕ REJECT</button>':'')+
@@ -2360,9 +2379,21 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
            FROM approvals a
            LEFT JOIN discovered_items d ON d.id = a.item_id
            ORDER BY a.created_at DESC
-           LIMIT 100`
+           LIMIT 250`
         ).all();
-        return json({ ok: true, approvals: result.results || [] });
+        const approvals = (result.results || []).map(row => {
+          let content = {};
+          try { content = JSON.parse(row.content || "{}"); } catch {}
+          const priority = newsAssessmentPriority(content, row.approval_id);
+          return { ...row, priority_score: priority.score, priority_level: priority.priority, priority_reasons: priority.reasons };
+        }).sort((a, b) => {
+          if (a.status === "pending" && b.status !== "pending") return -1;
+          if (b.status === "pending" && a.status !== "pending") return 1;
+          return b.priority_score - a.priority_score ||
+            (Date.parse(b.published_at || "") || 0) - (Date.parse(a.published_at || "") || 0) ||
+            Number(b.approval_id) - Number(a.approval_id);
+        });
+        return json({ ok: true, approvals });
       } catch (error) {
         console.error("4FU approvals list failed:", error);
         return json({ ok: false, error: "Unable to list approvals" }, 500);
