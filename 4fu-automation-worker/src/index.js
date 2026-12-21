@@ -522,7 +522,7 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
   const routine = /\b(?:daily vlog|weekly vlog|gaming vlog|reaction video|reacting to|funny moments|rage moments|fails compilation|memes compilation|gameplay montage|headshot montage|one tap montage|rank push gameplay|road to heroic|road to grandmaster|custom room gameplay|subscriber gameplay|shorts|status video)\b/i.test(text);
   const official = ai.credibility === "official_source" || ai.source_reliability?.tier === "official";
   const highConfidence = Number(ai.confidence) >= 80;
-  const specificCompetition = /\b(?:ffws(?:\s+(?:india|global))?|free fire world series|esports world cup|ewc free fire|asia invitational|booyah premier league|bpl season \\d+|free fire(?: max)? (?:national|regional|global) championship)\b/i.test(title);
+  const specificCompetition = /\b(?:ffws(?:\s+(?:india|global))?|free fire world series|esports world cup|ewc free fire|asia invitational|booyah premier league|bpl season \d+|free fire(?: max)? (?:national|regional|global) championship)\b/i.test(title);
   const concreteCompetitionUpdate = /\b(?:registration (?:is )?open|sign.?ups? (?:are )?open|qualifier(?:s)? (?:begin|start|dates|schedule)|match schedule|fixtures|grand finals|results published|final standings|champions crowned|roster announcement|team signing|player transfer|prize pool)\b/i.test(text);
   const officialGameUpdate = official && /\b(?:patch notes|game update|maintenance|new mode|new map|collaboration|crossover|redeem code|reward event|official announcement)\b/i.test(text);
 
