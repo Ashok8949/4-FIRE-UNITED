@@ -1948,6 +1948,7 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 <option value="approved">Approved</option><option value="rejected">Rejected</option>
 </select>
 <button class="verify" onclick="verifyBatch()">VERIFY NEWS BATCH</button>
+<button class="reject" onclick="cleanupRejected()">CLEAN AI-REJECTED</button>
 <button class="primary" onclick="generateBatch()">GENERATE AI DRAFT</button>
 </div>
 <div id="cards" class="cards"><div class="empty">Connect admin token to begin.</div></div>
@@ -2021,6 +2022,16 @@ async function verifyBatch(){
  const d=await api("/api/news/verify/batch","POST",{limit:5});
  await load();el("message").textContent="AI verification complete · Assessed: "+(d.assessedCount??0)+" · Failed: "+(d.failedCount??0)+" · Already assessed: "+(d.skippedCount??0);
  }catch(e){el("message").textContent="Verification error: "+e.message}
+}
+async function cleanupRejected(){
+ if(!key){el("message").textContent="Connect admin token first.";return}
+ if(!confirm("Move all pending items already marked by AI as reject into Rejected? Human-review items will remain pending."))return;
+ try{
+  el("message").textContent="Cleaning AI-rejected pending items...";
+  const d=await api("/api/approvals/cleanup","POST",{});
+  await load();
+  el("message").textContent="Cleanup complete · Rejected: "+(d.rejectedCount??0)+" · Human-review items unchanged.";
+ }catch(e){el("message").textContent="Cleanup error: "+e.message}
 }
 async function generateBatch(){
  try{el("message").textContent="Generating eligible AI drafts...";
