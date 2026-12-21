@@ -2034,10 +2034,23 @@ async function cleanupRejected(){
  }catch(e){el("message").textContent="Cleanup error: "+e.message}
 }
 async function generateBatch(){
- try{el("message").textContent="Generating eligible AI drafts...";
- const d=await api("/api/ai/generate/batch","POST",{platform:"Instagram",language:"English",limit:5});
- el("message").textContent="Draft generation result · "+JSON.stringify(d).slice(0,220);await load();
- }catch(e){el("message").textContent="Draft error: "+e.message}
+ const button=event?.currentTarget;
+ if(button)button.disabled=true;
+ try{
+  el("message").textContent="Generating eligible AI drafts...";
+  const d=await api("/api/ai/generate/batch","POST",{platform:"Instagram",language:"English",limit:5});
+  await load();
+  const generated=Number(d.generatedCount||0),skipped=Number(d.skippedCount||0),failed=Number(d.failedCount||0);
+  if(!generated&&!failed){
+   el("message").textContent="No drafts generated · "+skipped+" existing drafts skipped. Approve news marked eligible_for_draft, then run again. Human-review news is not auto-approved.";
+  }else{
+   el("message").textContent="AI drafts · Generated: "+generated+" · Skipped: "+skipped+" · Failed: "+failed+" · Nothing published.";
+  }
+ }catch(e){
+  el("message").textContent="Draft generation error: "+e.message;
+ }finally{
+  if(button)button.disabled=false;
+ }
 }
 </script>
 </body></html>`;
