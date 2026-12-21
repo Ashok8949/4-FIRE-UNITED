@@ -2089,6 +2089,8 @@ function renderDrafts(){
   const id=Number(d.id),status=String(d.status||"draft");
   const controls=status==="draft"?
    '<div class="actions"><button class="secondary" onclick="saveDraft('+id+')">SAVE EDITS</button><button class="approve" onclick="decideDraft('+id+',\'approved\')">✓ APPROVE DRAFT</button><button class="reject" onclick="decideDraft('+id+',\'rejected\')">✕ REJECT DRAFT</button></div>':
+   status==="approved" && d.scheduled_status?
+   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>':
    status==="approved"?
    '<div class="draft-label">SCHEDULE DATE & TIME (YOUR LOCAL TIME)</div><div class="actions"><input type="datetime-local" id="schedule-'+id+'"><button class="primary" onclick="scheduleDraft('+id+')">SCHEDULE POST</button></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
@@ -2782,9 +2784,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     if (request.method === "GET" && url.pathname === "/api/ai/drafts") {
       try {
         const result = await env.DB.prepare(
-          `SELECT id, approval_id, platform, language, title, caption, hashtags,
-                  source_url, model, status, created_at, updated_at
-           FROM ai_content_drafts ORDER BY id DESC LIMIT 100`
+          `SELECT d.id, d.approval_id, d.platform, d.language, d.title, d.caption, d.hashtags,
+                  d.source_url, d.model, d.status, d.created_at, d.updated_at,
+                  sp.status AS scheduled_status, sp.scheduled_at
+           FROM ai_content_drafts d
+           LEFT JOIN scheduled_posts sp ON sp.draft_id = d.id
+           ORDER BY d.id DESC LIMIT 100`
         ).all();
         return json({ ok: true, drafts: result.results || [] });
       } catch (error) {
