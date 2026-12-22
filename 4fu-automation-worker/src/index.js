@@ -696,7 +696,7 @@ function readCookie(request,name){
 }
 async function verifyAdminSession(request,env){
  if(!env.ADMIN_API_TOKEN)return false;
- const match=readCookie(request,ADMIN_SESSION_COOKIE).match(/^(\\d+)\\.([a-f0-9]{64})$/);if(!match)return false;
+ const match=readCookie(request,ADMIN_SESSION_COOKIE).match(/^(\d+)\.([a-f0-9]{64})$/);if(!match)return false;
  const exp=Number(match[1]);if(!Number.isSafeInteger(exp)||exp<=Math.floor(Date.now()/1000))return false;
  return constantTimeTextEqual(match[2],await adminSessionSignature(env.ADMIN_API_TOKEN,exp));
 }
