@@ -2218,7 +2218,7 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
 <section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
- <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; nothing publishes automatically.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+ <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
  <div class="stats" style="margin-bottom:12px">
   <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
   <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
@@ -2522,7 +2522,7 @@ async function prepareDraftMedia(id){
   const result=await api("/api/ai/drafts/"+id+"/media/generate","POST",{});
   await loadDrafts();
   await loadScheduledPosts();
-  show("MEDIA READY ✓",result.message||("Free Instagram media ready for draft #"+id+". Publishing remains OFF."));
+  show("MEDIA READY ✓",result.message||("Branded Instagram image ready for draft #"+id+". Media preparation did not publish the post."));
  }catch(e){
   show("RETRY MEDIA", "MEDIA ERROR · "+e.message);
  }
@@ -3713,7 +3713,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           .bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
         if ((updated.meta?.changes ?? 0) !== 1) return json({ ok: false, error: "Draft changed before media could be attached" }, 409);
         await writeLog(env, "ai.draft.media_generated_url", "Signed on-demand Instagram media URL attached. No live publishing was started.", { draftId, mediaType: "IMAGE" });
-        return json({ ok: true, draftId, mediaType: "IMAGE", mediaUrl: mediaUrl.toString(), message: "Signed public media URL saved. Instagram publishing remains disabled." });
+        return json({ ok: true, draftId, mediaType: "IMAGE", mediaUrl: mediaUrl.toString(), message: "Branded 4FU image generated and attached. This action did not publish a post; scheduled posts follow the existing Preview live-publishing settings." });
       } catch (error) {
         console.error("4FU Instagram media URL setup failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to prepare generated Instagram media URL" }, 500);
