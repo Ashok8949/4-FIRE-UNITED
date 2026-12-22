@@ -1512,6 +1512,37 @@ async function publishInstagramPost(env, scheduledPostId) {
   }
 }
 
+// Scheduled Instagram publishing is fail-closed. Both flags must be explicitly
+// enabled in the Preview environment before this cron can call the Meta API.
+async function dispatchDueScheduledPosts(env, options = {}) {
+  if (!env.DB) return { ok: false, due: 0, published: 0, skipped: "database_unavailable" };
+  const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" &&
+    env.INSTAGRAM_LIVE_PUBLISH === "true";
+  const requested = Number(options.limit || 3);
+  const limit = Math.max(1, Math.min(5, Number.isFinite(requested) ? Math.floor(requested) : 3));
+  const now = new Date().toISOString();
+  const due = await env.DB.prepare(
+    "SELECT id, platform, scheduled_at, status FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at ASC LIMIT ?"
+  ).bind(now, limit).all();
+  const rows = due.results || [];
+  if (!liveEnabled) {
+    return {
+      ok: true, mode: "dry_run", due: rows.length, published: 0,
+      skipped: "live_publishing_disabled",
+      posts: rows.map(row => ({ id: row.id, platform: row.platform, scheduledAt: row.scheduled_at, status: row.status }))
+    };
+  }
+  let published = 0, failed = 0, ignored = 0;
+  for (const row of rows) {
+    if (String(row.platform).toLowerCase() !== "instagram") { ignored++; continue; }
+    const result = await publishInstagramPost(env, row.id);
+    if (result?.published) published++;
+    else if (result?.status === 409) ignored++;
+    else failed++;
+  }
+  return { ok: failed === 0, mode: "live", due: rows.length, published, failed, ignored };
+}
+
 const MAX_ALERTS_PER_RUN = 20;
 const MAX_MESSAGE_LENGTH = 3500;
 
@@ -3335,14 +3366,25 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
   },
 
   async scheduled(controller, env, ctx) {
-  const task = runAutomationPipeline(env, {
-    cron: controller.cron || null,
-    scheduledTime: controller.scheduledTime || null,
-    allowTelegram: true
-  });
-
-  ctx.waitUntil(task);
-},
+    const task = (async () => {
+      const pipeline = await runAutomationPipeline(env, {
+        cron: controller.cron || null,
+        scheduledTime: controller.scheduledTime || null,
+        allowTelegram: true
+      });
+      // Instagram publishing remains dry-run unless BOTH explicit flags are true.
+      try {
+        const publishing = await dispatchDueScheduledPosts(env, { limit: 3 });
+        if (publishing.due || publishing.failed) {
+          await writeLog(env, "platform.instagram.scheduler", "Scheduled Instagram publishing check completed.", publishing);
+        }
+      } catch (error) {
+        console.error("4FU scheduled Instagram dispatch failed:", String(error?.message || error).slice(0, 250));
+      }
+      return pipeline;
+    })();
+    ctx.waitUntil(task);
+  },
 };
 
 
