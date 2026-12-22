@@ -2450,7 +2450,7 @@ async function verifyBatch(){
  }catch(e){el("message").textContent="Verification error: "+e.message}
 }
 async function cleanupRejected(){
- if(!key){el("message").textContent="Connect admin token first.";return}
+ if(!authenticated){el("message").textContent="Connect admin token first.";return}
  if(!confirm("Move all pending items already marked by AI as reject into Rejected? Human-review items will remain pending."))return;
  try{
   el("message").textContent="Cleaning AI-rejected pending items...";
@@ -2562,7 +2562,7 @@ async function loadPublishingActivity(){
  }catch(e){el("publishingActivity").textContent="Activity log unavailable: "+e.message}
 }
 async function loadScheduledPosts(){
- if(!key){el("queueMessage").textContent="Connect admin token first.";return}
+ if(!authenticated){el("queueMessage").textContent="Connect admin token first.";return}
  el("queueMessage").textContent="Loading scheduled posts...";
  try{
   const d=await api("/api/scheduled-posts");scheduledPosts=d.scheduledPosts||[];
@@ -2629,7 +2629,7 @@ function renderScheduledPosts(){
  }).join("");
 }
 async function retryScheduledPost(id){
- if(!key)return;
+ if(!authenticated)return;
  if(!window.confirm("Retry this failed Instagram post? This queues a real publishing attempt on the next scheduler run."))return;
  const button=document.querySelector('[data-retry-post="'+Number(id)+'"]');
  if(button){button.disabled=true;button.textContent="QUEUEING RETRY..."}
