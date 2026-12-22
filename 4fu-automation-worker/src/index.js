@@ -2152,7 +2152,9 @@ async function loadScheduledPosts(){
    const checks=readiness.checks||{};
    const passed=Object.values(checks).filter(Boolean).length;
    const total=Object.keys(checks).length;
-   dryRunText+=" · Instagram readiness: "+passed+"/"+total+" checks passed · "+(readiness.readyToPublish?"READY":"BLOCKED")+" · Live mode unchanged";
+   const labels={instagramAccountConnected:"Instagram account",encryptedAccessTokenPresent:"Access token",tokenEncryptionKeyConfigured:"Token encryption key",draftApproved:"Draft approval",publicHttpsMediaUrlPresent:"Public HTTPS media URL",supportedMediaType:"Media type"};
+   const blocked=Object.entries(checks).filter(([,value])=>!value).map(([name])=>labels[name]||name);
+   dryRunText+=" · Instagram readiness: "+passed+"/"+total+" checks passed · "+(readiness.readyToPublish?"READY":"BLOCKED")+(blocked.length?" · Blockers: "+blocked.join(", "):"")+" · Live mode unchanged";
   }catch(e){dryRunText=" · Dry-run check unavailable: "+e.message}
   el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view."+dryRunText;
  }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
