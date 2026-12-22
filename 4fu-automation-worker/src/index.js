@@ -3192,7 +3192,7 @@ async function renderFreeLocalReel(){
    // Recreate an engine after any interrupted/failed load; a non-null instance
    // does not mean the FFmpeg core is ready.
    freeReelFfmpeg=new FFmpeg();
-   freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
+   freeReelFfmpeg.on("progress",event=>{const pct=Math.max(0,Math.min(99,Math.round((event.progress||0)*100)));progress.value=pct;message.textContent="Rendering locally on your PC… "+pct+"% · Finalizing export";});
    // The FFmpeg class worker is an ES module. Its fallback uses dynamic import(),
    // which requires the ESM core build (the UMD build has no ESM default export).
    const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
@@ -3239,9 +3239,13 @@ async function renderFreeLocalReel(){
   if(music)args.push("-c:a","aac","-b:a","192k");
   args.push("-metadata","title="+title,"-shortest","4FU-CINEMATIC-REEL.mp4");
   message.textContent="Applying 4FU cinematic grade, subtle camera drift, clean frame accents and music mastering… keep this tab open.";
+  message.textContent="Encoding complete. Finalizing MP4 and preparing preview/download…";
   const code=await ff.exec(args);
   if(code!==0)throw new Error("FFmpeg render failed (code "+code+"). Try shorter MP4 clips.");
-  const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4"),blob=new Blob([data.buffer],{type:"video/mp4"});
+  message.textContent="Reading rendered video from local FFmpeg memory…";
+  const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4");
+  if(!data || !data.length)throw new Error("FFmpeg finished but returned an empty MP4 file.");
+  const blob=new Blob([data.buffer],{type:"video/mp4"});
   if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
   freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
   const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
