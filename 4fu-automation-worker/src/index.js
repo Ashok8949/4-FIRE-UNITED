@@ -3624,7 +3624,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           });
           if (news.length >= limit) break;
         }
-        return json({ ok: true, news, updatedAt: new Date().toISOString() });
+        return json({ ok: true, news, updatedAt: new Date().toISOString() }, 200, { "access-control-allow-origin": "*" });
       } catch (error) {
         console.error("4FU public newsroom failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to load verified newsroom feed" }, 500);
@@ -3640,7 +3640,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const result = await env.DB.prepare(
           "SELECT * FROM tournament_events WHERE approval_status = 'approved' AND recommendation != 'reject' AND (? = '' OR region = ? OR (? = 'India' AND region IN ('Global','India and Global'))) ORDER BY CASE WHEN event_start_date IS NULL THEN 1 ELSE 0 END, event_start_date ASC, id DESC LIMIT ?"
         ).bind(region, region, region, limit).all();
-        return json({ ok: true, tournaments: result.results || [] });
+        return json({ ok: true, tournaments: result.results || [] }, 200, { "access-control-allow-origin": "*" });
       } catch (error) {
         console.error("4FU tournament list failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to list tournaments" }, 500);
