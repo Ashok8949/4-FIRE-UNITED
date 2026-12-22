@@ -2714,7 +2714,7 @@ function importReelClipFolder(){
   const selected=videos.slice(0,5),transfer=new DataTransfer();
   selected.forEach(file=>transfer.items.add(file));
   el("reelClipFiles").files=transfer.files;
-  el("reelClipImportInfo").textContent=selected.length+" clip(s) imported locally"+(videos.length>5+" (first 5 selected by filename).":".")+" Total folder videos: "+videos.length+".";
+  el("reelClipImportInfo").textContent=selected.length+" clip(s) imported locally"+(videos.length>5?" (first 5 selected by filename).":".")+" Total folder videos: "+videos.length+".";
   el("reelRenderMessage").textContent="AI clips loaded. Add licensed music if needed, then render your 4FU Reel.";
  };
  picker.click();
