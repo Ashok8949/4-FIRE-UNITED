@@ -1233,7 +1233,18 @@ async function generateAiDraft(env, approvalId, platform, language) {
 
 const META_GRAPH_VERSION = "v27.0";
 const META_CALLBACK_PATH = "/auth/meta/callback";
-const META_CALLBACK_URL = "https://4fu-automation-worker.4fu-freefire.workers.dev" + META_CALLBACK_PATH;
+
+function getMetaCallbackUrl(request, env) {
+  const configured = String(env.META_REDIRECT_URI || "").trim();
+  if (configured) {
+    const parsed = new URL(configured);
+    if (parsed.protocol !== "https:" || parsed.pathname !== META_CALLBACK_PATH) {
+      throw new Error("META_REDIRECT_URI must be an HTTPS URL ending in " + META_CALLBACK_PATH);
+    }
+    return parsed.toString();
+  }
+  return new URL(META_CALLBACK_PATH, request.url).toString();
+}
 
 function toBase64(bytes) {
   let binary = "";
@@ -1306,6 +1317,9 @@ async function handleMetaCallback(request, env) {
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
   const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+  let callbackUrl;
+  try { callbackUrl = getMetaCallbackUrl(request, env); }
+  catch { return htmlPage("Instagram connection failed", "The configured Meta callback URL is invalid."); }
   if (!state || state.length > 200) return htmlPage("Instagram connection failed", "The login state is missing or invalid.");
   await ensureMetaTables(env);
   const stored = await env.DB.prepare(
@@ -1333,7 +1347,7 @@ async function handleMetaCallback(request, env) {
     exchangeUrl.search = new URLSearchParams({
       client_id: appId,
       client_secret: appSecret,
-      redirect_uri: META_CALLBACK_URL,
+      redirect_uri: callbackUrl,
       code
     }).toString();
     const tokenResponse = await fetch(exchangeUrl.toString(), { method: "GET", signal: AbortSignal.timeout(15000) });
@@ -2007,6 +2021,11 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
   <div class="stat"><small>FAILED</small><strong id="queueFailed">—</strong></div>
  </div>
  <div id="queueMessage" class="muted" style="margin:10px 0">Connect admin token to load scheduled posts.</div>
+ <section style="margin:14px 0;padding:14px;background:#0b101a;border:1px solid #34304b;border-radius:10px">
+  <div class="top" style="align-items:center"><div><strong>Meta · Instagram Connection</strong><div id="metaStatus" class="muted" style="margin-top:6px">Connect admin token to inspect Meta setup.</div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="connectInstagram()">CONNECT META</button><button class="secondary" onclick="verifyInstagram()">VERIFY ACCOUNT</button></div>
+  </div>
+ </section>
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
 <section class="panel" style="margin-top:28px;padding:20px">
@@ -2133,6 +2152,32 @@ async function loadDrafts(){
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
+async function connectInstagram(){
+ try{
+  const result=await api("/api/meta/connect-url","POST",{});
+  if(!result.authorizationUrl)throw Error("Meta authorization URL missing");
+  window.location.assign(result.authorizationUrl);
+ }catch(e){el("metaStatus").textContent="Meta connect failed: "+e.message}
+}
+async function verifyInstagram(){
+ try{
+  const result=await api("/api/meta/verify","POST",{});
+  el("metaStatus").textContent=result.message||"Instagram verification complete. Publishing remains disabled.";
+ }catch(e){el("metaStatus").textContent="Instagram verification: "+e.message}
+}
+async function loadMetaStatus(){
+ try{
+  const result=await api("/api/meta/status");
+  const c=result.config||{},a=result.instagram||{};
+  el("metaStatus").textContent=
+   "Meta App ID: "+(c.metaAppIdConfigured?"SET":"MISSING")+
+   " · App Secret: "+(c.metaAppSecretConfigured?"SET":"MISSING")+
+   " · Login Config: "+(c.metaConfigIdConfigured?"SET":"MISSING")+
+   " · Encryption Key: "+(c.tokenEncryptionKeyConfigured?"SET":"MISSING")+
+   " · Instagram: "+(a.connected?("@"+(a.username||a.accountId)+" CONNECTED"):"NOT CONNECTED")+
+   " · Callback: "+(c.callbackUrl||"INVALID");
+ }catch(e){el("metaStatus").textContent="Meta status unavailable: "+e.message}
+}
 async function loadScheduledPosts(){
  if(!key){el("queueMessage").textContent="Connect admin token first.";return}
  el("queueMessage").textContent="Loading scheduled posts...";
@@ -2144,6 +2189,7 @@ async function loadScheduledPosts(){
   el("queuePublished").textContent=count("published");
   el("queueFailed").textContent=count("failed");
   renderScheduledPosts();
+  await loadMetaStatus();
   let dryRunText="";
   try{
    const check=await api("/api/scheduled-posts/dry-run");
@@ -3215,6 +3261,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         if (!env.META_APP_ID || !env.META_CONFIG_ID) {
           return json({ ok: false, error: "Meta App ID or Unified Login Configuration ID is missing" }, 503);
         }
+        const callbackUrl = getMetaCallbackUrl(request, env);
         const state = toBase64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
         const now = Date.now();
         await env.DB.prepare(
@@ -3224,12 +3271,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         loginUrl.search = new URLSearchParams({
           client_id: env.META_APP_ID,
           config_id: env.META_CONFIG_ID,
-          redirect_uri: META_CALLBACK_URL,
+          redirect_uri: callbackUrl,
           response_type: "code",
           override_default_response_type: "true",
           state
         }).toString();
-        return json({ ok: true, authorizationUrl: loginUrl.toString(), redirectUri: META_CALLBACK_URL, expiresInSeconds: 600 });
+        return json({ ok: true, authorizationUrl: loginUrl.toString(), redirectUri: callbackUrl, expiresInSeconds: 600 });
       } catch (error) {
         console.error("Meta OAuth start failed:", String(error?.message || error).slice(0, 250));
         return json({ ok: false, error: "Unable to start Meta login" }, 500);
@@ -3246,6 +3293,37 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       } catch (error) {
         console.error("Meta connection status failed:", error);
         return json({ ok: false, error: "Unable to read Instagram connection status" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/meta/status") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        await ensureMetaTables(env);
+        const result = await env.DB.prepare(
+          "SELECT account_id, account_username, connected_at, status FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1"
+        ).first();
+        let callbackUrl = null;
+        try { callbackUrl = getMetaCallbackUrl(request, env); } catch {}
+        return json({
+          ok: true,
+          config: {
+            metaAppIdConfigured: Boolean(env.META_APP_ID),
+            metaAppSecretConfigured: Boolean(env.META_APP_SECRET),
+            metaConfigIdConfigured: Boolean(env.META_CONFIG_ID),
+            tokenEncryptionKeyConfigured: Boolean(env.TOKEN_ENCRYPTION_KEY),
+            callbackUrl
+          },
+          instagram: result ? {
+            connected: true,
+            accountId: result.account_id,
+            username: result.account_username,
+            connectedAt: result.connected_at
+          } : { connected: false }
+        });
+      } catch (error) {
+        console.error("Meta setup status failed:", error);
+        return json({ ok: false, error: "Unable to inspect Meta setup" }, 500);
       }
     }
 
