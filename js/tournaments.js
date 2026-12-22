@@ -8,6 +8,11 @@
 const FOURFU_YOUTUBE_WORKER =
   "https://4fu-freefire-backend.4fu-freefire-backend.workers.dev/";
 
+// Verified events discovered by the 4FU Automation Worker are rendered inside
+// this existing Tournament Center; the existing Firestore tournament system stays intact.
+const FOURFU_AUTOMATION_WORKER =
+  "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev";
+
 // Quota-safe refresh: viewer/status data may be up to ~60s old.
 const FOURFU_YOUTUBE_REFRESH_MS = 60000;
 
@@ -264,6 +269,62 @@ async function fourfuLoadData() {
       tournament,
       youtube,
     });
+  }
+
+  // Merge AI-verified public tournaments from the automation database.
+  // Keep Firestore as the primary source and avoid showing the same event twice.
+  try {
+    const response = await fetch(
+      FOURFU_AUTOMATION_WORKER + "/api/tournaments?limit=100&region=India",
+      { headers: { accept: "application/json" }, cache: "no-store" }
+    );
+    if (response.ok) {
+      const payload = await response.json();
+      const automatic = Array.isArray(payload.tournaments) ? payload.tournaments : [];
+      const normalize = value => String(value || "").toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ").trim();
+      const existingTitles = new Set(records.map(record => normalize(record.tournament?.title)));
+      for (const event of automatic) {
+        const title = String(event.title || "").trim();
+        const key = normalize(title);
+        if (!title || existingTitles.has(key)) continue;
+        const start = event.event_start_date || "";
+        const status = String(event.event_status || "").toLowerCase();
+        const effectiveStatus = ["ongoing", "registration_open", "registration_closing_soon"].includes(status)
+          ? "LIVE"
+          : ["completed", "results_published"].includes(status)
+            ? "ENDED"
+            : "UPCOMING";
+        records.push({
+          id: "automation-" + event.id,
+          tournament: {
+            title,
+            game: "Free Fire",
+            mode: "Esports",
+            date: start,
+            time: "",
+            prize: "—",
+            status: effectiveStatus,
+            registration: "",
+            liveLink: "",
+            sourceUrl: event.source_url || "",
+            sourceLabel: "AI-verified discovery",
+            region: event.region || "Global"
+          },
+          youtube: {
+            scheduledStartTime: start ? start + "T00:00:00Z" : null,
+            watchUrl: event.source_url || null,
+            title
+          }
+        });
+        existingTitles.add(key);
+      }
+    } else {
+      console.warn("4FU automated tournament feed returned", response.status);
+    }
+  } catch (error) {
+    // The original Firestore Tournament Center remains available if automation is offline.
+    console.warn("4FU automated tournament feed unavailable:", error);
   }
 
   return records;
