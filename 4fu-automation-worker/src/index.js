@@ -3101,7 +3101,41 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           admin,
         });
 
-        return json({ ok: true, approvalId, status: decision });
+        // Generate an Instagram draft immediately after an explicit admin approval,
+        // but only when the saved AI assessment marked the item eligible.
+        let draftGeneration = { status: "not_requested" };
+        if (decision === "approved") {
+          try {
+            const approvedItem = await env.DB.prepare(
+              "SELECT content FROM approvals WHERE id = ? LIMIT 1"
+            ).bind(approvalId).first();
+            let approvalContent = {};
+            try { approvalContent = JSON.parse(approvedItem?.content || "{}"); } catch {}
+            const recommendation = approvalContent.ai_verification?.recommendation || "human_review";
+            if (recommendation !== "eligible_for_draft") {
+              draftGeneration = { status: "skipped", reason: "ai_recommendation_" + recommendation };
+            } else {
+              const existingDraft = await env.DB.prepare(
+                "SELECT id FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram' AND language = 'English' LIMIT 1"
+              ).bind(approvalId).first();
+              if (existingDraft) {
+                draftGeneration = { status: "already_exists", draftId: existingDraft.id };
+              } else {
+                const generated = await generateAiDraft(env, approvalId, "Instagram", "English");
+                draftGeneration = generated.error
+                  ? { status: "failed", reason: String(generated.error).slice(0, 180) }
+                  : { status: "generated", draftId: generated.draft?.id || null };
+              }
+            }
+          } catch (generationError) {
+            draftGeneration = { status: "failed", reason: String(generationError?.message || generationError).slice(0, 180) };
+          }
+          await writeLog(env, "approval.auto_draft", "Automatic Instagram draft generation was attempted after admin approval.", {
+            approvalId, ...draftGeneration
+          });
+        }
+
+        return json({ ok: true, approvalId, status: decision, draftGeneration });
       } catch (error) {
         console.error("4FU approval decision failed:", error);
         return json({ ok: false, error: "Unable to update approval" }, 500);
@@ -3425,12 +3459,48 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         await writeLog(env, "ai.draft." + decision, "An AI content draft was " + decision + ".", {
           draftId, admin
         });
+
+        // On approval, attach the signed on-demand branded Instagram image URL.
+        // This prepares the media pipeline but does not schedule or publish anything.
+        let mediaPreparation = { status: "not_applicable" };
+        if (decision === "approved") {
+          try {
+            const approvedDraft = await env.DB.prepare(
+              "SELECT platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+            ).bind(draftId).first();
+            if (approvedDraft?.platform === "Instagram") {
+              if (!env.TOKEN_ENCRYPTION_KEY) {
+                mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
+              } else {
+                const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
+                const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+                mediaUrl.searchParams.set("sig", signature);
+                mediaUrl.searchParams.set("v", String(Date.now()));
+                const mediaUpdated = await env.DB.prepare(
+                  "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
+                ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
+                mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
+                  ? { status: "prepared", mediaType: "IMAGE" }
+                  : { status: "failed", reason: "draft_changed_before_media_attach" };
+              }
+            }
+          } catch (mediaError) {
+            mediaPreparation = { status: "failed", reason: String(mediaError?.message || mediaError).slice(0, 180) };
+          }
+          await writeLog(env, "ai.draft.auto_media", "Automatic Instagram media preparation was attempted after draft approval.", {
+            draftId, ...mediaPreparation
+          });
+        }
+
         return json({
           ok: true,
           draftId,
           status: decision,
+          mediaPreparation,
           message: decision === "approved"
-            ? "Draft approved. It has NOT been scheduled or published."
+            ? (mediaPreparation.status === "prepared"
+              ? "Draft approved and branded Instagram media URL prepared. Choose a schedule time; Preview cron will publish when due."
+              : "Draft approved. Choose a schedule time; media preparation may be retried if needed. Nothing was published.")
             : "Draft rejected."
         });
       } catch (error) {
