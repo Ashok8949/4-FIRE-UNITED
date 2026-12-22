@@ -1472,15 +1472,15 @@ async function generateInstagramImageBytes(env, draft) {
   ].join("\n").slice(0, 2048);
   const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
   if (!generated || typeof generated.image !== "string" || !generated.image) throw new Error("Image model returned no image data");
-  const binary = atob(generated.image);
-  const sourceBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-  const sourceMime = sourceBytes[0] === 0x89 && sourceBytes[1] === 0x50 ? "image/png" : "image/jpeg";
+  // Keep the model's base64 payload intact: decoding and re-encoding a full
+  // image creates several simultaneous copies and can exceed the Workers memory cap.
+  const sourceMime = generated.image.startsWith("iVBOR") ? "image/png" : "image/jpeg";
   const [logoDataUri, fontBytes] = await Promise.all([load4FULogoDataUri(), load4FUFontBytes()]);
   const titleLines = instagramTitleLines(draft.title);
   const titleSvg = titleLines.map((line, index) =>
     '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
   ).join("");
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1080" viewBox="0 0 1080 1080">' +
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
     '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090914" stop-opacity=".80"/><stop offset=".36" stop-color="#090914" stop-opacity="0"/><stop offset=".64" stop-color="#090914" stop-opacity=".08"/><stop offset="1" stop-color="#080811" stop-opacity=".96"/></linearGradient>' +
     '<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
     '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + bytesToBase64(sourceBytes) + '"/>' +
@@ -1495,7 +1495,7 @@ async function generateInstagramImageBytes(env, draft) {
     '<rect x="76" y="1000" width="928" height="2" fill="#ffffff" fill-opacity=".30"/>' +
     '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Rajdhani, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
     '<text x="1004" y="1042" text-anchor="end" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
-  const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 1080 }, font: { fontBuffers: [fontBytes], defaultFontFamily: "Rajdhani", sansSerifFamily: "Rajdhani" } });
+  const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 720 }, font: { fontBuffers: [fontBytes], defaultFontFamily: "Rajdhani", sansSerifFamily: "Rajdhani" } });
   let pngBytes;
   try {
     const rendered = renderer.render();
@@ -2485,7 +2485,7 @@ function renderDrafts(){
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
    (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+
-   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 1080 × 1080</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:cover;border-radius:9px;border:1px solid #34394b"><div class="meta" style="margin-top:8px"><a href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a></div></div>':'')+controls+'</article>';
+   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:cover;border-radius:9px;border:1px solid #34394b"><div class="meta" style="margin-top:8px"><a href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a></div></div>':'')+controls+'</article>';
  }).join("");
 }
 async function saveDraft(id){
