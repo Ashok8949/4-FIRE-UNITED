@@ -3585,6 +3585,52 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/public/news") {
+      try {
+        const requested = Number(url.searchParams.get("limit") || 30);
+        const limit = Math.max(1, Math.min(50, Number.isFinite(requested) ? Math.floor(requested) : 30));
+        const result = await env.DB.prepare(
+          `SELECT d.id, d.title, d.description, d.content_url, d.published_at, d.region,
+                  sr.source_name, a.content AS approval_content
+           FROM approvals a
+           JOIN discovered_items d ON d.id = a.item_id
+           LEFT JOIN source_registry sr ON sr.id = d.source_id
+           WHERE a.status != 'rejected'
+           ORDER BY d.published_at DESC, d.id DESC
+           LIMIT 300`
+        ).all();
+        const news = [];
+        for (const row of result.results || []) {
+          let content = {};
+          try { content = JSON.parse(row.approval_content || "{}"); } catch {}
+          const ai = content.ai_verification || {};
+          const trusted = ["official", "established_media"].includes(String(ai.source_reliability?.tier || ""));
+          if (!ai.assessed_at || !trusted || Number(ai.confidence) < 85 ||
+              ai.risk !== "low" || ai.recommendation !== "eligible_for_draft") continue;
+          const published = Date.parse(row.published_at || "");
+          if (!Number.isFinite(published) || published > Date.now() + 86400000) continue;
+          const ageDays = (Date.now() - published) / 86400000;
+          if (ageDays > NEWS_FRESHNESS_DAYS && !(ai.category === "tournament" && validTournamentDate(ai.event_start_date))) continue;
+          news.push({
+            id: row.id,
+            title: row.title,
+            summary: String(ai.summary || row.description || "").slice(0, 1200),
+            url: row.content_url,
+            publishedAt: row.published_at,
+            region: row.region || "Global",
+            sourceName: row.source_name || "Source",
+            category: ai.category || "news",
+            confidence: Number(ai.confidence) || 0
+          });
+          if (news.length >= limit) break;
+        }
+        return json({ ok: true, news, updatedAt: new Date().toISOString() });
+      } catch (error) {
+        console.error("4FU public newsroom failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to load verified newsroom feed" }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/tournaments") {
       try {
         await ensureTournamentTables(env);
