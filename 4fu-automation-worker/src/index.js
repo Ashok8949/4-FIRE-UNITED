@@ -1,12 +1,13 @@
 import { Resvg } from "@cf-wasm/resvg/workerd";
 import { PhotonImage } from "@cf-wasm/photon/workerd";
 
-const json = (data, status = 200) =>
+const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      ...extraHeaders,
     },
   });
 
