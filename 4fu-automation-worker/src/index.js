@@ -2366,21 +2366,25 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
    <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
-   <div class="reel-field"><label class="draft-label" for="reelClipUrls">VIDEO CLIPS <span>· ONE PER LINE · URL | SECONDS</span></label><textarea id="reelClipUrls" rows="3" placeholder="https://your-public-video-1.mp4 | 5&#10;https://your-public-video-2.mp4 | 6"></textarea><small>Use public HTTPS video links you own or are licensed to use.</small></div>
-   <div class="reel-field"><label class="draft-label" for="reelMusicUrl">BACKGROUND MUSIC <span>· PUBLIC HTTPS MP3</span></label><input id="reelMusicUrl" type="url" placeholder="https://your-licensed-track.mp3"><div class="reel-field-spacer"></div><label class="draft-label" for="reelSfxUrls">SOUND EFFECTS <span>· OPTIONAL</span></label><textarea id="reelSfxUrls" rows="2" placeholder="URL | start | duration | volume&#10;https://your-whoosh.mp3 | 2.5 | 1.2 | 0.8"></textarea></div>
+   <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><small>Select 1–5 clips from your device. Files stay in your browser; no upload.</small></div>
+   <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Use music you own or are licensed to use. Original clip audio will be muted in this free renderer.</small></div>
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
+   <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
+   <p class="muted" style="margin:8px 0">Render directly on your PC in the browser. 9:16 vertical · 1080×1920 · 30 FPS · MP4. No Shotstack account or API key.</p>
+   <button class="primary" id="queueReelButton" onclick="renderFreeLocalReel()">⚡ RENDER FREE PROFESSIONAL REEL</button>
+   <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Choose your clips and music, then start the local render. First run downloads the FFmpeg engine (~30 MB).</div>
+   <progress id="reelRenderProgress" value="0" max="100" style="width:100%;height:10px;margin-top:10px;display:none"></progress>
+   <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
+  </div>
+  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.25);border-radius:14px">
     <label class="draft-label" for="reelAiTopic">FREE AI SCENE PROMPT LAB · YOUTUBE CREATE</label>
     <input id="reelAiTopic" maxlength="500" placeholder="e.g. 4FU Ashok clutch 1v4 in Free Fire ranked match..." style="width:100%;margin:8px 0">
-    <div class="toolbar" style="margin:8px 0"><label class="draft-label">FORMAT <strong>9:16 VERTICAL</strong></label><label class="draft-label">SCENES <strong>4 × UP TO 8 SEC</strong></label></div>
-    <button class="primary" id="generateAiReelButton" onclick="generateFreeReelPrompts()">✦ BUILD CINEMATIC AI SCENE PROMPTS</button>
-    <a class="secondary" href="https://www.youtube.com/create" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin:8px 0">OPEN YOUTUBE CREATE ↗</a>
-    <div id="reelAiMessage" class="muted" style="margin-top:8px">Free workflow: build scene prompts here, generate each clip in YouTube Create, then add your exported clip links below. Availability depends on your account/device.</div>
+    <button class="secondary" id="generateAiReelButton" onclick="generateFreeReelPrompts()">✦ BUILD CINEMATIC AI SCENE PROMPTS</button>
+    <a class="secondary" href="https://www.youtube.com/create" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin:8px">OPEN YOUTUBE CREATE ↗</a>
+    <div id="reelAiMessage" class="muted" style="margin-top:8px">Generate scene prompts here, create clips in YouTube Create, export them and select the files above.</div>
     <div id="reelAiPromptCards" class="cards" style="margin-top:12px"></div>
   </div>
-  <div class="reel-actions"><button class="primary" id="queueReelButton" onclick="queueProfessionalReel()">⚡ RENDER PROFESSIONAL REEL</button><button class="secondary" onclick="loadReelRenders()">↻ REFRESH RENDERS</button><span class="reel-safe-note">REVIEW ONLY · NO AUTO-PUBLISH</span></div>
-  <div id="reelRenderMessage" class="reel-render-message muted">Ready to render · Shotstack Sandbox output is watermarked.</div>
-  <details class="reel-history"><summary><span>RENDER HISTORY</span><span id="reelHistoryHint">View recent renders</span></summary><div id="reelRenderCards" class="cards"><div class="empty">No Reel renders yet.</div></div></details>
  </section>
 
  <div class="stats" style="margin-bottom:12px">
@@ -2698,53 +2702,51 @@ function generateFreeReelPrompts(){
  host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
  el("reelAiMessage").textContent="4 cinematic prompts ready. Copy each prompt into YouTube Create and generate vertical clips. Export them, host the MP4 files on a public HTTPS location you control, then paste the links into VIDEO CLIPS.";
 }
-async function queueProfessionalReel(){
- const button=el("queueReelButton");
- const title=el("reelTitle").value.trim()||"4FU HIGHLIGHTS";
- const clips=el("reelClipUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
-  const parts=line.split("|").map(value=>value.trim());
-  return {url:parts[0],duration:Number(parts[1])||6};
- });
- const musicUrl=el("reelMusicUrl").value.trim();
- const soundEffects=el("reelSfxUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
-  const parts=line.split("|").map(value=>value.trim());
-  return {url:parts[0],start:Number(parts[1])||0,duration:Number(parts[2])||1.2,volume:Number(parts[3])||0.8};
- });
- if(!clips.length||!musicUrl){el("reelRenderMessage").textContent="Add at least one video URL and a licensed music URL.";return}
- if(button)button.disabled=true;
- el("reelRenderMessage").textContent="Submitting cinematic edit to Shotstack…";
+let freeReelFfmpeg=null,freeReelOutputUrl="";
+async function renderFreeLocalReel(){
+ const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]),music=el("reelMusicFile").files?.[0],title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
+ const message=el("reelRenderMessage"),progress=el("reelRenderProgress"),download=el("reelDownloadLink");
+ if(!files.length){message.textContent="Select at least one video clip from your PC.";return}
+ if(files.length>5){message.textContent="Select maximum 5 clips per Reel.";return}
+ const total=files.reduce((sum,file)=>sum+(file.size||0),0)+(music?.size||0);
+ if(total>450*1024*1024){message.textContent="Selected files exceed 450 MB. Use shorter/smaller clips.";return}
+ if(button)button.disabled=true;download.style.display="none";progress.style.display="block";progress.value=0;
  try{
-  const result=await api("/api/reels/render","POST",{title,clips,musicUrl,soundEffects});
-  el("reelRenderMessage").textContent="Render queued · "+result.renderId+" · "+result.durationSeconds+" sec · "+result.environment.toUpperCase()+" environment · Nothing published.";
-  await loadReelRenders();
- }catch(error){el("reelRenderMessage").textContent="Reel render error: "+error.message}
+  if(!freeReelFfmpeg){
+   message.textContent="Loading free FFmpeg engine from CDN… first run may take a little time.";
+   const mod=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js");
+   const {FFmpeg}=mod;freeReelFfmpeg=new FFmpeg();
+   freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
+   await freeReelFfmpeg.load({coreURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",wasmURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm"});
+  }
+  const ff=freeReelFfmpeg,inputs=[];
+  for(let i=0;i<files.length;i++){
+   const file=files[i],ext=(file.name.split(".").pop()||"mp4").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp4",name="clip_"+i+"."+ext;
+   await ff.writeFile(name,new Uint8Array(await file.arrayBuffer()));inputs.push(name);
+  }
+  const args=[];
+  inputs.forEach(name=>args.push("-i",name));
+  if(music){const ext=(music.name.split(".").pop()||"mp3").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp3";await ff.writeFile("music."+ext,new Uint8Array(await music.arrayBuffer()));args.push("-stream_loop","-1","-i","music."+ext);}
+  const filters=[];
+  inputs.forEach((name,i)=>filters.push("["+i+":v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p[v"+i+"]"));
+  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,eq=contrast=1.06:saturation=1.12:brightness=0.01,unsharp=5:5:0.45:3:3:0.2,fade=t=in:st=0:d=0.35,fade=t=out:st=MAX(0\,DURATION-0.45):d=0.45[vout]");
+  const musicIndex=inputs.length;
+  if(music)filters.push("["+musicIndex+":a]volume=0.78,afade=t=in:st=0:d=1,afade=t=out:st=MAX(0\,DURATION-1.5):d=1.5[aout]");
+  args.push("-filter_complex",filters.join(";"),"-map","[vout]");
+  if(music)args.push("-map","[aout]");
+  args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","30","-movflags","+faststart");
+  if(music)args.push("-c:a","aac","-b:a","192k");
+  args.push("-shortest","4FU-CINEMATIC-REEL.mp4");
+  message.textContent="Rendering locally… keep this tab open. Large clips may take several minutes.";
+  const code=await ff.exec(args);
+  if(code!==0)throw new Error("FFmpeg render failed (code "+code+"). Try shorter MP4 clips.");
+  const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4"),blob=new Blob([data.buffer],{type:"video/mp4"});
+  if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
+  freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
+  message.textContent="Render complete ✓ MP4 created on your PC. Preview it and download below. Nothing was uploaded or published.";
+  progress.value=100;
+ }catch(error){message.textContent="Local render error: "+String(error?.message||error).slice(0,260)+" · Try Chrome/Edge and smaller MP4 clips."}
  finally{if(button)button.disabled=false}
-}
-async function refreshReelRender(renderId){
- try{
-  const result=await api("/api/reels/renders/"+encodeURIComponent(renderId));
-  await loadReelRenders(false);
-  return result.render;
- }catch(error){el("reelRenderMessage").textContent="Status check failed: "+error.message}
-}
-async function loadReelRenders(showMessage=true){
- if(!authenticated)return;
- try{
-  const result=await api("/api/reels/renders");
-  const renders=result.renders||[],host=el("reelRenderCards");
-  if(!host)return;
-  host.innerHTML=renders.length?renders.map(item=>{
-   const safeId=esc(item.render_id),status=String(item.status||"queued").toUpperCase();
-   const media=item.output_url?'<video controls playsinline preload="metadata" style="width:min(100%,360px);max-height:620px;border-radius:12px;background:#000" src="'+esc(item.output_url)+'"></video><div><a class="secondary" href="'+esc(item.output_url)+'" target="_blank" rel="noopener">OPEN RENDER ↗</a></div>':'';
-   const refresh='<button class="secondary" data-reel-refresh="'+safeId+'">CHECK STATUS ↻</button>';
-   return '<article class="draft-card"><div class="top"><strong>'+esc(item.title)+'</strong><span class="status">'+esc(status)+'</span></div><div class="meta" style="margin:8px 0">Render ID · '+safeId+' · '+esc(item.created_at||"")+'</div>'+media+(item.error?'<div class="muted" style="color:#ff9a9a">'+esc(item.error)+'</div>':"")+(item.output_url?"":'<div class="actions">'+refresh+'</div>')+'</article>';
-  }).join(""):'<div class="empty">No Reel renders yet.</div>';
-  host.querySelectorAll("[data-reel-refresh]").forEach(button=>button.addEventListener("click",async()=>{
-   button.disabled=true;button.textContent="CHECKING…";
-   await refreshReelRender(button.dataset.reelRefresh);
-  }));
-  if(showMessage)el("reelRenderMessage").textContent="Reel renders loaded · "+renders.length+" total · Rendering and review only; nothing published.";
- }catch(error){if(showMessage)el("reelRenderMessage").textContent="Reel render list unavailable: "+error.message}
 }
 function renderDrafts(){
  const host=el("draftCards");
