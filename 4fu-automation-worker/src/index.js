@@ -2090,7 +2090,6 @@ export default {
       try {
         const draft = await env.DB.prepare("SELECT id, platform, title, caption, source_url, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
         if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return new Response("Not found", { status: 404 });
-        if (!env.AI || typeof env.AI.run !== "function") return new Response("Media generation unavailable", { status: 503 });
         const bytes = await generateInstagramImageBytes(env, draft);
         return new Response(bytes, { status: 200, headers: {
           "content-type": "image/jpeg",
