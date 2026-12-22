@@ -1081,7 +1081,20 @@ async function syncTournamentLifecycle(env) {
       recommendation: ["eligible_for_draft","human_review","reject"].includes(assessment.recommendation) ? assessment.recommendation : "human_review",
       source_reliability: String(assessment.source_reliability?.tier || assessment.credibility || "unverified"),
       result_review_status: assessment.event_status === "results_published" ? "source_evidence_found" : "awaiting_evidence",
-      approval_status: String(row.approval_status || ""),
+      // Public Tournament Center auto-listing is separate from social-post approval.
+      // Only high-confidence, low-risk events with explicit dates from trusted publishers
+      // are automatically marked public; all other discoveries remain admin-review only.
+      approval_status: (
+        String(row.approval_status || "") === "approved" ||
+        (
+          Boolean(eventStart) &&
+          Number(assessment.confidence) >= 85 &&
+          assessment.risk === "low" &&
+          assessment.recommendation === "eligible_for_draft" &&
+          ["official", "established_media"].includes(String(assessment.source_reliability?.tier || "")) &&
+          !["unknown", "announced"].includes(String(assessment.event_status || "unknown"))
+        )
+      ) ? "approved" : String(row.approval_status || ""),
       updated_at: new Date().toISOString()
     };
     if (!event.event_start_date || !event.event_end_date || ["unknown","not_announced"].includes(event.registration_status) || event.recommendation === "human_review") reviewRequired++;
@@ -3579,7 +3592,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const limit = Math.max(1, Math.min(200, Number.isFinite(requested) ? Math.floor(requested) : 100));
         const region = String(url.searchParams.get("region") || "").trim().slice(0, 80);
         const result = await env.DB.prepare(
-          "SELECT * FROM tournament_events WHERE (? = '' OR region = ? OR (? = 'India' AND region IN ('Global','India and Global'))) ORDER BY CASE WHEN event_start_date IS NULL THEN 1 ELSE 0 END, event_start_date ASC, id DESC LIMIT ?"
+          "SELECT * FROM tournament_events WHERE approval_status = 'approved' AND recommendation != 'reject' AND (? = '' OR region = ? OR (? = 'India' AND region IN ('Global','India and Global'))) ORDER BY CASE WHEN event_start_date IS NULL THEN 1 ELSE 0 END, event_start_date ASC, id DESC LIMIT ?"
         ).bind(region, region, region, limit).all();
         return json({ ok: true, tournaments: result.results || [] });
       } catch (error) {
