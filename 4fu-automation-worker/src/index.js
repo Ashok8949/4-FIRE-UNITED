@@ -2369,12 +2369,14 @@ button:disabled{opacity:.55;cursor:wait}
    <div class="reel-field"><label class="draft-label" for="reelClipUrls">VIDEO CLIPS <span>· ONE PER LINE · URL | SECONDS</span></label><textarea id="reelClipUrls" rows="3" placeholder="https://your-public-video-1.mp4 | 5&#10;https://your-public-video-2.mp4 | 6"></textarea><small>Use public HTTPS video links you own or are licensed to use.</small></div>
    <div class="reel-field"><label class="draft-label" for="reelMusicUrl">BACKGROUND MUSIC <span>· PUBLIC HTTPS MP3</span></label><input id="reelMusicUrl" type="url" placeholder="https://your-licensed-track.mp3"><div class="reel-field-spacer"></div><label class="draft-label" for="reelSfxUrls">SOUND EFFECTS <span>· OPTIONAL</span></label><textarea id="reelSfxUrls" rows="2" placeholder="URL | start | duration | volume&#10;https://your-whoosh.mp3 | 2.5 | 1.2 | 0.8"></textarea></div>
   </div>
-  <div class="reel-field" style="margin-top:14px;padding:14px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
-    <label class="draft-label" for="reelAiTopic">AI VIDEO GENERATOR · WAN 2.7</label>
-    <input id="reelAiTopic" maxlength="500" placeholder="e.g. Free Fire esports champion reveal, intense battle arena..." style="width:100%;margin:8px 0">
-    <div class="toolbar" style="margin:8px 0"><label class="draft-label">DURATION <select id="reelAiDuration"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option></select></label><label class="draft-label">QUALITY <select id="reelAiResolution"><option value="720p">720p · lower cost</option><option value="1080p">1080p · premium</option></select></label></div>
-    <button class="primary" id="generateAiReelButton" onclick="generateAiReel()">✦ GENERATE VIDEO WITH AI</button>
-    <div id="reelAiMessage" class="muted" style="margin-top:10px">Describe a scene. AI generation uses paid fal.ai credits.</div>
+  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
+    <label class="draft-label" for="reelAiTopic">FREE AI SCENE PROMPT LAB · YOUTUBE CREATE</label>
+    <input id="reelAiTopic" maxlength="500" placeholder="e.g. 4FU Ashok clutch 1v4 in Free Fire ranked match..." style="width:100%;margin:8px 0">
+    <div class="toolbar" style="margin:8px 0"><label class="draft-label">FORMAT <strong>9:16 VERTICAL</strong></label><label class="draft-label">SCENES <strong>4 × UP TO 8 SEC</strong></label></div>
+    <button class="primary" id="generateAiReelButton" onclick="generateFreeReelPrompts()">✦ BUILD CINEMATIC AI SCENE PROMPTS</button>
+    <a class="secondary" href="https://www.youtube.com/create" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin:8px 0">OPEN YOUTUBE CREATE ↗</a>
+    <div id="reelAiMessage" class="muted" style="margin-top:8px">Free workflow: build scene prompts here, generate each clip in YouTube Create, then add your exported clip links below. Availability depends on your account/device.</div>
+    <div id="reelAiPromptCards" class="cards" style="margin-top:12px"></div>
   </div>
   <div class="reel-actions"><button class="primary" id="queueReelButton" onclick="queueProfessionalReel()">⚡ RENDER PROFESSIONAL REEL</button><button class="secondary" onclick="loadReelRenders()">↻ REFRESH RENDERS</button><span class="reel-safe-note">REVIEW ONLY · NO AUTO-PUBLISH</span></div>
   <div id="reelRenderMessage" class="reel-render-message muted">Ready to render · Shotstack Sandbox output is watermarked.</div>
@@ -2681,26 +2683,20 @@ async function retryScheduledPost(id){
  }catch(e){el("queueMessage").textContent="Retry not queued: "+e.message;if(button){button.disabled=false;button.textContent="RETRY FAILED POST ↻"}}
 }
 document.addEventListener("click",event=>{const button=event.target.closest("[data-retry-post]");if(button)retryScheduledPost(button.dataset.retryPost)});
-async function generateAiReel(){
- const button=el("generateAiReelButton"),topic=el("reelAiTopic").value.trim();
- if(!topic){el("reelAiMessage").textContent="Pehle video ka topic/scene likho.";return}
- if(button)button.disabled=true;
- el("reelAiMessage").textContent="WAN 2.7 AI queue mein video generate ho raha hai…";
- try{const result=await api("/api/reels/ai-generate","POST",{topic,duration:Number(el("reelAiDuration").value)||5,resolution:el("reelAiResolution").value});el("reelAiMessage").textContent="AI generation queued · "+result.requestId+" · Waiting…";await pollAiReel(result.requestId)}
- catch(error){el("reelAiMessage").textContent="AI generation error: "+error.message}
- finally{if(button)button.disabled=false}
-}
-async function pollAiReel(requestId){
- const statusEl=el("reelAiMessage");
- for(let attempt=0;attempt<90;attempt++){
-  await new Promise(resolve=>setTimeout(resolve,5000));
-  try{const result=await api("/api/reels/ai-generations/"+encodeURIComponent(requestId));
-   if(result.status==="COMPLETED"&&result.videoUrl){const clips=el("reelClipUrls");clips.value=(clips.value.trim()?clips.value.trim()+"\n":"")+result.videoUrl+" | "+(result.durationSeconds||5);statusEl.textContent="AI video ready ✓ Clip VIDEO CLIPS mein add kar diya. Ab RENDER PROFESSIONAL REEL dabao.";return}
-   if(result.status==="FAILED"){statusEl.textContent="AI generation failed: "+(result.error||"fal.ai failed");return}
-   statusEl.textContent="AI video generation: "+result.status+" · Please wait…";
-  }catch(error){statusEl.textContent="Status check: "+error.message}
- }
- statusEl.textContent="Generation is taking longer. Request ID: "+requestId+" · Thodi der baad retry/check karein.";
+function generateFreeReelPrompts(){
+ const topic=el("reelAiTopic").value.trim();
+ if(!topic){el("reelAiMessage").textContent="Pehle Reel ka topic ya gameplay moment likho.";return}
+ const base="Create a photorealistic, premium esports cinematic video for 4FU Free Fire. Topic: "+topic+". Vertical 9:16, 1080x1920 composition, realistic game-inspired visuals, dramatic but believable lighting, crisp subject, natural motion, professional camera movement, rich orange-red and subtle purple 4FU atmosphere. No text, no logos, no watermark, no UI, no subtitles. Keep the main subject centered with safe margins. ";
+ const scenes=[
+  ["01 · THE HOOK","An explosive opening establishing shot: "+base+"Start with a fast cinematic push-in, sparks and atmospheric smoke, immediate visual impact, 5–7 seconds."],
+  ["02 · THE BUILD","A tense pre-fight moment: "+base+"Smooth tracking camera, controlled slow motion, subtle handheld energy, rising tension, 5–7 seconds."],
+  ["03 · THE CLIMAX","The decisive action moment: "+base+"Dynamic but readable camera movement, a sharp impact beat, brief speed-ramp feeling, realistic particles, 5–8 seconds."],
+  ["04 · THE OUTRO","A powerful victory aftermath: "+base+"Heroic wide-to-medium camera move, embers drifting, premium dramatic lighting, clean negative space for an editor-added 4FU end card, 5–7 seconds."]
+ ];
+ const host=el("reelAiPromptCards");
+ host.innerHTML=scenes.map((scene,index)=>'<article class="card" style="padding:12px"><div class="section-kicker">'+esc(scene[0])+'</div><p style="font-size:12px;line-height:1.6">'+esc(scene[1])+'</p><button class="secondary" type="button" data-copy-reel-prompt="'+index+'">COPY SCENE PROMPT</button></article>').join("");
+ host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
+ el("reelAiMessage").textContent="4 cinematic prompts ready. Copy each prompt into YouTube Create and generate vertical clips. Export them, host the MP4 files on a public HTTPS location you control, then paste the links into VIDEO CLIPS.";
 }
 async function queueProfessionalReel(){
  const button=el("queueReelButton");
