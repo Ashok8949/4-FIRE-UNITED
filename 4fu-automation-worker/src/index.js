@@ -1504,21 +1504,30 @@ async function publishInstagramPost(env, scheduledPostId) {
       throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
     }
 
-    if (mediaType === "REELS") {
-      let ready = false;
-      for (let attempt = 0; attempt < 12; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        const statusUrl = new URL(graphBase + encodeURIComponent(containerData.id));
-        statusUrl.search = new URLSearchParams({ fields: "status_code", access_token: accessToken }).toString();
-        const statusResponse = await fetch(statusUrl.toString(), { signal: AbortSignal.timeout(12000) });
-        const statusData = await statusResponse.json();
-        if (!statusResponse.ok) throw new Error("Meta reel processing check failed (code " + (statusData.error?.code || "unknown") + ")");
-        if (statusData.status_code === "FINISHED") { ready = true; break; }
-        if (statusData.status_code === "ERROR" || statusData.status_code === "EXPIRED") {
-          throw new Error("Meta could not process the Reel media container");
-        }
+    // Meta processes IMAGE containers asynchronously too. Never call media_publish
+    // until the container explicitly reports FINISHED; otherwise Meta returns 9007.
+    let ready = false;
+    let lastContainerStatus = "UNKNOWN";
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 5000));
+      const statusUrl = new URL(graphBase + encodeURIComponent(containerData.id));
+      statusUrl.search = new URLSearchParams({ fields: "status_code,status", access_token: accessToken }).toString();
+      const statusResponse = await fetch(statusUrl.toString(), { signal: AbortSignal.timeout(12000) });
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) {
+        throw new Error("Meta media processing check failed (code " + (statusData.error?.code || "unknown") +
+          ", subcode " + (statusData.error?.error_subcode || "unknown") + ")");
       }
-      if (!ready) throw new Error("Reel media processing is still pending; retry after checking the media container");
+      lastContainerStatus = String(statusData.status_code || "UNKNOWN");
+      if (lastContainerStatus === "FINISHED") { ready = true; break; }
+      if (lastContainerStatus === "ERROR" || lastContainerStatus === "EXPIRED") {
+        throw new Error("Meta media container processing ended with status " + lastContainerStatus +
+          (statusData.status ? ": " + String(statusData.status).slice(0, 250) : ""));
+      }
+    }
+    if (!ready) {
+      throw new Error("Meta media container was not ready after 60 seconds (status " +
+        lastContainerStatus + "); it was not published.");
     }
 
     const publishParams = new URLSearchParams({
@@ -1533,7 +1542,9 @@ async function publishInstagramPost(env, scheduledPostId) {
     });
     const publishData = await publishResponse.json();
     if (!publishResponse.ok || !publishData.id) {
-      throw new Error("Meta media publish failed (code " + (publishData.error?.code || "unknown") + ")");
+      throw new Error("Meta media publish failed (code " + (publishData.error?.code || "unknown") +
+        ", subcode " + (publishData.error?.error_subcode || "unknown") + "): " +
+        String(publishData.error?.error_user_msg || publishData.error?.message || "Unknown Meta error").slice(0, 250));
     }
 
     await env.DB.prepare(
