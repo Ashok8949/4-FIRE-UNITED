@@ -3596,6 +3596,172 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       }
     }
 
+    // Professional 4FU Reel rendering through Shotstack. Rendering is preview-only until an admin approves the resulting media.
+    if (request.method === "POST" && url.pathname === "/api/reels/render") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      const apiKey = String(env.SHOTSTACK_API_KEY || "").trim();
+      if (!apiKey) return json({ ok: false, error: "Shotstack is not configured. Add SHOTSTACK_API_KEY as a Worker secret." }, 503);
+      try {
+        const body = await request.json();
+        const title = String(body?.title || "4FU HIGHLIGHTS").trim().slice(0, 90);
+        const clips = Array.isArray(body?.clips) ? body.clips.slice(0, 5) : [];
+        const musicUrl = String(body?.musicUrl || "").trim();
+        const soundEffects = Array.isArray(body?.soundEffects) ? body.soundEffects.slice(0, 8) : [];
+        if (!clips.length) return json({ ok: false, error: "Add at least one source video clip." }, 400);
+        if (clips.some(clip => !validatePublicMediaUrl(clip?.url))) return json({ ok: false, error: "Every video clip must use a public HTTPS URL." }, 400);
+        if (!validatePublicMediaUrl(musicUrl)) return json({ ok: false, error: "A licensed/cleared background music HTTPS URL is required." }, 400);
+        let cursor = 0;
+        const videoClips = [];
+        for (let index = 0; index < clips.length; index++) {
+          const clip = clips[index];
+          const length = Math.max(2, Math.min(15, Number(clip?.duration) || 6));
+          videoClips.push({
+            asset: { type: "video", src: String(clip.url), volume: 0.18, transcode: true },
+            start: cursor,
+            length,
+            ...(index === 0 ? { effect: "zoomIn" } : index % 2 ? { effect: "slideLeft" } : { effect: "zoomOut" }),
+            ...(index > 0 ? { transition: { in: "fade" } } : {})
+          });
+          cursor += length;
+        }
+        if (cursor > 60) return json({ ok: false, error: "A Reel can be at most 60 seconds in this editor." }, 400);
+        for (const effect of soundEffects) {
+          if (!validatePublicMediaUrl(effect?.url)) return json({ ok: false, error: "Every sound effect must use a public HTTPS URL." }, 400);
+          const start = Math.max(0, Math.min(cursor - 0.25, Number(effect.start) || 0));
+          const length = Math.max(0.25, Math.min(5, Number(effect.duration) || 1.2));
+          videoClips.push({
+            asset: { type: "audio", src: String(effect.url), volume: Math.max(0.05, Math.min(1, Number(effect.volume) || 0.75)) },
+            start,
+            length
+          });
+        }
+        const titleClip = {
+          asset: {
+            type: "rich-text",
+            text: title.toUpperCase(),
+            font: { family: "Montserrat", size: 76, weight: "800", color: "#ffffff" },
+            align: { horizontal: "center", vertical: "middle" }
+          },
+          start: 0.25,
+          length: Math.min(3.4, cursor),
+          transition: { in: "fade", out: "fade" }
+        };
+        const brandClip = {
+          asset: {
+            type: "rich-text",
+            text: "4FU  •  4 FIRE UNITED",
+            font: { family: "Montserrat", size: 34, weight: "700", color: "#ff8a32" },
+            align: { horizontal: "center", vertical: "middle" }
+          },
+          start: Math.max(0, cursor - 3.2),
+          length: Math.min(3.2, cursor),
+          transition: { in: "fade", out: "fade" }
+        };
+        const edit = {
+          timeline: {
+            background: "#080810",
+            fonts: [{ src: "https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap" }],
+            tracks: [
+              { clips: [titleClip, brandClip] },
+              { clips: videoClips.filter(clip => clip.asset.type === "video") },
+              { clips: videoClips.filter(clip => clip.asset.type === "audio") },
+              { clips: [{ asset: { type: "audio", src: musicUrl, volume: 0.82, effect: "fadeInFadeOut" }, start: 0, length: "end" }] }
+            ]
+          },
+          output: { format: "mp4", size: { width: 1080, height: 1920 }, fps: 30, quality: "high" }
+        };
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS reel_renders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            render_id TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'queued',
+            output_url TEXT,
+            error TEXT,
+            source_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`
+        ).run();
+        const stage = String(env.SHOTSTACK_ENV || "stage").toLowerCase() === "v1" ? "v1" : "stage";
+        const shotstackResponse = await fetch("https://api.shotstack.io/edit/" + stage + "/render", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json", "x-api-key": apiKey },
+          body: JSON.stringify(edit),
+          signal: AbortSignal.timeout(30000)
+        });
+        const shotstackData = await shotstackResponse.json();
+        const renderId = shotstackData?.response?.id;
+        if (!shotstackResponse.ok || !renderId) {
+          const detail = String(shotstackData?.response?.error || shotstackData?.message || "Shotstack rejected the edit").slice(0, 500);
+          return json({ ok: false, error: detail, providerStatus: shotstackResponse.status }, 502);
+        }
+        await env.DB.prepare(
+          "INSERT INTO reel_renders (render_id, title, status, source_json) VALUES (?, ?, 'queued', ?)"
+        ).bind(String(renderId), title, JSON.stringify({ clips, musicUrl, soundEffects, edit, environment: stage })).run();
+        await writeLog(env, "reel.render.queued", "A professional 4FU Instagram Reel render was queued in Shotstack.", {
+          renderId: String(renderId), title, clipCount: clips.length, durationSeconds: cursor, environment: stage
+        });
+        return json({ ok: true, renderId: String(renderId), status: "queued", environment: stage, durationSeconds: cursor, message: "Reel render queued. Nothing has been published." }, 202);
+      } catch (error) {
+        console.error("4FU Reel render request failed:", String(error?.message || error).slice(0, 500));
+        return json({ ok: false, error: "Unable to queue Reel render", diagnostic: String(error?.message || error).slice(0, 300) }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/reels/renders") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS reel_renders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, render_id TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', output_url TEXT,
+            error TEXT, source_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )`
+        ).run();
+        const result = await env.DB.prepare(
+          "SELECT id, render_id, title, status, output_url, error, created_at, updated_at FROM reel_renders ORDER BY id DESC LIMIT 30"
+        ).all();
+        return json({ ok: true, renders: result.results || [] });
+      } catch (error) {
+        console.error("4FU Reel render list failed:", error);
+        return json({ ok: false, error: "Unable to load Reel renders" }, 500);
+      }
+    }
+
+    const reelRenderStatus = url.pathname.match(/^\/api\/reels\/renders\/([a-f0-9-]+)$/i);
+    if (request.method === "GET" && reelRenderStatus) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const renderId = reelRenderStatus[1];
+        const row = await env.DB.prepare("SELECT render_id, title, status, output_url, error FROM reel_renders WHERE render_id = ? LIMIT 1").bind(renderId).first();
+        if (!row) return json({ ok: false, error: "Reel render not found" }, 404);
+        const apiKey = String(env.SHOTSTACK_API_KEY || "").trim();
+        if (!apiKey) return json({ ok: false, error: "Shotstack API key is not configured" }, 503);
+        const stage = String(env.SHOTSTACK_ENV || "stage").toLowerCase() === "v1" ? "v1" : "stage";
+        const response = await fetch("https://api.shotstack.io/edit/" + stage + "/render/" + encodeURIComponent(renderId), {
+          headers: { accept: "application/json", "x-api-key": apiKey },
+          signal: AbortSignal.timeout(20000)
+        });
+        const data = await response.json();
+        if (!response.ok) return json({ ok: false, error: "Shotstack status check failed", providerStatus: response.status }, 502);
+        const details = data?.response || {};
+        const status = String(details.status || row.status || "queued").toLowerCase();
+        const outputUrl = status === "done" ? String(details.url || "") : "";
+        const errorText = status === "failed" ? String(details.error || details.message || "Render failed").slice(0, 500) : null;
+        await env.DB.prepare("UPDATE reel_renders SET status = ?, output_url = ?, error = ?, updated_at = CURRENT_TIMESTAMP WHERE render_id = ?")
+          .bind(status, outputUrl || null, errorText, renderId).run();
+        if (status === "done" || status === "failed") {
+          await writeLog(env, status === "done" ? "reel.render.completed" : "reel.render.failed", status === "done" ? "4FU Reel render completed and is ready for review." : "4FU Reel render failed.", { renderId, status });
+        }
+        return json({ ok: true, render: { renderId, title: row.title, status, outputUrl: outputUrl || null, error: errorText } });
+      } catch (error) {
+        console.error("4FU Reel status check failed:", String(error?.message || error).slice(0, 300));
+        return json({ ok: false, error: "Unable to check Reel render status" }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/ai/drafts") {
       try {
         const result = await env.DB.prepare(
