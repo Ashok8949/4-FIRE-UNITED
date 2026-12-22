@@ -1999,6 +1999,17 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 </div>
 <div id="cards" class="cards"><div class="empty">Connect admin token to begin.</div></div>
 <section class="panel" style="margin-top:28px;padding:20px">
+ <div class="top" style="align-items:center"><div><h2>Scheduled Posts</h2><div class="muted">Track queued, published and failed posts. This panel is read-only; refreshing never publishes anything.</div></div><button class="secondary" onclick="loadScheduledPosts()">↻ REFRESH QUEUE</button></div>
+ <div class="stats" style="margin:14px 0">
+  <div class="stat"><small>SCHEDULED</small><strong id="queueScheduled">—</strong></div>
+  <div class="stat"><small>PUBLISHING</small><strong id="queuePublishing">—</strong></div>
+  <div class="stat"><small>PUBLISHED</small><strong id="queuePublished">—</strong></div>
+  <div class="stat"><small>FAILED</small><strong id="queueFailed">—</strong></div>
+ </div>
+ <div id="queueMessage" class="muted" style="margin:10px 0">Connect admin token to load scheduled posts.</div>
+ <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
+</section>
+<section class="panel" style="margin-top:28px;padding:20px">
  <div class="top" style="align-items:center"><div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; nothing publishes automatically.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
  <div class="stats" style="margin-bottom:12px">
   <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
@@ -2011,7 +2022,7 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 </section>
 </main>
 <script>
-let key="",items=[],drafts=[];
+let key="",items=[],drafts=[],scheduledPosts=[];
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,method="GET",body){
@@ -2033,6 +2044,7 @@ async function load(){
  el("message").textContent="Connected · "+new Date().toLocaleTimeString();
  render();
   await loadDrafts();
+  await loadScheduledPosts();
  }catch(e){el("message").textContent="Error: "+e.message}
 }
 function render(){
@@ -2120,6 +2132,35 @@ async function loadDrafts(){
   el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
+}
+async function loadScheduledPosts(){
+ if(!key){el("queueMessage").textContent="Connect admin token first.";return}
+ el("queueMessage").textContent="Loading scheduled posts...";
+ try{
+  const d=await api("/api/scheduled-posts");scheduledPosts=d.scheduledPosts||[];
+  const count=status=>scheduledPosts.filter(x=>String(x.status||"").toLowerCase()===status).length;
+  el("queueScheduled").textContent=count("scheduled");
+  el("queuePublishing").textContent=count("publishing");
+  el("queuePublished").textContent=count("published");
+  el("queueFailed").textContent=count("failed");
+  renderScheduledPosts();
+  el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view.";
+ }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
+}
+function renderScheduledPosts(){
+ const host=el("scheduledCards");
+ if(!scheduledPosts.length){host.innerHTML='<div class="empty">No scheduled posts found.</div>';return}
+ host.innerHTML=scheduledPosts.map(p=>{
+  const status=String(p.status||"unknown").toLowerCase();
+  const color=status==="published"?"#8ed7aa":status==="failed"?"#ff7777":status==="scheduled"?"#ffad7e":"#8bc5ff";
+  const title=p.title||("Draft #"+Number(p.draft_id));
+  const error=p.error_message?'<div class="meta" style="color:#ff8585;margin-top:8px">Error: '+esc(p.error_message)+'</div>':"";
+  const external=p.external_post_id?'<div class="meta">Platform post ID: '+esc(p.external_post_id)+'</div>':"";
+  return '<article class="draft-card"><div class="top"><span class="status" style="color:'+color+'">'+esc(status.toUpperCase())+'</span><span class="meta">QUEUE #'+Number(p.scheduled_post_id)+'</span></div>'+
+   '<div class="title" style="margin-top:10px">'+esc(title)+'</div>'+
+   '<div class="meta">Platform: '+esc(p.platform||"—")+' · Draft #'+Number(p.draft_id||0)+'<br>Scheduled: '+esc(p.scheduled_at||"—")+'<br>Published: '+esc(p.published_at||"Not published")+'</div>'+
+   (p.caption?'<p class="meta">'+esc(String(p.caption).slice(0,320))+'</p>':"")+external+error+'</article>';
+ }).join("");
 }
 function renderDrafts(){
  const host=el("draftCards");
