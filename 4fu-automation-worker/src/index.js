@@ -2361,6 +2361,19 @@ button:disabled{opacity:.55;cursor:wait}
  </div>
  <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
  <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
+ <section class="panel inner-panel" style="margin-top:18px;padding:18px;border:1px solid #493044;background:linear-gradient(135deg,#151522,#10131d)">
+  <div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2 style="margin:6px 0">Professional Reel Editor</h2>
+  <p class="muted">Build a 9:16 Reel with cinematic cuts, branded title cards, music and timed sound effects. Use public HTTPS media URLs that you own or are licensed to use. Rendering starts only when you press the button; publishing never happens automatically.</p>
+  <label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING">
+  <label class="draft-label" for="reelClipUrls" style="margin-top:12px">VIDEO CLIPS · ONE PER LINE (URL | DURATION SECONDS)</label>
+  <textarea id="reelClipUrls" rows="5" placeholder="https://your-public-video-1.mp4 | 5&#10;https://your-public-video-2.mp4 | 6"></textarea>
+  <label class="draft-label" for="reelMusicUrl" style="margin-top:12px">BACKGROUND MUSIC · PUBLIC HTTPS MP3 URL</label><input id="reelMusicUrl" type="url" placeholder="https://your-licensed-track.mp3">
+  <label class="draft-label" for="reelSfxUrls" style="margin-top:12px">SOUND EFFECTS · OPTIONAL (URL | START SECONDS | DURATION | VOLUME)</label>
+  <textarea id="reelSfxUrls" rows="3" placeholder="https://your-whoosh.mp3 | 2.5 | 1.2 | 0.8&#10;https://your-bass-hit.mp3 | 7 | 1 | 1"></textarea>
+  <div class="actions"><button class="primary" id="queueReelButton" onclick="queueProfessionalReel()">⚡ RENDER PROFESSIONAL REEL</button><button class="secondary" onclick="loadReelRenders()">↻ REFRESH REEL RENDERS</button></div>
+  <div id="reelRenderMessage" class="muted" style="margin-top:10px">Shotstack render status will appear here. Sandbox renders are watermarked.</div>
+  <div id="reelRenderCards" class="cards" style="margin-top:12px"><div class="empty">No Reel renders loaded.</div></div>
+ </section>
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
@@ -2378,6 +2391,7 @@ function switchPanel(id,button){
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
  if(id==="studioPanel"&&authenticated)loadDrafts();
+ if(id==="studioPanel"&&authenticated)loadReelRenders();
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
  if(id==="newsPanel")window.scrollTo({top:0,behavior:"smooth"});
@@ -2647,6 +2661,54 @@ async function retryScheduledPost(id){
  }catch(e){el("queueMessage").textContent="Retry not queued: "+e.message;if(button){button.disabled=false;button.textContent="RETRY FAILED POST ↻"}}
 }
 document.addEventListener("click",event=>{const button=event.target.closest("[data-retry-post]");if(button)retryScheduledPost(button.dataset.retryPost)});
+async function queueProfessionalReel(){
+ const button=el("queueReelButton");
+ const title=el("reelTitle").value.trim()||"4FU HIGHLIGHTS";
+ const clips=el("reelClipUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  const parts=line.split("|").map(value=>value.trim());
+  return {url:parts[0],duration:Number(parts[1])||6};
+ });
+ const musicUrl=el("reelMusicUrl").value.trim();
+ const soundEffects=el("reelSfxUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  const parts=line.split("|").map(value=>value.trim());
+  return {url:parts[0],start:Number(parts[1])||0,duration:Number(parts[2])||1.2,volume:Number(parts[3])||0.8};
+ });
+ if(!clips.length||!musicUrl){el("reelRenderMessage").textContent="Add at least one video URL and a licensed music URL.";return}
+ if(button)button.disabled=true;
+ el("reelRenderMessage").textContent="Submitting cinematic edit to Shotstack…";
+ try{
+  const result=await api("/api/reels/render","POST",{title,clips,musicUrl,soundEffects});
+  el("reelRenderMessage").textContent="Render queued · "+result.renderId+" · "+result.durationSeconds+" sec · "+result.environment.toUpperCase()+" environment · Nothing published.";
+  await loadReelRenders();
+ }catch(error){el("reelRenderMessage").textContent="Reel render error: "+error.message}
+ finally{if(button)button.disabled=false}
+}
+async function refreshReelRender(renderId){
+ try{
+  const result=await api("/api/reels/renders/"+encodeURIComponent(renderId));
+  await loadReelRenders(false);
+  return result.render;
+ }catch(error){el("reelRenderMessage").textContent="Status check failed: "+error.message}
+}
+async function loadReelRenders(showMessage=true){
+ if(!authenticated)return;
+ try{
+  const result=await api("/api/reels/renders");
+  const renders=result.renders||[],host=el("reelRenderCards");
+  if(!host)return;
+  host.innerHTML=renders.length?renders.map(item=>{
+   const safeId=esc(item.render_id),status=String(item.status||"queued").toUpperCase();
+   const media=item.output_url?'<video controls playsinline preload="metadata" style="width:min(100%,360px);max-height:620px;border-radius:12px;background:#000" src="'+esc(item.output_url)+'"></video><div><a class="secondary" href="'+esc(item.output_url)+'" target="_blank" rel="noopener">OPEN RENDER ↗</a></div>':'';
+   const refresh='<button class="secondary" data-reel-refresh="'+safeId+'">CHECK STATUS ↻</button>';
+   return '<article class="draft-card"><div class="top"><strong>'+esc(item.title)+'</strong><span class="status">'+esc(status)+'</span></div><div class="meta" style="margin:8px 0">Render ID · '+safeId+' · '+esc(item.created_at||"")+'</div>'+media+(item.error?'<div class="muted" style="color:#ff9a9a">'+esc(item.error)+'</div>':"")+(item.output_url?"":'<div class="actions">'+refresh+'</div>')+'</article>';
+  }).join(""):'<div class="empty">No Reel renders yet.</div>';
+  host.querySelectorAll("[data-reel-refresh]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;button.textContent="CHECKING…";
+   await refreshReelRender(button.dataset.reelRefresh);
+  }));
+  if(showMessage)el("reelRenderMessage").textContent="Reel renders loaded · "+renders.length+" total · Rendering and review only; nothing published.";
+ }catch(error){if(showMessage)el("reelRenderMessage").textContent="Reel render list unavailable: "+error.message}
+}
 function renderDrafts(){
  const host=el("draftCards");
  if(!drafts.length){host.innerHTML='<div class="empty">No AI drafts found. Generate drafts from eligible approved news.</div>';return}
@@ -3639,7 +3701,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           asset: {
             type: "rich-text",
             text: title.toUpperCase(),
-            font: { family: "Montserrat", size: 76, weight: "800", color: "#ffffff" },
+            font: { family: "JTUSjIg1_i6t8kCHKm45xW5rygbi49c", size: 76, weight: "800", color: "#ffffff" },
             align: { horizontal: "center", vertical: "middle" }
           },
           start: 0.25,
@@ -3650,7 +3712,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           asset: {
             type: "rich-text",
             text: "4FU  •  4 FIRE UNITED",
-            font: { family: "Montserrat", size: 34, weight: "700", color: "#ff8a32" },
+            font: { family: "JTUSjIg1_i6t8kCHKm45xW5rygbi49c", size: 34, weight: "700", color: "#ff8a32" },
             align: { horizontal: "center", vertical: "middle" }
           },
           start: Math.max(0, cursor - 3.2),
@@ -3660,7 +3722,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const edit = {
           timeline: {
             background: "#080810",
-            fonts: [{ src: "https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap" }],
+            fonts: [{ src: "https://fonts.gstatic.com/s/montserrat/v31/JTUSjIg1_i6t8kCHKm45xW5rygbi49c.ttf" }],
             tracks: [
               { clips: [titleClip, brandClip] },
               { clips: videoClips.filter(clip => clip.asset.type === "video") },
@@ -3668,7 +3730,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
               { clips: [{ asset: { type: "audio", src: musicUrl, volume: 0.82, effect: "fadeInFadeOut" }, start: 0, length: "end" }] }
             ]
           },
-          output: { format: "mp4", size: { width: 1080, height: 1920 }, fps: 30, quality: "high" }
+          output: { format: "mp4", size: { width: 1080, height: 1920 }, fit: "crop", fps: 30, quality: 78 }
         };
         await env.DB.prepare(
           `CREATE TABLE IF NOT EXISTS reel_renders (
