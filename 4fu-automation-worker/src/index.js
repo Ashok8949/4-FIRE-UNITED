@@ -2096,11 +2096,11 @@ function renderDrafts(){
  host.innerHTML=drafts.map(d=>{
   const id=Number(d.id),status=String(d.status||"draft");
   const controls=status==="draft"?
-   '<div class="actions"><button class="secondary" onclick="saveDraft('+id+')">SAVE EDITS</button><button class="approve" onclick="decideDraft('+id+',\'approved\')">✓ APPROVE DRAFT</button><button class="reject" onclick="decideDraft('+id+',\'rejected\')">✕ REJECT DRAFT</button></div>':
+   '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>':
    status==="approved"?
-   '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device\'s local time zone.</div><div class="actions"><button class="primary" onclick="scheduleDraft('+id+')">SCHEDULE POST ↗</button></div></div>':
+   '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
@@ -2122,6 +2122,17 @@ async function decideDraft(id,decision){
 function minLocalDateTime(){
  const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);
 }
+el("draftCards").addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-draft-action]");if(!b)return;
+ const id=Number(b.dataset.draftId),action=b.dataset.draftAction;
+ if(!Number.isInteger(id)||id<=0)return;
+ b.disabled=true;
+ try{
+  if(action==="save")await saveDraft(id);
+  else if(action==="approved"||action==="rejected")await decideDraft(id,action);
+  else if(action==="schedule")await scheduleDraft(id);
+ }finally{b.disabled=false}
+});
 async function scheduleDraft(id){
  const field=el("schedule-"+id),value=field?.value;
  if(!value){el("draftMessage").textContent="Please choose a date and time for this post.";field?.focus();return}
