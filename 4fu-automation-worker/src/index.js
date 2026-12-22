@@ -3228,14 +3228,14 @@ async function renderFreeLocalReel(){
   inputs.forEach((name,i)=>{
    // Restrained time-based crop drift adds a gentle camera move without inventing gameplay.
    const drift=i%2===0?"0.5+0.10*sin(t*0.65)":"0.5-0.10*sin(t*0.65)";
-   filters.push("["+i+":v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=30,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
+   filters.push("["+i+":v]scale=792:1408:force_original_aspect_ratio=increase,crop=720:1280:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=24,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
   });
   filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,drawbox=x=0:y=0:w=iw:h=7:color=0xFF6A24@0.95:t=fill,drawbox=x=0:y=ih-7:w=iw:h=7:color=0xFF6A24@0.95:t=fill,fade=t=in:st=0:d=0.45[vout]");
   const musicIndex=inputs.length;
   if(music)filters.push("["+musicIndex+":a]highpass=f=35,lowpass=f=16000,acompressor=threshold=0.12:ratio=2.5:attack=20:release=250,volume=0.74,afade=t=in:st=0:d=1.2[aout]");
   args.push("-filter_complex",filters.join(";"),"-map","[vout]");
   if(music)args.push("-map","[aout]");
-  args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","30","-movflags","+faststart");
+  args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","24","-movflags","+faststart");
   if(music)args.push("-c:a","aac","-b:a","192k");
   args.push("-metadata","title="+title,"-shortest","4FU-CINEMATIC-REEL.mp4");
   message.textContent="Applying 4FU cinematic grade, subtle camera drift, clean frame accents and music mastering… keep this tab open.";
@@ -3249,7 +3249,7 @@ async function renderFreeLocalReel(){
   if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
   freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
   const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
-  message.textContent="4FU cinematic render complete ✓ 9:16 · 30 FPS · graded footage · subtle camera drift · branded frame accents"+(music?" · music processed":"")+". Preview and download below. Nothing was uploaded or published.";
+  message.textContent="4FU cinematic render complete ✓ 9:16 · 720p · 24 FPS · graded footage · subtle camera drift · branded frame accents"+(music?" · music processed":"")+". Preview and download below. Nothing was uploaded or published.";
   progress.value=100;
  }catch(error){message.textContent="Local render error: "+String(error?.message||error).slice(0,260)+" · Try Chrome/Edge and smaller MP4 clips."}
  finally{if(button)button.disabled=false}
