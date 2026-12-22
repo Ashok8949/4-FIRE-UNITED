@@ -1571,9 +1571,6 @@ async function publishInstagramPost(env, scheduledPostId) {
       scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType,
       stage: "published", at: publishedAt
     });
-    await writeLog(env, "platform.instagram.published_legacy_marker", "Instagram publishing completed.", {
-      scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType
-    });
     return { published: true, scheduledPostId, externalPostId: String(publishData.id), mediaType };
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
@@ -2461,6 +2458,9 @@ async function scheduleDraft(id){
  try{const d=await api("/api/schedule","POST",{draftId:id,scheduledAt:scheduledDate.toISOString()});el("draftMessage").textContent=d.message||("Draft #"+id+" scheduled.");await loadDrafts()}
  catch(e){el("draftMessage").textContent="Scheduling failed: "+e.message}
 }
+setInterval(()=>{
+ if(key && el("publishingPanel")?.classList.contains("active")) loadScheduledPosts();
+},5000);
 </script>
 </body></html>`;
       return new Response(html, {
