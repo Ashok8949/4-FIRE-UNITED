@@ -3193,7 +3193,25 @@ async function renderFreeLocalReel(){
    // does not mean the FFmpeg core is ready.
    freeReelFfmpeg=new FFmpeg();
    freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
-   await freeReelFfmpeg.load({coreURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",wasmURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm",classWorkerURL:location.origin+"/__ffmpeg/worker.js"});
+   const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+   const fetchCoreAsset=async(url,type)=>{
+    const response=await fetch(url,{mode:"cors",cache:"force-cache"});
+    if(!response.ok)throw new Error("FFmpeg asset download failed ("+response.status+"): "+url.split("/").pop());
+    const blob=await response.blob();
+    if(!blob.size)throw new Error("FFmpeg asset is empty: "+url.split("/").pop());
+    return URL.createObjectURL(new Blob([blob],{type}));
+   };
+   message.textContent="Downloading FFmpeg engine files (~32 MB) and preparing local browser URLs…";
+   const [coreURL,wasmURL]=await Promise.all([
+    fetchCoreAsset(coreBase+"/ffmpeg-core.js","text/javascript"),
+    fetchCoreAsset(coreBase+"/ffmpeg-core.wasm","application/wasm")
+   ]);
+   try{
+    await freeReelFfmpeg.load({coreURL,wasmURL,classWorkerURL:location.origin+"/__ffmpeg/worker.js"});
+   }catch(loadError){
+    URL.revokeObjectURL(coreURL);URL.revokeObjectURL(wasmURL);
+    throw new Error("FFmpeg engine initialization failed: "+String(loadError?.message||loadError).slice(0,180));
+   }
    if(!freeReelFfmpeg.loaded)throw new Error("FFmpeg core did not finish loading. Check CDN/network access and try again.");
   }
   const ff=freeReelFfmpeg,inputs=[];
