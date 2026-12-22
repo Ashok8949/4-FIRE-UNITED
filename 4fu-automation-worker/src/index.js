@@ -2460,8 +2460,9 @@ async function loadMetaStatus(){
 async function loadPublishingActivity(){
  if(!key)return;
  try{
-  const data=await api("/api/activity?limit=80");
+  const data=await api("/api/activity?limit=100");
   const events=(data.activity||[]).filter(x=>String(x.event_type||"").startsWith("platform.instagram."));
+  const scheduler=events.find(x=>x.event_type==="platform.instagram.scheduler_check"||x.event_type==="platform.instagram.scheduler_error");
   const byPost=new Map();
   for(const event of events){
    let meta={};try{meta=JSON.parse(event.metadata||"{}")}catch{}
@@ -2469,24 +2470,35 @@ async function loadPublishingActivity(){
    if(!byPost.has(id))byPost.set(id,[]);
    byPost.get(id).push({event,meta});
   }
-  const postIds=scheduledPosts.map(p=>Number(p.scheduled_post_id));
-  const active=postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.some(x=>["platform.instagram.processing_started","platform.instagram.upload_started","platform.instagram.media_container_created","platform.instagram.media_status","platform.instagram.media_ready"].includes(x.event.event_type)));
-  const target=active||postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.length);
   const host=el("publishingActivity"),badge=el("activityState");
-  if(!target||!target.events.length){badge.textContent="WAITING";host.textContent="No active publishing attempt. Recent publishing events will appear here.";return}
+  const postIds=scheduledPosts.map(p=>Number(p.scheduled_post_id));
+  const active=postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.length&&x.events[0].event.event_type!=="platform.instagram.published"&&x.events[0].event.event_type!=="platform.instagram.publish_failed");
+  const target=active||postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.length);
+  let schedulerHtml="";
+  if(scheduler){
+   let sm={};try{sm=JSON.parse(scheduler.metadata||"{}")}catch{}
+   schedulerHtml='<div class="meta" style="margin-bottom:12px;padding:10px;border:1px solid #34384a;border-radius:8px"><b>Last scheduler check:</b> '+esc(formatQueueTime(scheduler.created_at))+
+    '<br><b>Trigger:</b> '+esc(sm.cron||"scheduled worker")+' · <b>Due:</b> '+Number(sm.due||0)+' · <b>Published:</b> '+Number(sm.published||0)+' · <b>Failed:</b> '+Number(sm.failed||0)+
+    '<br><b>Mode:</b> '+esc(sm.mode||"—")+' · <b>Result:</b> '+esc(scheduler.message||"—")+
+    (sm.error?'<br><span style="color:#ff8585">Error: '+esc(sm.error)+'</span>':"")+'</div>';
+  }
+  if(!target||!target.events.length){
+   badge.textContent=scheduler&&scheduler.event_type==="platform.instagram.scheduler_error"?"SCHEDULER ERROR":scheduler?"SCHEDULER CHECKED":"WAITING";
+   host.innerHTML=schedulerHtml+'<div class="meta">No publishing attempt has started for the current queued post. The scheduler check above shows whether the worker actually ran and what it found.</div>';
+   return;
+  }
   const latest=target.events[0],type=latest.event.event_type,meta=latest.meta;
   const stage=meta.stage||type.split(".").pop().replaceAll("_"," ");
   const steps=["processing_started","upload_started","media_processing","media_ready","published"];
-  const rank=steps.indexOf(stage);
-  const activeStage=rank>=0?rank:0;
+  const rank=steps.indexOf(stage),activeStage=rank>=0?rank:0;
   const labels=["Worker claimed post","Uploading / creating media","Meta processing media","Media ready","Published"];
   const rows=labels.map((label,index)=>{
    const done=index<activeStage||(stage==="published"&&index===activeStage);
-   const current=index===activeStage&&stage!=="published";
+   const current=index===activeStage&&stage!=="published"&&stage!=="publish_failed";
    return '<div style="display:flex;align-items:center;gap:10px;margin:9px 0;color:'+(done?'#8ed7aa':current?'#ffad7e':'#657188')+'"><span style="width:20px">'+(done?'✓':current?'◉':'○')+'</span><span style="font-weight:'+(current?'800':'500')+'">'+label+(current?' · IN PROGRESS':'')+'</span></div>';
   }).join("");
-  badge.textContent=stage==="published"?"PUBLISHED":stage==="publish_failed"?"FAILED":"PROCESSING";
-  host.innerHTML='<div class="meta">Queue #'+target.id+' · Last event: '+esc(latest.event.message||stage)+' · '+esc(latest.event.created_at||"")+'</div>'+rows+
+  badge.textContent=stage==="published"?"PUBLISHED":stage==="publish_failed"?"FAILED":stage==="scheduler_check"?"SCHEDULER CHECKED":"PROCESSING";
+  host.innerHTML=schedulerHtml+'<div class="meta">Queue #'+target.id+' · Last event: '+esc(latest.event.message||stage)+' · '+esc(formatQueueTime(latest.event.created_at))+'</div>'+rows+
    (meta.containerStatus?'<div class="meta">Meta container: '+esc(meta.containerStatus)+' · Check '+esc(meta.check||"")+'</div>':"")+
    (meta.error?'<div style="color:#ff8585;margin-top:8px">Error: '+esc(meta.error)+'</div>':"");
  }catch(e){el("publishingActivity").textContent="Activity log unavailable: "+e.message}
@@ -2524,6 +2536,11 @@ async function loadScheduledPosts(){
   el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view."+dryRunText;
  }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
 }
+function formatQueueTime(value){
+ if(!value)return "—";
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?String(value):date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"})+" IST";
+}
 function renderScheduledPosts(){
  const host=el("scheduledCards");
  if(!scheduledPosts.length){host.innerHTML='<div class="empty">No scheduled posts found.</div>';return}
@@ -2531,12 +2548,26 @@ function renderScheduledPosts(){
   const status=String(p.status||"unknown").toLowerCase();
   const color=status==="published"?"#8ed7aa":status==="failed"?"#ff7777":status==="scheduled"?"#ffad7e":"#8bc5ff";
   const title=p.title||("Draft #"+Number(p.draft_id));
-  const error=p.error_message?'<div class="meta" style="color:#ff8585;margin-top:8px">Error: '+esc(p.error_message)+'</div>':"";
-  const external=p.external_post_id?'<div class="meta">Platform post ID: '+esc(p.external_post_id)+'</div>':"";
+  const safeUrl=value=>{try{const u=new URL(String(value||""));return u.protocol==="https:"?u.href:""}catch{return ""}};
+  const source=safeUrl(p.source_url),media=safeUrl(p.media_url);
+  const error=p.error_message?'<div class="meta" style="color:#ff8585;margin-top:10px"><b>Last error:</b> '+esc(p.error_message)+'</div>':"";
+  const external=p.external_post_id?'<div class="meta" style="margin-top:8px"><b>Instagram post ID:</b> '+esc(p.external_post_id)+'</div>':"";
+  const response=p.platform_response?'<details class="meta" style="margin-top:9px"><summary>Platform response details</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(p.platform_response)+'</pre></details>':"";
+  const links=(source?'<a href="'+esc(source)+'" target="_blank" rel="noopener noreferrer">OPEN SOURCE ↗</a>':"")+(media?' · <a href="'+esc(media)+'" target="_blank" rel="noopener noreferrer">OPEN MEDIA ↗</a>':"");
+  const attempts=Number(p.attempt_count||0);
   return '<article class="draft-card"><div class="top"><span class="status" style="color:'+color+'">'+esc(status.toUpperCase())+'</span><span class="meta">QUEUE #'+Number(p.scheduled_post_id)+'</span></div>'+
    '<div class="title" style="margin-top:10px">'+esc(title)+'</div>'+
-   '<div class="meta">Platform: '+esc(p.platform||"—")+' · Draft #'+Number(p.draft_id||0)+'<br>Scheduled: '+esc(p.scheduled_at||"—")+'<br>Published: '+esc(p.published_at||"Not published")+'</div>'+
-   (p.caption?'<p class="meta">'+esc(String(p.caption).slice(0,320))+'</p>':"")+external+error+(status==="failed" && String(p.platform||"").toLowerCase()==="instagram" && !p.external_post_id?'<div class="actions"><button class="primary" data-retry-post="'+Number(p.scheduled_post_id)+'">RETRY FAILED POST ↻</button></div>':"")+'</article>';
+   '<div class="meta" style="line-height:1.8;margin-top:8px"><b>Platform:</b> '+esc(p.platform||"—")+' · <b>Draft:</b> #'+Number(p.draft_id||0)+' · <b>Draft status:</b> '+esc(p.draft_status||"—")+
+   '<br><b>Scheduled (IST):</b> '+esc(formatQueueTime(p.scheduled_at))+'<br><b>Scheduled (UTC):</b> '+esc(p.scheduled_at||"—")+
+   '<br><b>Published:</b> '+esc(formatQueueTime(p.published_at))+'<br><b>Created:</b> '+esc(formatQueueTime(p.created_at))+
+   '<br><b>Last attempt:</b> '+esc(formatQueueTime(p.last_attempt_at))+' · <b>Attempts:</b> '+attempts+
+   (p.locked_at?'<br><b>Worker lock:</b> '+esc(formatQueueTime(p.locked_at)):"")+
+   '<br><b>Media type:</b> '+esc(p.media_type||"—")+'</div>'+
+   (p.caption?'<div class="meta" style="margin-top:12px"><b>Caption</b><p style="white-space:pre-wrap;line-height:1.6">'+esc(p.caption)+'</p></div>':"")+
+   (p.hashtags?'<div class="meta" style="margin-top:8px"><b>Hashtags:</b><br>'+esc(p.hashtags)+'</div>':"")+
+   (links?'<div class="meta" style="margin-top:10px">'+links+'</div>':"")+
+   external+error+response+
+   (status==="failed" && String(p.platform||"").toLowerCase()==="instagram" && !p.external_post_id?'<div class="actions"><button class="primary" data-retry-post="'+Number(p.scheduled_post_id)+'">RETRY FAILED POST ↻</button></div>':"")+'</article>';
  }).join("");
 }
 async function retryScheduledPost(id){
@@ -3482,10 +3513,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const result = await env.DB.prepare(
           `SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at,
                   s.published_at, s.status, s.external_post_id, s.error_message,
-                  s.created_at, d.title, d.caption, d.hashtags
+                  s.created_at, s.last_attempt_at, s.attempt_count, s.locked_at,
+                  s.platform_response, d.title, d.caption, d.hashtags, d.media_type,
+                  d.media_url, d.source_url, d.status AS draft_status
            FROM scheduled_posts s
            LEFT JOIN ai_content_drafts d ON d.id = s.draft_id
-           ORDER BY s.scheduled_at DESC
+           ORDER BY s.scheduled_at DESC, s.id DESC
            LIMIT 100`
         ).all();
         return json({ ok: true, scheduledPosts: result.results || [] });
@@ -3978,21 +4011,31 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
 
   async scheduled(controller, env, ctx) {
     const task = (async () => {
-      const pipeline = await runAutomationPipeline(env, {
+      // Run the time-sensitive publishing check first. The news pipeline can
+      // take longer, so it must never delay a post that is already due.
+      try {
+        const publishing = await dispatchDueScheduledPosts(env, { limit: 5 });
+        await writeLog(env, "platform.instagram.scheduler_check", "Scheduled Instagram publishing check completed.", {
+          ...publishing,
+          cron: controller.cron || null,
+          scheduledTime: controller.scheduledTime || null,
+          checkedAt: new Date().toISOString(),
+          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true"
+        });
+      } catch (error) {
+        const message = String(error?.message || error).slice(0, 250);
+        console.error("4FU scheduled Instagram dispatch failed:", message);
+        try {
+          await writeLog(env, "platform.instagram.scheduler_error", "Scheduled Instagram publishing check failed.", {
+            cron: controller.cron || null, scheduledTime: controller.scheduledTime || null, error: message
+          });
+        } catch {}
+      }
+      return await runAutomationPipeline(env, {
         cron: controller.cron || null,
         scheduledTime: controller.scheduledTime || null,
         allowTelegram: true
       });
-      // Instagram publishing remains dry-run unless BOTH explicit flags are true.
-      try {
-        const publishing = await dispatchDueScheduledPosts(env, { limit: 3 });
-        if (publishing.due || publishing.failed) {
-          await writeLog(env, "platform.instagram.scheduler", "Scheduled Instagram publishing check completed.", publishing);
-        }
-      } catch (error) {
-        console.error("4FU scheduled Instagram dispatch failed:", String(error?.message || error).slice(0, 250));
-      }
-      return pipeline;
     })();
     ctx.waitUntil(task);
   },
