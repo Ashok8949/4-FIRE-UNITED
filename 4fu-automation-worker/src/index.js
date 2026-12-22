@@ -2550,7 +2550,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
  <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
- <button type="button" class="reel-nav-btn" data-panel="reelEditorPanel" onclick="switchPanel(\'reelEditorPanel\',this)">✦ REEL EDITOR</button>
+ <button type="button" class="reel-nav-btn" data-panel="reelEditorPanel" onclick="switchPanel(&quot;reelEditorPanel&quot;,this)">✦ REEL EDITOR</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
  <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
  <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
