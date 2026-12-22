@@ -2746,8 +2746,16 @@ async function loadInstagramInsights(){
   set("igEngaged",display(metricMap.accounts_engaged));
   set("igInteractions",display(metricMap.total_interactions));
   set("igViews",display(metricMap.views));
-  if(el("igPostInsights"))el("igPostInsights").innerHTML='<tr><td colspan="8">Account-level insights are connected. Per-post metrics will appear here when the dedicated media insights endpoint is added.</td></tr>';
-  set("igInsightsMessage","LIVE META DATA · @"+(account.username||"Instagram")+" · Updated "+fmtTime(data.fetchedAt)+" · Read-only analytics");
+  const posts=Array.isArray(data.posts)?data.posts:[];
+  const esc=(value)=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const metric=(value)=>value==null?"—":Number(value).toLocaleString();
+  if(el("igPostInsights"))el("igPostInsights").innerHTML=posts.length?posts.map(post=>{
+   const label=(post.caption||"Instagram post").replace(/\\s+/g," ").slice(0,90);
+   const link=post.permalink?'<a href="'+esc(post.permalink)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':esc(label);
+   return '<tr><td>'+link+'<div class="muted">'+(post.timestamp?esc(fmtTime(post.timestamp)):"")+'</div></td><td>'+esc(post.mediaType)+'</td><td>'+metric(post.reach)+'</td><td>'+metric(post.views)+'</td><td>'+metric(post.likes)+'</td><td>'+metric(post.comments)+'</td><td>'+metric(post.saves)+'</td><td>'+metric(post.shares)+'</td></tr>';
+  }).join(""):'<tr><td colspan="8">No Instagram media was returned by Meta.</td></tr>';
+  const available=posts.filter(post=>post.insightsAvailable).length;
+  set("igInsightsMessage","LIVE META DATA · @"+(account.username||"Instagram")+" · "+posts.length+" recent media · "+available+" with media insights · Updated "+fmtTime(data.fetchedAt)+" · Read-only analytics");
  }catch(e){
   set("igInsightsMessage","Instagram insights unavailable: "+e.message);
  }
@@ -4236,16 +4244,73 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           totalValue: item.total_value?.value ?? null,
           description: item.description || ""
         }));
-        await writeLog(env, "platform.instagram.insights_read", "Read-only Instagram account insights were fetched.", {
+        // Fetch recent media and read-only per-media insights with the same System User token.
+        const mediaUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + encodeURIComponent(accountId) + "/media");
+        mediaUrl.search = new URLSearchParams({
+          fields: "id,caption,media_type,timestamp,permalink,like_count,comments_count",
+          limit: "10",
+          access_token: accessToken
+        }).toString();
+        const mediaResponse = await fetch(mediaUrl.toString(), { signal: AbortSignal.timeout(15000) });
+        const mediaPayload = await mediaResponse.json();
+        if (!mediaResponse.ok || mediaPayload.error) {
+          const providerCode = mediaPayload.error?.code || null;
+          await writeLog(env, "platform.instagram.media_insights_failed", "Instagram media list request failed.", { accountId, providerCode });
+          return json({ ok: false, error: "Meta could not list Instagram media for post insights.", providerCode }, 502);
+        }
+
+        const posts = await Promise.all((Array.isArray(mediaPayload.data) ? mediaPayload.data : []).map(async media => {
+          const row = {
+            id: String(media.id),
+            caption: String(media.caption || ""),
+            mediaType: String(media.media_type || "UNKNOWN"),
+            timestamp: media.timestamp || null,
+            permalink: media.permalink || "",
+            reach: null, views: null,
+            likes: media.like_count ?? null,
+            comments: media.comments_count ?? null,
+            saves: null, shares: null,
+            insightsAvailable: false
+          };
+          try {
+            const mediaInsightUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + encodeURIComponent(media.id) + "/insights");
+            mediaInsightUrl.search = new URLSearchParams({
+              metric: "reach,views,saved,shares",
+              access_token: accessToken
+            }).toString();
+            const insightResponse = await fetch(mediaInsightUrl.toString(), { signal: AbortSignal.timeout(10000) });
+            const insightPayload = await insightResponse.json();
+            if (insightResponse.ok && Array.isArray(insightPayload.data)) {
+              for (const item of insightPayload.data) {
+                const raw = item.total_value?.value ?? item.values?.[0]?.value ?? item.value;
+                const value = typeof raw === "number" ? raw : (raw == null ? null : Number(raw));
+                if (item.name === "reach") row.reach = Number.isFinite(value) ? value : null;
+                if (item.name === "views") row.views = Number.isFinite(value) ? value : null;
+                if (item.name === "saved") row.saves = Number.isFinite(value) ? value : null;
+                if (item.name === "shares") row.shares = Number.isFinite(value) ? value : null;
+              }
+              row.insightsAvailable = true;
+            }
+          } catch (error) {
+            // Keep the media row visible even if Meta does not expose insights for it.
+          }
+          return row;
+        }));
+
+        await writeLog(env, "platform.instagram.insights_read", "Read-only Instagram account and media insights were fetched.", {
           accountId,
-          metricCount: metrics.length
+          metricCount: metrics.length,
+          mediaCount: posts.length,
+          mediaInsightsAvailable: posts.filter(post => post.insightsAvailable).length
         });
         return json({
           ok: true,
           mode: "read_only",
           account: { id: accountId, username: connection?.account_username || null },
           fetchedAt: new Date().toISOString(),
-          metrics
+          metrics,
+          posts,
+          partial: posts.some(post => !post.insightsAvailable)
         });
       } catch (error) {
         console.error("Instagram insights request failed:", String(error?.message || error).slice(0, 250));
