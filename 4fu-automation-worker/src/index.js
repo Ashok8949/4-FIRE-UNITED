@@ -2353,12 +2353,16 @@ async function loadScheduledPosts(){
    dryRunText=" · Due now: "+Number(check.due||0)+" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
    const pill=el("livePublishingPill");if(pill){pill.textContent=check.livePublishingEnabled?"● LIVE PUBLISHING ENABLED":"● LIVE PUBLISHING OFF";pill.style.color=check.livePublishingEnabled?"#ff9a65":""}
    const readiness=await api("/api/scheduled-posts/readiness");
-   const checks=readiness.checks||{};
-   const passed=Object.values(checks).filter(Boolean).length;
-   const total=Object.keys(checks).length;
-   const labels={instagramAccountConnected:"Instagram account",encryptedAccessTokenPresent:"Access token",tokenEncryptionKeyConfigured:"Token encryption key",draftApproved:"Draft approval",publicHttpsMediaUrlPresent:"Public HTTPS media URL",supportedMediaType:"Media type"};
-   const blocked=Object.entries(checks).filter(([,value])=>!value).map(([name])=>labels[name]||name);
-   dryRunText+=" · Instagram readiness: "+passed+"/"+total+" checks passed · "+(readiness.readyToPublish?"READY":"BLOCKED")+(blocked.length?" · Blockers: "+blocked.join(", "):"")+" · Live mode unchanged";
+   if(!readiness.scheduledPostId){
+    dryRunText+=" · Instagram readiness: N/A · No scheduled or failed Instagram post to check · Live mode unchanged";
+   }else{
+    const checks=readiness.checks||{};
+    const passed=Object.values(checks).filter(Boolean).length;
+    const total=Object.keys(checks).length;
+    const labels={instagramAccountConnected:"Instagram account",encryptedAccessTokenPresent:"Access token",tokenEncryptionKeyConfigured:"Token encryption key",draftApproved:"Draft approval",publicHttpsMediaUrlPresent:"Public HTTPS media URL",supportedMediaType:"Media type"};
+    const blocked=Object.entries(checks).filter(([,value])=>!value).map(([name])=>labels[name]||name);
+    dryRunText+=" · Instagram readiness: "+passed+"/"+total+" checks passed · "+(readiness.readyToPublish?"READY":"BLOCKED")+(blocked.length?" · Blockers: "+blocked.join(", "):"")+" · Live mode unchanged";
+   }
   }catch(e){dryRunText=" · Dry-run check unavailable: "+e.message}
   el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view."+dryRunText;
  }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
@@ -2459,7 +2463,9 @@ async function scheduleDraft(id){
  catch(e){el("draftMessage").textContent="Scheduling failed: "+e.message}
 }
 setInterval(()=>{
- if(key && el("publishingPanel")?.classList.contains("active")) loadScheduledPosts();
+ // Refresh only real activity events in the background. Avoid resetting the queue
+ // panel to "Loading scheduled posts..." every five seconds.
+ if(key && el("publishingPanel")?.classList.contains("active")) loadPublishingActivity();
 },5000);
 </script>
 </body></html>`;
