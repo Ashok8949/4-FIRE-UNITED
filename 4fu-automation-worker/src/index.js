@@ -1453,6 +1453,14 @@ async function load4FULogoDataUri() {
   if (bytes.length < 100 || bytes.length > 2000000) throw new Error("Official 4FU logo size is invalid");
   return "data:image/png;base64," + bytesToBase64(bytes);
 }
+async function load4FUFontBytes() {
+  const fontUrl = "https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Bold.ttf";
+  const response = await fetch(fontUrl, { headers: { accept: "font/ttf,application/octet-stream" } });
+  if (!response.ok) throw new Error("4FU display font could not be loaded");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length < 50000 || bytes.length > 1000000) throw new Error("4FU display font size is invalid");
+  return bytes;
+}
 async function generateInstagramImageBytes(env, draft) {
   const prompt = [
     "Create a premium square 1:1 esports editorial artwork for a Free Fire community Instagram post.",
@@ -1467,10 +1475,10 @@ async function generateInstagramImageBytes(env, draft) {
   const binary = atob(generated.image);
   const sourceBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
   const sourceMime = sourceBytes[0] === 0x89 && sourceBytes[1] === 0x50 ? "image/png" : "image/jpeg";
-  const logoDataUri = await load4FULogoDataUri();
+  const [logoDataUri, fontBytes] = await Promise.all([load4FULogoDataUri(), load4FUFontBytes()]);
   const titleLines = instagramTitleLines(draft.title);
   const titleSvg = titleLines.map((line, index) =>
-    '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
+    '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
   ).join("");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1080" viewBox="0 0 1080 1080">' +
     '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090914" stop-opacity=".80"/><stop offset=".36" stop-color="#090914" stop-opacity="0"/><stop offset=".64" stop-color="#090914" stop-opacity=".08"/><stop offset="1" stop-color="#080811" stop-opacity=".96"/></linearGradient>' +
@@ -1479,15 +1487,15 @@ async function generateInstagramImageBytes(env, draft) {
     '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/>' +
     '<rect x="54" y="48" width="118" height="118" rx="25" fill="#0a0b13" fill-opacity=".82" stroke="#ff793e" stroke-width="3"/>' +
     '<image x="62" y="56" width="102" height="102" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
-    '<text x="194" y="94" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
-    '<text x="196" y="133" fill="#ff9a62" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>' +
+    '<text x="194" y="94" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
+    '<text x="196" y="133" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="24" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>' +
     '<rect x="76" y="744" width="180" height="8" rx="4" fill="url(#accent)"/>' +
-    '<text x="76" y="790" fill="#ffad78" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • COMMUNITY</text>' +
+    '<text x="76" y="790" fill="#ffad78" font-family="Rajdhani, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • COMMUNITY</text>' +
     titleSvg +
     '<rect x="76" y="1000" width="928" height="2" fill="#ffffff" fill-opacity=".30"/>' +
-    '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
-    '<text x="1004" y="1042" text-anchor="end" fill="#ff9a62" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
-  const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 1080 } });
+    '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Rajdhani, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
+    '<text x="1004" y="1042" text-anchor="end" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
+  const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 1080 }, font: { fontBuffers: [fontBytes], defaultFontFamily: "Rajdhani", sansSerifFamily: "Rajdhani" } });
   let pngBytes;
   try {
     const rendered = renderer.render();
