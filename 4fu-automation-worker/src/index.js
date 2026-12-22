@@ -1510,9 +1510,39 @@ async function fetchNewsSourceImage(sourceUrl) {
   }
   throw new Error("Original news source did not provide a usable JPEG/PNG image. No unrelated AI background was substituted.");
 }
+function extractInstagramPalette(sourceImage) {
+  try {
+    const decoded = PhotonImage.new_from_byteslice(fromBase64(sourceImage.base64));
+    try {
+      const pixels = decoded.get_raw_pixels();
+      const width = decoded.get_width(), height = decoded.get_height();
+      const count = Math.min(width * height, Math.floor(pixels.length / 4));
+      const stride = Math.max(1, Math.floor(count / 2400));
+      let r = 0, g = 0, b = 0, weight = 0;
+      for (let p = 0; p < count; p += stride) {
+        const i = p * 4, alpha = pixels[i + 3] / 255;
+        const pr = pixels[i], pg = pixels[i + 1], pb = pixels[i + 2];
+        const hi = Math.max(pr, pg, pb), lo = Math.min(pr, pg, pb);
+        const saturation = hi ? (hi - lo) / hi : 0;
+        const brightness = (pr + pg + pb) / 3;
+        if (alpha < .5 || brightness < 28 || brightness > 246) continue;
+        const w = alpha * (0.35 + saturation * 1.4) * (0.55 + Math.min(brightness, 180) / 220);
+        r += pr * w; g += pg * w; b += pb * w; weight += w;
+      }
+      if (!weight) return { deep: "#12101a", mid: "#21182b", glow: "#563044", frame: "#a34bff", accent: "#ff6a24" };
+      const rr = r / weight, gg = g / weight, bb = b / weight;
+      const hex = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+      const color = (factor, lift = 0) => "#" + hex(rr * factor + lift) + hex(gg * factor + lift) + hex(bb * factor + lift);
+      return { deep: color(.16), mid: color(.30), glow: color(.72, 12), frame: color(1.28, 28), accent: color(1.48, 38) };
+    } finally { decoded.free(); }
+  } catch {
+    return { deep: "#12101a", mid: "#21182b", glow: "#563044", frame: "#a34bff", accent: "#ff6a24" };
+  }
+}
 async function generateInstagramImageBytes(env, draft) {
   if (!draft.source_url) throw new Error("Original news source URL is missing. Cannot create a source-matched image.");
   const [sourceImage, logoDataUri, fontBytes] = await Promise.all([fetchNewsSourceImage(draft.source_url), load4FULogoDataUri(), load4FUFontBytes()]);
+  const palette = extractInstagramPalette(sourceImage);
   const titleLines = instagramTitleLines(draft.title);
   const seedText = String(draft.title || "") + "|" + String(draft.source_url || "");
   let seed = 0;
@@ -1544,11 +1574,11 @@ async function generateInstagramImageBytes(env, draft) {
     accentSvg = '<path d="M0 720 L1080 680 V1080 H0Z" fill="#080811" fill-opacity=".68"/><rect x="76" y="770" width="184" height="8" rx="4" fill="url(#accent)"/>';
   }
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
-    '<defs><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
+    '<defs><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + palette.accent + '"/><stop offset="1" stop-color="' + palette.frame + '"/></linearGradient></defs>' +
     // A dedicated 4FU gradient stage frames the original source image; no duplicated or cropped background.
-    '<defs><linearGradient id="stage" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#171027"/><stop offset=".52" stop-color="#10101a"/><stop offset="1" stop-color="#24102c"/></linearGradient><linearGradient id="frame" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
+    '<defs><linearGradient id="stage" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + palette.deep + '"/><stop offset=".52" stop-color="' + palette.mid + '"/><stop offset="1" stop-color="' + palette.deep + '"/></linearGradient><linearGradient id="frame" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + palette.frame + '"/><stop offset="1" stop-color="' + palette.accent + '"/></linearGradient></defs>' +
     '<rect width="1080" height="1080" fill="url(#stage)"/>' +
-    '<circle cx="90" cy="430" r="250" fill="#ff6428" fill-opacity=".09"/><circle cx="990" cy="540" r="270" fill="#984cff" fill-opacity=".10"/>' +
+    '<circle cx="90" cy="430" r="250" fill="' + palette.glow + '" fill-opacity=".20"/><circle cx="990" cy="540" r="270" fill="' + palette.accent + '" fill-opacity=".10"/>' +
     '<rect x="20" y="174" width="1040" height="602" rx="22" fill="url(#frame)" fill-opacity=".9"/>' +
     '<rect x="26" y="180" width="1028" height="590" rx="17" fill="#0b0b13"/>' +
     '<image x="28" y="182" width="1024" height="586" preserveAspectRatio="xMidYMid meet" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
