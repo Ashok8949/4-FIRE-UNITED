@@ -1472,15 +1472,22 @@ async function publishInstagramPost(env, scheduledPostId) {
     return { error: "media_type must be IMAGE or REELS", status: 422 };
   }
 
+  const claimedAt = new Date().toISOString();
   const claimed = await env.DB.prepare(
     "UPDATE scheduled_posts SET status = 'publishing', locked_at = ?, last_attempt_at = ?, attempt_count = COALESCE(attempt_count, 0) + 1 WHERE id = ? AND status = 'scheduled'"
-  ).bind(new Date().toISOString(), new Date().toISOString(), scheduledPostId).run();
+  ).bind(claimedAt, claimedAt, scheduledPostId).run();
   if ((claimed.meta?.changes ?? 0) !== 1) {
     return { error: "This post was already claimed by another publishing request", status: 409 };
   }
+  await writeLog(env, "platform.instagram.processing_started", "Instagram publishing started; the scheduled post was claimed by the worker.", {
+    scheduledPostId, draftId: row.draft_id, stage: "processing_started", at: claimedAt
+  });
 
   try {
     const accessToken = await decryptMetaToken(row.token_ciphertext, row.token_iv, env.TOKEN_ENCRYPTION_KEY);
+    await writeLog(env, "platform.instagram.upload_started", "Instagram media upload request started.", {
+      scheduledPostId, draftId: row.draft_id, stage: "upload_started"
+    });
     const caption = [row.title, row.caption, row.hashtags]
       .filter(Boolean).join("\\n\\n").slice(0, 2200);
     const graphBase = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/";
@@ -1503,6 +1510,9 @@ async function publishInstagramPost(env, scheduledPostId) {
     if (!createResponse.ok || !containerData.id) {
       throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
     }
+    await writeLog(env, "platform.instagram.media_container_created", "Instagram media container created; waiting for Meta processing.", {
+      scheduledPostId, draftId: row.draft_id, stage: "media_processing"
+    });
 
     // Meta processes IMAGE containers asynchronously too. Never call media_publish
     // until the container explicitly reports FINISHED; otherwise Meta returns 9007.
@@ -1519,6 +1529,9 @@ async function publishInstagramPost(env, scheduledPostId) {
           ", subcode " + (statusData.error?.error_subcode || "unknown") + ")");
       }
       lastContainerStatus = String(statusData.status_code || "UNKNOWN");
+      await writeLog(env, "platform.instagram.media_status", "Meta media processing status checked.", {
+        scheduledPostId, draftId: row.draft_id, stage: "media_processing", containerStatus: lastContainerStatus, check: attempt + 1
+      });
       if (lastContainerStatus === "FINISHED") { ready = true; break; }
       if (lastContainerStatus === "ERROR" || lastContainerStatus === "EXPIRED") {
         throw new Error("Meta media container processing ended with status " + lastContainerStatus +
@@ -1530,6 +1543,9 @@ async function publishInstagramPost(env, scheduledPostId) {
         lastContainerStatus + "); it was not published.");
     }
 
+    await writeLog(env, "platform.instagram.media_ready", "Meta confirmed the media container is ready; requesting publication.", {
+      scheduledPostId, draftId: row.draft_id, stage: "media_ready"
+    });
     const publishParams = new URLSearchParams({
       creation_id: String(containerData.id),
       access_token: accessToken
@@ -1547,10 +1563,15 @@ async function publishInstagramPost(env, scheduledPostId) {
         String(publishData.error?.error_user_msg || publishData.error?.message || "Unknown Meta error").slice(0, 250));
     }
 
+    const publishedAt = new Date().toISOString();
     await env.DB.prepare(
       "UPDATE scheduled_posts SET status = 'published', published_at = ?, external_post_id = ?, platform_response = ?, error_message = NULL, locked_at = NULL WHERE id = ? AND status = 'publishing'"
-    ).bind(new Date().toISOString(), String(publishData.id), JSON.stringify({ creationId: containerData.id }), scheduledPostId).run();
+    ).bind(publishedAt, String(publishData.id), JSON.stringify({ creationId: containerData.id }), scheduledPostId).run();
     await writeLog(env, "platform.instagram.published", "An approved Instagram post was published through the official API.", {
+      scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType,
+      stage: "published", at: publishedAt
+    });
+    await writeLog(env, "platform.instagram.published_legacy_marker", "Instagram publishing completed.", {
       scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType
     });
     return { published: true, scheduledPostId, externalPostId: String(publishData.id), mediaType };
@@ -2114,6 +2135,10 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="stat"><small>FAILED</small><strong id="queueFailed">—</strong></div>
  </div>
  <div id="queueMessage" class="muted" style="margin:10px 0">Connect admin token to load scheduled posts.</div>
+ <section id="publishingActivityPanel" style="margin:14px 0;padding:16px;background:linear-gradient(135deg,#111b2b,#101521);border:1px solid #344158;border-radius:12px">
+  <div class="top" style="align-items:center"><div><strong>LIVE PUBLISHING ACTIVITY</strong><div class="muted" style="margin-top:5px">Actual worker events · updates automatically while a post is processing</div></div><span id="activityState" class="status">WAITING</span></div>
+  <div id="publishingActivity" class="meta" style="margin-top:14px">No active publishing attempt. Recent publishing events will appear here.</div>
+ </section>
  <section style="margin:14px 0;padding:14px;background:#0b101a;border:1px solid #34304b;border-radius:10px">
   <div class="top" style="align-items:center"><div><strong>Meta · Instagram Connection</strong><div id="metaStatus" class="muted" style="margin-top:6px">Connect admin token to inspect Meta setup.</div></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="connectInstagram()">CONNECT META</button><button class="secondary" onclick="verifyInstagram()">VERIFY ACCOUNT</button></div>
@@ -2278,6 +2303,40 @@ async function loadMetaStatus(){
    " · Callback: "+(c.callbackUrl||"INVALID");
  }catch(e){el("metaStatus").textContent="Meta status unavailable: "+e.message}
 }
+async function loadPublishingActivity(){
+ if(!key)return;
+ try{
+  const data=await api("/api/activity?limit=80");
+  const events=(data.activity||[]).filter(x=>String(x.event_type||"").startsWith("platform.instagram."));
+  const byPost=new Map();
+  for(const event of events){
+   let meta={};try{meta=JSON.parse(event.metadata||"{}")}catch{}
+   const id=Number(meta.scheduledPostId||0);if(!id)continue;
+   if(!byPost.has(id))byPost.set(id,[]);
+   byPost.get(id).push({event,meta});
+  }
+  const postIds=scheduledPosts.map(p=>Number(p.scheduled_post_id));
+  const active=postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.some(x=>["platform.instagram.processing_started","platform.instagram.upload_started","platform.instagram.media_container_created","platform.instagram.media_status","platform.instagram.media_ready"].includes(x.event.event_type)));
+  const target=active||postIds.map(id=>({id,events:byPost.get(id)||[]})).find(x=>x.events.length);
+  const host=el("publishingActivity"),badge=el("activityState");
+  if(!target||!target.events.length){badge.textContent="WAITING";host.textContent="No active publishing attempt. Recent publishing events will appear here.";return}
+  const latest=target.events[0],type=latest.event.event_type,meta=latest.meta;
+  const stage=meta.stage||type.split(".").pop().replaceAll("_"," ");
+  const steps=["processing_started","upload_started","media_processing","media_ready","published"];
+  const rank=steps.indexOf(stage);
+  const activeStage=rank>=0?rank:0;
+  const labels=["Worker claimed post","Uploading / creating media","Meta processing media","Media ready","Published"];
+  const rows=labels.map((label,index)=>{
+   const done=index<activeStage||(stage==="published"&&index===activeStage);
+   const current=index===activeStage&&stage!=="published";
+   return '<div style="display:flex;align-items:center;gap:10px;margin:9px 0;color:'+(done?'#8ed7aa':current?'#ffad7e':'#657188')+'"><span style="width:20px">'+(done?'✓':current?'◉':'○')+'</span><span style="font-weight:'+(current?'800':'500')+'">'+label+(current?' · IN PROGRESS':'')+'</span></div>';
+  }).join("");
+  badge.textContent=stage==="published"?"PUBLISHED":stage==="publish_failed"?"FAILED":"PROCESSING";
+  host.innerHTML='<div class="meta">Queue #'+target.id+' · Last event: '+esc(latest.event.message||stage)+' · '+esc(latest.event.created_at||"")+'</div>'+rows+
+   (meta.containerStatus?'<div class="meta">Meta container: '+esc(meta.containerStatus)+' · Check '+esc(meta.check||"")+'</div>':"")+
+   (meta.error?'<div style="color:#ff8585;margin-top:8px">Error: '+esc(meta.error)+'</div>':"");
+ }catch(e){el("publishingActivity").textContent="Activity log unavailable: "+e.message}
+}
 async function loadScheduledPosts(){
  if(!key){el("queueMessage").textContent="Connect admin token first.";return}
  el("queueMessage").textContent="Loading scheduled posts...";
@@ -2289,6 +2348,7 @@ async function loadScheduledPosts(){
   el("queuePublished").textContent=count("published");
   el("queueFailed").textContent=count("failed");
   renderScheduledPosts();
+  await loadPublishingActivity();
   await loadMetaStatus();
   let dryRunText="";
   try{
