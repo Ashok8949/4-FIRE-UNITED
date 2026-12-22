@@ -2550,7 +2550,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
  <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
- <button type="button" class="reel-nav-btn" onclick="openReelEditor()">✦ REEL EDITOR</button>
+ <button type="button" class="reel-nav-btn" data-panel="reelEditorPanel" onclick="switchPanel(\'reelEditorPanel\',this)">✦ REEL EDITOR</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
  <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
  <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
@@ -2637,6 +2637,19 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 <section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
  <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+
+
+ <div class="stats" style="margin-bottom:12px">
+  <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
+  <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
+  <div class="stat"><small>APPROVED</small><strong id="draftApproved">—</strong></div>
+  <div class="stat"><small>SCHEDULED</small><strong id="draftScheduled">—</strong></div>
+ </div>
+ <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
+ <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
+
+</section>
+<section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
@@ -2673,16 +2686,6 @@ button:disabled{opacity:.55;cursor:wait}
     <div id="reelAiPromptCards" class="cards" style="margin-top:12px"></div>
   </div>
  </section>
-
- <div class="stats" style="margin-bottom:12px">
-  <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
-  <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
-  <div class="stat"><small>APPROVED</small><strong id="draftApproved">—</strong></div>
-  <div class="stat"><small>SCHEDULED</small><strong id="draftScheduled">—</strong></div>
- </div>
- <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
- <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
-
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
@@ -2696,15 +2699,15 @@ button:disabled{opacity:.55;cursor:wait}
 let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
 const el=id=>document.getElementById(id);
 function openReelEditor(){
- switchPanel("studioPanel");
- requestAnimationFrame(()=>document.getElementById("reelLabPanel")?.scrollIntoView({behavior:"smooth",block:"start"}));
+ switchPanel("reelEditorPanel");
+ window.scrollTo({top:0,behavior:"smooth"});
 }
 function switchPanel(id,button){
  document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
  if(id==="studioPanel"&&authenticated)loadDrafts();
- if(id==="studioPanel"&&authenticated)loadReelRenders();
+ if(id==="reelEditorPanel"&&authenticated)loadReelRenders();
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
  if(id==="websiteIntelPanel"&&authenticated)loadWebsiteIntel();
