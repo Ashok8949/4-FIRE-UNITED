@@ -707,6 +707,16 @@ async function requireAdmin(request,env){
  return verifyAdminSession(request,env);
 }
 
+function extractWorkersAIText(result) {
+  const message = result?.choices?.[0]?.message?.content;
+  if (typeof message === "string") return message;
+  if (Array.isArray(message)) return message.map(part => part?.text || "").join("\n");
+  for (const value of [result?.response, result?.output_text, result?.result?.response, result?.result]) {
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
+}
+
 function parseModelJson(raw) {
   if (typeof raw !== "string") throw new Error("AI returned an empty response");
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -2239,11 +2249,15 @@ async function scanFourFuWebsite(env) {
     "Website evidence JSON: " + JSON.stringify(compact)
   ].join("\n");
   const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 2800,
-    temperature: 0.25
+    messages: [
+      { role: "system", content: "You are a careful product researcher. Return valid JSON only, with no markdown or explanation." },
+      { role: "user", content: prompt }
+    ],
+    max_completion_tokens: 2800,
+    temperature: 0.25,
+    chat_template_kwargs: { enable_thinking: false }
   });
-  const raw = result?.response || result?.output_text || result?.result || "";
+  const raw = extractWorkersAIText(result);
   const report = parseModelJson(raw);
   await ensureWebsiteIntelTable(env);
   const createdAt = new Date().toISOString();
@@ -2356,14 +2370,32 @@ export default {
         if (!profileResponse.ok || profile.success === false || profile.ok === false) {
           return json({ ok: false, error: String(profile.error || "Player profile could not be retrieved from the 4FU Free Fire backend.").slice(0, 240) }, 502);
         }
+        const basic = profile.profile?.basicInfo || profile.basicInfo || profile.basic_info || {};
+        const clan = profile.profile?.clanBasicInfo || profile.clanBasicInfo || profile.clan_basic_info || {};
+        const stats = profile.stats || {};
         const facts = {
-          uid: profile.uid || uid, region: profile.region || region, name: profile.name || profile.nickname || null,
-          level: profile.level ?? null, rank: profile.rank ?? null, rankingPoints: profile.rankingPoints ?? null,
-          csRank: profile.csRank ?? null, csRankingPoints: profile.csRankingPoints ?? null, likes: profile.likes ?? null,
-          guild: profile.guild ?? null, title: profile.title ?? null, maxRank: profile.maxRank ?? null, csMaxRank: profile.csMaxRank ?? null,
-          stats: profile.stats ?? null, modeStats: profile.modeStats ?? null, detailedStats: profile.detailedStats ?? profile.detailed ?? null,
-          dataSource: profile.dataSource || "4FU Free Fire backend", lastUpdated: profile.lastUpdated || null,
-          updateFailed: Boolean(profile.updateFailed), secondaryApi: profile.secondaryApi || null
+          uid: profile.uid || basic.accountId || basic.accountID || uid,
+          region: profile.region || basic.region || region,
+          name: profile.name || profile.nickname || basic.nickname || basic.name || basic.AccountName || null,
+          level: profile.level ?? basic.level ?? basic.accountLevel ?? null,
+          rank: profile.rank ?? basic.rank ?? basic.brRank ?? null,
+          rankingPoints: profile.rankingPoints ?? basic.rankingPoints ?? basic.brRankPoint ?? null,
+          csRank: profile.csRank ?? basic.csRank ?? null,
+          csRankingPoints: profile.csRankingPoints ?? basic.csRankingPoints ?? null,
+          likes: profile.likes ?? profile.liked ?? basic.liked ?? basic.likes ?? null,
+          guild: profile.guild || profile.clanName || clan.clanName || clan.name || null,
+          title: profile.title ?? basic.title ?? null,
+          maxRank: profile.maxRank ?? basic.maxRank ?? null,
+          csMaxRank: profile.csMaxRank ?? basic.csMaxRank ?? null,
+          stats,
+          modeStats: profile.modeStats ?? null,
+          detailedStats: profile.detailedStats ?? null,
+          dataSource: profile.dataSource || "4FU Free Fire backend",
+          lastUpdated: profile.lastUpdated || null,
+          updateFailed: Boolean(profile.updateFailed),
+          updateError: profile.updateError || null,
+          liveApiCalled: profile.liveApiCalled ?? null,
+          secondaryApi: profile.secondaryApi || null
         };
         const prompt = [
           "Analyze this Free Fire player profile for a gaming audience. Use only supplied facts; do not invent K/D, win rate, headshot rate, matches, kills, rank points, or achievements.",
@@ -2375,7 +2407,7 @@ export default {
           messages: [{ role: "system", content: "You are a careful Free Fire esports analyst and short-form video creative director. Never fabricate player statistics. Return valid JSON only." }, { role: "user", content: prompt }],
           max_completion_tokens: 1200, temperature: 0.2, chat_template_kwargs: { enable_thinking: false }
         });
-        const aiText = typeof ai?.choices?.[0]?.message?.content === "string" ? ai.choices[0].message.content : (ai?.response || ai?.result?.response || "");
+        const aiText = extractWorkersAIText(ai);
         let analysis;
         try { analysis = parseModelJson(aiText); } catch {
           analysis = { player_overview: "Profile retrieved. AI analysis could not be parsed.", strengths: [], improvement_areas: [], stat_readout: [], reel_concept: null, data_caveats: ["AI response was not valid JSON."] };
