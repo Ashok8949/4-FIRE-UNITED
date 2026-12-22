@@ -2161,6 +2161,21 @@ async function runAutomationPipeline(env, options = {}) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Serve FFmpeg's small ESM class-worker files from this origin. Browsers
+    // block constructing a Worker directly from the jsDelivr cross-origin URL.
+    const ffmpegAsset = url.pathname.match(/^\\/__ffmpeg\\/(worker|const|errors)\\.js$/);
+    if (request.method === "GET" && ffmpegAsset) {
+      const assetName = ffmpegAsset[1] + ".js";
+      const upstream = await fetch("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/" + assetName, {
+        cf: { cacheTtl: 86400, cacheEverything: true }
+      });
+      if (!upstream.ok) return new Response("FFmpeg worker asset unavailable", { status: 502 });
+      return new Response(upstream.body, { status: 200, headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "x-content-type-options": "nosniff"
+      }});
+    }
     if(url.pathname==="/api/admin/session"&&request.method==="POST"){
       const expected=env.ADMIN_API_TOKEN||"";
       if(!expected||(request.headers.get("authorization")||"")!=="Bearer "+expected)return json({ok:false,error:"Invalid admin token"},401);
@@ -2751,7 +2766,7 @@ async function renderFreeLocalReel(){
    // does not mean the FFmpeg core is ready.
    freeReelFfmpeg=new FFmpeg();
    freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
-   await freeReelFfmpeg.load({coreURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",wasmURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm"});
+   await freeReelFfmpeg.load({coreURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",wasmURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm",classWorkerURL:location.origin+"/__ffmpeg/worker.js"});
    if(!freeReelFfmpeg.loaded)throw new Error("FFmpeg core did not finish loading. Check CDN/network access and try again.");
   }
   const ff=freeReelFfmpeg,inputs=[];
