@@ -290,7 +290,7 @@ async function fourfuLoadData() {
         if (!title || existingTitles.has(key)) continue;
         const start = event.event_start_date || "";
         const status = String(event.event_status || "").toLowerCase();
-        const effectiveStatus = ["ongoing", "registration_open", "registration_closing_soon"].includes(status)
+        const effectiveStatus = status === "ongoing"
           ? "LIVE"
           : ["completed", "results_published"].includes(status)
             ? "ENDED"
