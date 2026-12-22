@@ -2282,9 +2282,9 @@ function renderDrafts(){
   const controls=status==="draft"?
    '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
-   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>':
+   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button></div>':
    status==="approved"?
-   '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>':
+   '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
@@ -2315,8 +2315,17 @@ el("draftCards").addEventListener("click",async e=>{
   if(action==="save")await saveDraft(id);
   else if(action==="approved"||action==="rejected")await decideDraft(id,action);
   else if(action==="schedule")await scheduleDraft(id);
+  else if(action==="media")await prepareDraftMedia(id);
  }finally{b.disabled=false}
 });
+async function prepareDraftMedia(id){
+ try{
+  const result=await api("/api/ai/drafts/"+id+"/media/generate","POST",{});
+  el("draftMessage").textContent=result.message||("Free Instagram media URL prepared for draft #"+id+". Publishing remains disabled.");
+  await loadDrafts();
+  await loadScheduledPosts();
+ }catch(e){el("draftMessage").textContent="Media preparation failed: "+e.message}
+}
 async function scheduleDraft(id){
  const field=el("schedule-"+id),value=field?.value;
  if(!value){el("draftMessage").textContent="Please choose a date and time for this post.";field?.focus();return}
