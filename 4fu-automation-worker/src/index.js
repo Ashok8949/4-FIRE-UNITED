@@ -2343,6 +2343,15 @@ button:disabled{opacity:.55;cursor:wait}
 <div class="stat"><small>APPROVED</small><strong id="approved">—</strong></div>
 <div class="stat"><small>REJECTED</small><strong id="rejected">—</strong></div>
 </div>
+<section class="panel" style="margin:18px 0;padding:20px;border:1px solid #5b3528;background:linear-gradient(120deg,#17131a,#101a27)">
+ <div class="panel-head"><div><div class="section-kicker">01 / UNIFIED CONTENT ENGINE</div><h2>4FU AUTO CONTENT CONTROL</h2><div class="muted">One click starts source discovery, AI news verification and draft queueing. Website/player intelligence modules will plug into this control next. Publishing remains approval-gated.</div></div><span class="badge">PREVIEW · SAFE MODE</span></div>
+ <div class="toolbar" style="margin-bottom:8px">
+  <button class="primary" id="runUnifiedContentButton" onclick="runUnifiedContentCycle()">⚡ RUN CONTENT CYCLE</button>
+  <button class="secondary" onclick="refreshDashboard()">↻ REFRESH STATUS</button>
+ </div>
+ <div id="unifiedContentStatus" class="muted" role="status" aria-live="polite">Ready · Nothing runs until you press the button.</div>
+ <div class="muted" style="margin-top:7px">This cycle does not publish to Instagram or send Telegram messages. It discovers gaming/news sources and queues eligible AI processing.</div>
+</section>
 <div class="toolbar">
 <input id="search" placeholder="Search news..." oninput="render()">
 <select id="filter" onchange="render()">
@@ -2508,6 +2517,25 @@ el("cards").addEventListener("click",async e=>{
  await load();
  }catch(err){el("message").textContent="Error: "+err.message;b.disabled=false}
 });
+async function runUnifiedContentCycle(){
+ const button=document.getElementById("runUnifiedContentButton"),status=document.getElementById("unifiedContentStatus");
+ if(!button||!status)return;
+ if(!authenticated){status.textContent="Connect the secure admin session first.";return}
+ button.disabled=true;button.textContent="RUNNING CONTENT CYCLE...";
+ status.textContent="Discovering sources, queueing new items and starting AI processing...";
+ try{
+  const result=await api("/api/preview/cron-test","POST",{});
+  const d=result.result||result;
+  status.textContent=(d.ok===false?"Cycle finished with issues · ":"Cycle completed · ")+
+   (d.details||("Sources checked: "+(d.discovery?.checked??"—")+" · New items: "+(d.discovery?.inserted??"—")))+
+   " · Nothing was published.";
+  await load();
+ }catch(error){
+  status.textContent="Content cycle error: "+error.message;
+ }finally{
+  button.disabled=false;button.textContent="⚡ RUN CONTENT CYCLE";
+ }
+}
 async function verifyBatch(){
  try{el("message").textContent="Running AI verification...";
  const d=await api("/api/news/verify/batch","POST",{limit:5});
