@@ -2736,7 +2736,7 @@ async function renderFreeLocalReel(){
   if(music)args.push("-map","[aout]");
   args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","30","-movflags","+faststart");
   if(music)args.push("-c:a","aac","-b:a","192k");
-  args.push("-shortest","4FU-CINEMATIC-REEL.mp4");
+  args.push("-metadata","title="+title,"-shortest","4FU-CINEMATIC-REEL.mp4");
   message.textContent="Rendering locally… keep this tab open. Large clips may take several minutes.";
   const code=await ff.exec(args);
   if(code!==0)throw new Error("FFmpeg render failed (code "+code+"). Try shorter MP4 clips.");
