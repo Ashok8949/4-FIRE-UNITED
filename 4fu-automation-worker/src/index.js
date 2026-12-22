@@ -2774,11 +2774,23 @@ function renderWebsiteIntel(scan){
  const host=el("websiteIntelResults");if(!host)return;
  if(!scan){host.innerHTML='<div class="empty">No saved website scan yet. Run a scan to begin.</div>';return}
  const r=scan.report||{},features=Array.isArray(r.detected_features)?r.detected_features:[],ideas=Array.isArray(r.reel_ideas)?r.reel_ideas:[];
+ window.latestWebsiteIntelIdeas=ideas;
  const list=(items,mapper)=>items.length?items.map(mapper).join(""):'<div class="muted">No items returned.</div>';
  host.innerHTML='<div class="card"><div class="top"><strong>WEBSITE SCAN · '+esc(scan.websiteUrl||"4FU website")+'</strong><span class="status">'+esc(scan.pageCount||0)+' pages · '+esc(scan.createdAt||"")+'</span></div><p>'+esc(r.website_summary||"")+'</p><div class="meta">Scanned pages: '+list(scan.pages||[],p=>'<a target="_blank" rel="noopener" href="'+esc(p.url)+'">'+esc(p.title||p.url)+'</a> · ')+'</div></div>'+
  '<div class="card"><h3>Detected live features ('+features.length+')</h3>'+list(features,f=>'<div class="draft-card"><strong>'+esc(f.name)+'</strong><p>'+esc(f.evidence)+'</p><div class="meta">'+esc(f.page_url||"")+' · Reel potential: '+esc(f.reel_potential||"—")+'</div></div>')+'</div>'+
- '<div class="card"><h3>Reel ideas ('+ideas.length+')</h3>'+list(ideas,(v,i)=>'<div class="draft-card"><div class="top"><strong>'+esc(v.title)+'</strong><span class="status">IDEA '+(i+1)+'</span></div><p><b>Hook:</b> '+esc(v.hook)+'</p><p><b>Outline:</b> '+esc(v.outline)+'</p><p><b>Visual:</b> '+esc(v.visual_direction)+'</p><p><b>CTA:</b> '+esc(v.cta)+'</p><div class="meta">Feature: '+esc(v.related_feature||"")+'</div></div>')+'</div>'+
+ '<div class="card"><h3>Reel ideas ('+ideas.length+')</h3>'+list(ideas,(v,i)=>'<div class="draft-card"><div class="top"><strong>'+esc(v.title)+'</strong><span class="status">IDEA '+(i+1)+'</span></div><p><b>Hook:</b> '+esc(v.hook)+'</p><p><b>Outline:</b> '+esc(v.outline)+'</p><p><b>Visual:</b> '+esc(v.visual_direction)+'</p><p><b>CTA:</b> '+esc(v.cta)+'</p><div class="meta">Feature: '+esc(v.related_feature||"")+'</div><button class="primary" type="button" style="margin-top:10px" onclick="useWebsiteReelIdea('+i+')">✦ BUILD THIS REEL IN REEL LAB</button></div>')+'</div>'+
  '<div class="card"><h3>Improvement opportunities</h3>'+list(r.improvement_ideas||[],v=>'<p>• '+esc(typeof v==="string"?v:(v.idea||v.description||JSON.stringify(v)))+'</p>')+'<h3>Scan limitations</h3>'+list(r.scan_limitations||[],v=>'<p>• '+esc(v)+'</p>')+'</div>';
+}
+function useWebsiteReelIdea(index){
+ const idea=(window.latestWebsiteIntelIdeas||[])[Number(index)];if(!idea)return;
+ const title=String(idea.title||idea.related_feature||"4FU WEBSITE FEATURE").slice(0,90);
+ const pageUrl=String(idea.page_url||"https://fire-united.web.app/");
+ window.activeWebsiteReelBrief={title,hook:idea.hook||"",outline:idea.outline||"",visual:idea.visual_direction||"",cta:idea.cta||"",feature:idea.related_feature||"",pageUrl};
+ el("reelTitle").value=title.toUpperCase();
+ el("reelAiTopic").value="WEBSITE REEL BRIEF | Feature: "+(idea.related_feature||title)+" | Page: "+pageUrl+" | Hook: "+(idea.hook||"")+" | Demonstration: "+(idea.outline||"")+" | Visual direction: "+(idea.visual_direction||"")+" | CTA: "+(idea.cta||"");
+ generateFreeReelPrompts();switchPanel("studioPanel");
+ requestAnimationFrame(()=>el("reelLabPanel")?.scrollIntoView({behavior:"smooth",block:"start"}));
+ el("reelAiMessage").textContent="Website idea loaded. Use the four real-page shot prompts below, capture the actual page and interactions, then import the exported clips. No footage has been fabricated or published.";
 }
 async function loadWebsiteIntel(){
  const status=el("websiteIntelStatus");if(!authenticated){if(status)status.textContent="Connect the secure admin session first.";return}
@@ -3036,7 +3048,13 @@ function generateFreeReelPrompts(){
  const topic=el("reelAiTopic").value.trim();
  if(!topic){el("reelAiMessage").textContent="Pehle Reel ka topic ya gameplay moment likho.";return}
  const base="Create a photorealistic, premium esports cinematic video for 4FU Free Fire. Topic: "+topic+". Vertical 9:16, 1080x1920 composition, realistic game-inspired visuals, dramatic but believable lighting, crisp subject, natural motion, professional camera movement, rich orange-red and subtle purple 4FU atmosphere. No text, no logos, no watermark, no UI, no subtitles. Keep the main subject centered with safe margins. ";
- const scenes=[
+ const websiteBrief=window.activeWebsiteReelBrief;
+ const scenes=websiteBrief?[
+  ["01 · THE HOOK","REAL WEBSITE CAPTURE · 3–5 sec. Record "+websiteBrief.pageUrl+". Begin with a controlled push-in toward the real feature. Add this editor-made hook: "+websiteBrief.hook+". Never fabricate website UI or data."],
+  ["02 · THE BUILD","REAL WEBSITE DEMO · 5–7 sec. Screen-record this actual user journey: "+websiteBrief.outline+". Use smooth cursor movement, deliberate zooms and clean cuts. Keep all names, counts and states exactly as shown live."],
+  ["03 · THE PAYOFF","FEATURE DETAIL · 4–6 sec. Show the real interaction for "+websiteBrief.feature+". Use a close-up, tasteful speed ramp and subtle 4FU accent overlays. Only add genuine relevant gameplay footage. Direction: "+websiteBrief.visual],
+  ["04 · THE OUTRO","4FU BRAND OUTRO · 3–4 sec. Finish on "+websiteBrief.pageUrl+" then transition to a 4FU end card. CTA: "+websiteBrief.cta+". Add text in the editor, not as fake website UI."]
+ ]:[
   ["01 · THE HOOK","An explosive opening establishing shot: "+base+"Start with a fast cinematic push-in, sparks and atmospheric smoke, immediate visual impact, 5–7 seconds."],
   ["02 · THE BUILD","A tense pre-fight moment: "+base+"Smooth tracking camera, controlled slow motion, subtle handheld energy, rising tension, 5–7 seconds."],
   ["03 · THE CLIMAX","The decisive action moment: "+base+"Dynamic but readable camera movement, a sharp impact beat, brief speed-ramp feeling, realistic particles, 5–8 seconds."],
@@ -3045,7 +3063,7 @@ function generateFreeReelPrompts(){
  const host=el("reelAiPromptCards");
  host.innerHTML=scenes.map((scene,index)=>'<article class="card" style="padding:12px"><div class="section-kicker">'+esc(scene[0])+'</div><p style="font-size:12px;line-height:1.6">'+esc(scene[1])+'</p><button class="secondary" type="button" data-copy-reel-prompt="'+index+'">COPY SCENE PROMPT</button></article>').join("");
  host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
- el("reelAiMessage").textContent="4 cinematic prompts ready. Generate and export your clips in YouTube Create, save them together in one folder, then use IMPORT EXPORTED AI CLIPS FOLDER. 4FU will load the clips locally for editing; no public hosting or manual URL paste is needed.";
+ el("reelAiMessage").textContent=websiteBrief?"4 website-specific shot prompts ready. Record the real site UI, export the clips, then import them into the local renderer. This creates a production plan; it does not auto-capture the browser or generate video files.":"4 cinematic prompts ready. Generate and export your clips in YouTube Create, save them together in one folder, then use IMPORT EXPORTED AI CLIPS FOLDER. 4FU will load the clips locally for editing; no public hosting or manual URL paste is needed.";
 }
 let autoReelAfterFolderImport=false;
 function startOneClickReel(){
