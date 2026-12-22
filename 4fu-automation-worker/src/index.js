@@ -2723,7 +2723,7 @@ function importReelClipFolder(){
   const videos=Array.from(picker.files||[])
    .filter(file=>file.type.startsWith("video/")||/\\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name))
    .sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
-  if(!videos.length){el("reelClipImportInfo").textContent="No video files found in that folder. Export MP4/MOV/WebM clips first.";return}
+  if(!videos.length){autoReelAfterFolderImport=false;el("reelClipImportInfo").textContent="No video files found or folder selection cancelled. Choose a folder containing MP4/MOV/WebM clips.";return}
   const selected=videos.slice(0,5),transfer=new DataTransfer();
   selected.forEach(file=>transfer.items.add(file));
   el("reelClipFiles").files=transfer.files;
@@ -2762,7 +2762,7 @@ async function renderFreeLocalReel(){
   inputs.forEach((name,i)=>filters.push("["+i+":v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p[v"+i+"]"));
   filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,eq=contrast=1.08:saturation=1.16:brightness=0.015,unsharp=5:5:0.5:3:3:0.25,fade=t=in:st=0:d=0.35[vout]");
   const musicIndex=inputs.length;
-  if(music)filters.push("["+musicIndex+":a]volume=0.78,afade=t=in:st=0:d=1,afade=t=out:st=MAX(0\,DURATION-1.5):d=1.5[aout]");
+  if(music)filters.push("["+musicIndex+":a]volume=0.78,afade=t=in:st=0:d=1[aout]");
   args.push("-filter_complex",filters.join(";"),"-map","[vout]");
   if(music)args.push("-map","[aout]");
   args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","30","-movflags","+faststart");
