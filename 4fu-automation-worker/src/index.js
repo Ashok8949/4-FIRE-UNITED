@@ -3456,7 +3456,11 @@ setInterval(()=>{
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
       });
     }
-    if (url.pathname.startsWith("/api/") && !(await requireAdmin(request, env))) {
+    const isPublicReadOnlyApi = request.method === "GET" && (
+      url.pathname === "/api/public/news" ||
+      url.pathname === "/api/tournaments"
+    );
+    if (url.pathname.startsWith("/api/") && !isPublicReadOnlyApi && !(await requireAdmin(request, env))) {
       return json({ ok: false, error: "Unauthorized" }, 401);
     }
 if (request.method === "GET" && url.pathname === "/api/meta/insights") {
