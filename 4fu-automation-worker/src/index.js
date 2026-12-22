@@ -4195,6 +4195,65 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     }
 
 
+    // Read-only Instagram account insights using the dedicated Meta System User token.
+    if (request.method === "GET" && url.pathname === "/api/instagram/insights") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const accessToken = String(env.META_SYSTEM_USER_ACCESS_TOKEN || "").trim();
+        if (!accessToken) return json({ ok: false, error: "Meta System User access token is not configured" }, 503);
+
+        const connection = await env.DB.prepare(
+          "SELECT account_id, account_username FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1"
+        ).first();
+        const accountId = String(connection?.account_id || env.META_INSTAGRAM_ACCOUNT_ID || "").trim();
+        if (!accountId) return json({ ok: false, error: "No Instagram account ID is available. Connect the Instagram account first." }, 409);
+
+        const graphUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + encodeURIComponent(accountId) + "/insights");
+        graphUrl.search = new URLSearchParams({
+          metric: "reach,profile_views,accounts_engaged,total_interactions,views",
+          period: "day",
+          metric_type: "total_value",
+          access_token: accessToken
+        }).toString();
+        const response = await fetch(graphUrl.toString(), { signal: AbortSignal.timeout(15000) });
+        const payload = await response.json();
+        if (!response.ok || payload.error) {
+          const providerCode = payload.error?.code || null;
+          const providerSubcode = payload.error?.error_subcode || null;
+          await writeLog(env, "platform.instagram.insights_failed", "Instagram account insights request failed.", { providerCode, providerSubcode });
+          return json({
+            ok: false,
+            error: "Meta could not return Instagram insights. Verify the system-user token, account assignment, permission access level, and account eligibility.",
+            providerCode,
+            providerSubcode
+          }, 502);
+        }
+
+        const metrics = (Array.isArray(payload.data) ? payload.data : []).map(item => ({
+          name: item.name,
+          title: item.title || item.name,
+          period: item.period || "day",
+          values: Array.isArray(item.values) ? item.values : [],
+          totalValue: item.total_value?.value ?? null,
+          description: item.description || ""
+        }));
+        await writeLog(env, "platform.instagram.insights_read", "Read-only Instagram account insights were fetched.", {
+          accountId,
+          metricCount: metrics.length
+        });
+        return json({
+          ok: true,
+          mode: "read_only",
+          account: { id: accountId, username: connection?.account_username || null },
+          fetchedAt: new Date().toISOString(),
+          metrics
+        });
+      } catch (error) {
+        console.error("Instagram insights request failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to fetch Instagram insights" }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/telegram/status") {
       try {
         const status = await getTelegramStatus(env);
