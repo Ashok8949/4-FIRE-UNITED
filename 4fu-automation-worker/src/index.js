@@ -2036,11 +2036,38 @@ input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px
 a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color:#9ba4b7}
 #message{margin:12px 0;color:#ffad7e;font-size:13px}
 @media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}header{padding:18px}}
+html{scroll-behavior:smooth;scroll-padding-top:110px}
+body{background:radial-gradient(ellipse at 12% -10%,#25172a 0,transparent 38%),#090b12}
+header{position:sticky;top:0;z-index:50;backdrop-filter:blur(18px);background:rgba(17,13,24,.94);padding:17px 5%;box-shadow:0 8px 28px #0005}
+main{max-width:1380px;margin:24px auto 60px}
+.workspace-nav{position:sticky;top:78px;z-index:40;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;margin:0 0 22px;background:rgba(15,20,31,.96);border:1px solid #2b3447;border-radius:14px;box-shadow:0 12px 30px #0005;backdrop-filter:blur(16px)}
+.workspace-nav button{background:transparent;color:#aeb8ca;border:1px solid transparent;padding:12px 17px;border-radius:9px}
+.workspace-nav button:hover{background:#202a3b;color:#fff}
+.workspace-nav button.active{background:linear-gradient(135deg,#ff7138,#f04b2e);color:#160d09}
+.nav-spacer{flex:1}.live-pill{font-size:11px;font-weight:800;color:#8ed7aa;border:1px solid #276447;background:#10271f;border-radius:30px;padding:8px 11px}
+.workspace-panel{display:none;scroll-margin-top:145px;animation:panelIn .18s ease}
+.workspace-panel.active{display:block}
+.panel{padding:22px!important}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.panel-head h2{margin:0 0 5px}
+.section-kicker{font-size:10px;letter-spacing:1.6px;color:#ff9a65;font-weight:900;margin-bottom:7px}
+.stat{transition:transform .18s,border-color .18s}.stat:hover{transform:translateY(-2px);border-color:#59657d}
+button:disabled{opacity:.55;cursor:wait}
+@keyframes panelIn{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(max-width:700px){.workspace-nav{top:68px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.workspace-nav button{padding:11px 5px;font-size:11px}.nav-spacer{display:none}.live-pill{grid-column:1/-1;text-align:center}header{padding:15px 18px}.panel{padding:15px!important}main{padding:0 12px}}
+
 </style>
 </head>
 <body>
 <header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
 <main>
+<nav class="workspace-nav" aria-label="Dashboard sections">
+ <button type="button" class="active" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
+ <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
+ <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
+ <span class="nav-spacer"></span><span class="live-pill">● LIVE PUBLISHING OFF</span>
+</nav>
+<section id="newsPanel" class="workspace-panel active">
 <h2>News Approval Dashboard</h2>
 <div class="muted">Review discoveries, verify news and control AI content drafts.</div>
 <div class="toolbar">
@@ -2066,8 +2093,9 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 <button class="primary" onclick="generateBatch()">GENERATE AI DRAFT</button>
 </div>
 <div id="cards" class="cards"><div class="empty">Connect admin token to begin.</div></div>
-<section class="panel" style="margin-top:28px;padding:20px">
- <div class="top" style="align-items:center"><div><h2>Scheduled Posts</h2><div class="muted">Track queued, published and failed posts. This panel is read-only; refreshing never publishes anything.</div></div><button class="secondary" onclick="loadScheduledPosts()">↻ REFRESH QUEUE</button></div>
+</section>
+<section id="publishingPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
+ <div class="panel-head"><div><div class="section-kicker">03 / PUBLISHING CONTROL</div><h2>Scheduled Posts</h2><div class="muted">Track queued, published and failed posts. This panel is read-only; refreshing never publishes anything.</div></div><button class="secondary" onclick="loadScheduledPosts()">↻ REFRESH QUEUE</button></div>
  <div class="stats" style="margin:14px 0">
   <div class="stat"><small>SCHEDULED</small><strong id="queueScheduled">—</strong></div>
   <div class="stat"><small>PUBLISHING</small><strong id="queuePublishing">—</strong></div>
@@ -2082,8 +2110,8 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
  </section>
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
-<section class="panel" style="margin-top:28px;padding:20px">
- <div class="top" style="align-items:center"><div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; nothing publishes automatically.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+<section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
+ <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; nothing publishes automatically.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
  <div class="stats" style="margin-bottom:12px">
   <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
   <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
@@ -2097,6 +2125,13 @@ a{color:#ff9a65;text-decoration:none}.empty{text-align:center;padding:45px;color
 <script>
 let key="",items=[],drafts=[],scheduledPosts=[];
 const el=id=>document.getElementById(id);
+function switchPanel(id,button){
+ document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
+ document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
+ if(id==="publishingPanel"&&key)loadScheduledPosts();
+ if(id==="studioPanel"&&key)loadDrafts();
+ if(id==="newsPanel")window.scrollTo({top:0,behavior:"smooth"});
+}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,method="GET",body){
  const r=await fetch(path,{method,headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
