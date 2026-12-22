@@ -1919,7 +1919,15 @@ input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px
 .panel{background:#111622;border:1px solid #252d3e;border-radius:13px}
 .draft-card{background:#0b101a;border:1px solid #30394c;border-radius:11px;padding:16px}
 .draft-card textarea{display:block;width:100%;min-height:82px;margin:8px 0;resize:vertical;font:inherit;line-height:1.5}
-.draft-card input[type=datetime-local]{min-width:220px}
+.draft-card input[type=datetime-local]{width:100%;min-width:0;min-height:48px;padding:12px 14px;background:#0d1421;border:1px solid #3a465d;border-radius:10px;color:#f4f6fb;color-scheme:dark;font:inherit;font-size:14px;accent-color:#ff7138;transition:border-color .2s,box-shadow .2s}
+.draft-card input[type=datetime-local]:focus{border-color:#ff8a54;box-shadow:0 0 0 3px #ff713826;outline:none}
+.schedule-box{margin-top:16px;padding:15px;background:linear-gradient(135deg,#111b2b,#101521);border:1px solid #344158;border-radius:12px}
+.schedule-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.schedule-title{font-size:13px;font-weight:800;color:#e8edf8;letter-spacing:.2px}
+.schedule-zone{font-size:11px;color:#a7b4c9;background:#202c40;border:1px solid #35435a;border-radius:20px;padding:5px 9px}
+.schedule-help{font-size:11px;color:#8997ad;margin-top:8px;line-height:1.5}
+.schedule-box .actions{margin-top:12px}
+.schedule-box .primary{min-height:44px}
 .draft-label{font-size:11px;color:#9ba7bd;font-weight:800;letter-spacing:.6px;margin-top:12px}
 .draft-card .actions{margin-top:12px}
 @media(max-width:650px){.draft-card input[type=datetime-local]{width:100%}}
@@ -2092,7 +2100,7 @@ function renderDrafts(){
    status==="approved" && d.scheduled_status?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>':
    status==="approved"?
-   '<div class="draft-label">SCHEDULE DATE & TIME (YOUR LOCAL TIME)</div><div class="actions"><input type="datetime-local" id="schedule-'+id+'"><button class="primary" onclick="scheduleDraft('+id+')">SCHEDULE POST</button></div>':
+   '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device\'s local time zone.</div><div class="actions"><button class="primary" onclick="scheduleDraft('+id+')">SCHEDULE POST ↗</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
@@ -2111,9 +2119,17 @@ async function decideDraft(id,decision){
  try{const d=await api("/api/ai/drafts/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});el("draftMessage").textContent=d.message||("Draft #"+id+" "+decision+".");await loadDrafts()}
  catch(e){el("draftMessage").textContent="Draft decision failed: "+e.message}
 }
+function minLocalDateTime(){
+ const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);
+}
 async function scheduleDraft(id){
- const value=el("schedule-"+id)?.value;if(!value){el("draftMessage").textContent="Select a future date and time.";return}
- try{const d=await api("/api/schedule","POST",{draftId:id,scheduledAt:new Date(value).toISOString()});el("draftMessage").textContent=d.message||("Draft #"+id+" scheduled.");await loadDrafts()}
+ const field=el("schedule-"+id),value=field?.value;
+ if(!value){el("draftMessage").textContent="Please choose a date and time for this post.";field?.focus();return}
+ const scheduledDate=new Date(value);
+ if(Number.isNaN(scheduledDate.getTime())||scheduledDate.getTime()<=Date.now()){
+  el("draftMessage").textContent="Please choose a future date and time.";field?.focus();return;
+ }
+ try{const d=await api("/api/schedule","POST",{draftId:id,scheduledAt:scheduledDate.toISOString()});el("draftMessage").textContent=d.message||("Draft #"+id+" scheduled.");await loadDrafts()}
  catch(e){el("draftMessage").textContent="Scheduling failed: "+e.message}
 }
 </script>
