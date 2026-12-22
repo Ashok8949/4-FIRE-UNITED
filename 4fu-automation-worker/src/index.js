@@ -2144,7 +2144,12 @@ async function loadScheduledPosts(){
   el("queuePublished").textContent=count("published");
   el("queueFailed").textContent=count("failed");
   renderScheduledPosts();
-  el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view.";
+  let dryRunText="";
+  try{
+   const check=await api("/api/scheduled-posts/dry-run");
+   dryRunText=" · Due now: "+Number(check.due||0)+" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
+  }catch(e){dryRunText=" · Dry-run check unavailable: "+e.message}
+  el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view."+dryRunText;
  }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
 }
 function renderScheduledPosts(){
