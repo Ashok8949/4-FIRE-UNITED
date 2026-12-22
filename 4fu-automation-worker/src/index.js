@@ -2371,8 +2371,9 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
    <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
-   <p class="muted" style="margin:8px 0">Render directly on your PC in the browser. 9:16 vertical · 1080×1920 · 30 FPS · MP4. No Shotstack account or API key.</p>
-   <button class="primary" id="queueReelButton" onclick="renderFreeLocalReel()">⚡ RENDER FREE PROFESSIONAL REEL</button>
+   <p class="muted" style="margin:8px 0">One-click assembly on your PC: choose a folder of your recorded/exported gameplay clips once, then 4FU automatically loads, grades, joins and renders a vertical MP4. No paid render API.</p>
+   <button class="primary" id="autoReelButton" onclick="startOneClickReel()">⚡ AUTO-CREATE 4FU REEL</button>
+   <button class="secondary" id="queueReelButton" onclick="renderFreeLocalReel()" style="margin-left:8px">RENDER SELECTED CLIPS</button>
    <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Choose your clips and music, then start the local render. First run downloads the FFmpeg engine (~30 MB).</div>
    <progress id="reelRenderProgress" value="0" max="100" style="width:100%;height:10px;margin-top:10px;display:none"></progress>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
@@ -2702,6 +2703,17 @@ function generateFreeReelPrompts(){
  host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
  el("reelAiMessage").textContent="4 cinematic prompts ready. Generate and export your clips in YouTube Create, save them together in one folder, then use IMPORT EXPORTED AI CLIPS FOLDER. 4FU will load the clips locally for editing; no public hosting or manual URL paste is needed.";
 }
+let autoReelAfterFolderImport=false;
+function startOneClickReel(){
+ const topic=el("reelAiTopic").value.trim()||"4FU Free Fire ranked gameplay highlights, clutch moments and squad victory";
+ el("reelAiTopic").value=topic;
+ generateFreeReelPrompts();
+ const files=Array.from(el("reelClipFiles").files||[]);
+ if(files.length){el("reelRenderMessage").textContent="Auto workflow started: using "+files.length+" selected clip(s).";renderFreeLocalReel();return}
+ autoReelAfterFolderImport=true;
+ el("reelRenderMessage").textContent="Choose the folder containing your gameplay/video clips. 4FU will import up to 5 clips and start rendering automatically.";
+ importReelClipFolder();
+}
 function importReelClipFolder(){
  const picker=el("reelClipFolder");
  if(!picker)return;
@@ -2715,7 +2727,8 @@ function importReelClipFolder(){
   selected.forEach(file=>transfer.items.add(file));
   el("reelClipFiles").files=transfer.files;
   el("reelClipImportInfo").textContent=selected.length+" clip(s) imported locally"+(videos.length>5?" (first 5 selected by filename).":".")+" Total folder videos: "+videos.length+".";
-  el("reelRenderMessage").textContent="AI clips loaded. Add licensed music if needed, then render your 4FU Reel.";
+  el("reelRenderMessage").textContent="Clips loaded. Starting the automatic 4FU render…";
+  if(autoReelAfterFolderImport){autoReelAfterFolderImport=false;renderFreeLocalReel();}
  };
  picker.click();
 }
