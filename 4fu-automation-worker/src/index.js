@@ -2251,12 +2251,12 @@ async function scanFourFuWebsite(env) {
       const evidence = [];
       const patterns = [
         /(?:loading|fetching|please wait|no clips|highlights|tournament|montage|funny|player|roster|challenge|solo|duo|squad|statistics|world explorer)/gi,
-        /(?:\\$\\{[^}]{1,100}\\}|\\[object Object\\])/g,
-        /(?:fetch\\s*\\(\\s*["'][^"']+|https?:\\/\\/[^"'\\s]+|\\/api\\/[a-z0-9_\\/-]+)/gi
+        /(?:\$\{[^}]{1,100}\}|\[object Object\])/g,
+        /(?:fetch\s*\(\s*["'][^"']+|https?:\/\/[^"'\s]+|\/api\/[a-z0-9_\/-]+)/gi
       ];
       for (const pattern of patterns) {
         for (const match of source.matchAll(pattern)) {
-          const value = String(match[0] || "").replace(/\\s+/g, " ").slice(0, 180);
+          const value = String(match[0] || "").replace(/\s+/g, " ").slice(0, 180);
           if (value && !evidence.includes(value)) evidence.push(value);
           if (evidence.length >= 28) break;
         }
