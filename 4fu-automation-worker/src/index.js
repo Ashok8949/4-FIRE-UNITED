@@ -2655,7 +2655,7 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="reel-form-grid">
    <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
    <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><input id="reelClipFolder" type="file" accept="video/*" multiple webkitdirectory directory style="display:none"><button class="secondary" type="button" onclick="importReelClipFolder()">📂 IMPORT EXPORTED AI CLIPS FOLDER</button><small id="reelClipImportInfo" style="display:block;margin-top:7px">Export clips from YouTube Create into one folder, then import that folder here. 1–5 video files are selected automatically by filename order. Files stay local.</small></div>
-   <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Use music you own or are licensed to use. Original clip audio will be muted in this free renderer.</small></div>
+   <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Optional: add your own licensed track. If left empty, 4FU creates an original electronic backing track automatically. Original clip audio is muted.</small></div>
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(80,170,255,.32);border-radius:14px;background:rgba(40,120,220,.055)">
    <div class="section-kicker">REAL WEBSITE CAPTURE · USER-AUTHORIZED</div>
@@ -2669,10 +2669,10 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
    <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
-   <p class="muted" style="margin:8px 0">Local cinematic assembly on your PC: imports up to five real clips, adds a restrained camera drift, 4FU orange grade, crisp detail, frame accents and processed music, then renders a vertical MP4. No paid render API. You still choose the footage and music.</p>
+   <p class="muted" style="margin:8px 0">Record the real 4FU website tab, then render a vertical MP4 locally. If you do not upload music, 4FU creates an original electronic backing track in your browser. Website tab selection still requires your permission.</p>
    <button class="primary" id="autoReelButton" onclick="startOneClickReel()">⚡ AUTO-CREATE 4FU REEL</button>
    <button class="secondary" id="queueReelButton" onclick="renderFreeLocalReel()" style="margin-left:8px">RENDER SELECTED CLIPS</button>
-   <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Choose your clips and music, then start the local render. First run downloads the FFmpeg engine (~30 MB).</div>
+   <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Click AUTO-CREATE to record the real 4FU website. Choose its tab in the browser permission picker, then press STOP + ADD CLIP. An original soundtrack is generated automatically.</div>
    <progress id="reelRenderProgress" value="0" max="100" style="width:100%;height:10px;margin-top:10px;display:none"></progress>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
    <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
@@ -3107,7 +3107,7 @@ async function startWebsiteReelCapture(){
     Array.from(input.files||[]).slice(-4).forEach(existing=>transfer.items.add(existing));
     transfer.items.add(file);input.files=transfer.files;
     const info=el("reelClipImportInfo");if(info)info.textContent="Website capture added · "+Math.round(blob.size/1024/1024)+" MB · "+input.files.length+" total clip(s).";
-    if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";
+    if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";\n    if(autoRenderAfterWebsiteCapture){autoRenderAfterWebsiteCapture=false;el("reelRenderMessage").textContent="Website clip captured. Building your 4FU Reel with original soundtrack…";renderFreeLocalReel();}
    }else if(status)status.textContent="No video data was captured. Try recording the selected tab again.";
    if(websiteReelStream)websiteReelStream.getTracks().forEach(track=>track.stop());
    websiteReelStream=null;websiteReelRecorder=null;websiteReelChunks=[];
@@ -3134,10 +3134,11 @@ function startOneClickReel(){
  el("reelAiTopic").value=topic;
  generateFreeReelPrompts();
  const files=Array.from(el("reelClipFiles").files||[]);
- if(files.length){el("reelRenderMessage").textContent="Auto workflow started: using "+files.length+" selected clip(s).";renderFreeLocalReel();return}
- autoReelAfterFolderImport=true;
- el("reelRenderMessage").textContent="Choose the folder containing your gameplay/video clips. 4FU will import up to 5 clips and start rendering automatically.";
- importReelClipFolder();
+ if(files.length){el("reelRenderMessage").textContent="Auto workflow started: using "+files.length+" clip(s) and an original 4FU soundtrack.";renderFreeLocalReel();return}
+ autoRenderAfterWebsiteCapture=true;
+ el("reelRenderMessage").textContent="Starting real 4FU website capture. In the browser picker, choose the 4FU website tab and enable tab sharing. After recording, press STOP + ADD CLIP; rendering will start automatically with original music.";
+ openWebsiteForReelCapture();
+ startWebsiteReelCapture();
 }
 function importReelClipFolder(){
  const picker=el("reelClipFolder");
@@ -3158,12 +3159,28 @@ function importReelClipFolder(){
  picker.click();
 }
 let freeReelFfmpeg=null,freeReelOutputUrl="";
+async function createOriginalReelMusic(){
+ const rate=22050,duration=42,Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!Offline)throw new Error("This browser cannot create the built-in soundtrack.");
+ const ctx=new Offline(2,rate*duration,rate),master=ctx.createGain();master.gain.value=0.20;master.connect(ctx.destination);
+ const bpm=112,beat=60/bpm;
+ for(let t=0;t<duration;t+=beat){
+  const kick=ctx.createOscillator(),kg=ctx.createGain();kick.type="sine";kick.frequency.setValueAtTime(115,t);kick.frequency.exponentialRampToValueAtTime(42,t+0.13);kg.gain.setValueAtTime(0.0001,t);kg.gain.exponentialRampToValueAtTime(0.8,t+0.008);kg.gain.exponentialRampToValueAtTime(0.0001,t+0.19);kick.connect(kg);kg.connect(master);kick.start(t);kick.stop(t+0.2);
+  if(Math.round(t/beat)%2===1){const bass=ctx.createOscillator(),bg=ctx.createGain();bass.type="sawtooth";bass.frequency.value=[55,65.41,73.42,49][Math.floor(t/(beat*4))%4];bg.gain.setValueAtTime(0.0001,t);bg.gain.linearRampToValueAtTime(0.11,t+0.025);bg.gain.exponentialRampToValueAtTime(0.0001,t+beat*0.82);bass.connect(bg);bg.connect(master);bass.start(t);bass.stop(t+beat*0.85);}
+  if(Math.round(t/beat)%2===1){const hat=ctx.createOscillator(),hg=ctx.createGain();hat.type="square";hat.frequency.value=7200;hg.gain.setValueAtTime(0.0001,t);hg.gain.linearRampToValueAtTime(0.025,t+0.002);hg.gain.exponentialRampToValueAtTime(0.0001,t+0.045);hat.connect(hg);hg.connect(master);hat.start(t);hat.stop(t+0.05);}
+ }
+ const rendered=await ctx.startRendering(),channels=[rendered.getChannelData(0),rendered.getChannelData(1)],samples=rendered.length,buffer=new ArrayBuffer(44+samples*4),view=new DataView(buffer);
+ const write=(offset,str)=>{for(let i=0;i<str.length;i++)view.setUint8(offset+i,str.charCodeAt(i));};
+ write(0,"RIFF");view.setUint32(4,36+samples*4,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,2,true);view.setUint32(24,rate,true);view.setUint32(28,rate*4,true);view.setUint16(32,4,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,samples*4,true);
+ let offset=44;for(let i=0;i<samples;i++){for(let ch=0;ch<2;ch++){const v=Math.max(-1,Math.min(1,channels[ch][i]));view.setInt16(offset,v<0?v*32768:v*32767,true);offset+=2;}}
+ return new File([buffer],"4FU-ORIGINAL-BEAT.wav",{type:"audio/wav"});
+}
 async function renderFreeLocalReel(){
- const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]),music=el("reelMusicFile").files?.[0],title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
+ const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]);let music=el("reelMusicFile").files?.[0];const title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
  const message=el("reelRenderMessage"),progress=el("reelRenderProgress"),download=el("reelDownloadLink");
- if(!files.length){message.textContent="Select at least one video clip from your PC.";return}
+ if(!files.length){message.textContent="No footage yet. Use AUTO-CREATE 4FU REEL to record the real 4FU website.";return}
  if(files.length>5){message.textContent="Select maximum 5 clips per Reel.";return}
- const total=files.reduce((sum,file)=>sum+(file.size||0),0)+(music?.size||0);
+ if(!music){message.textContent="Creating an original 4FU electronic backing track…";music=await createOriginalReelMusic();}\n const total=files.reduce((sum,file)=>sum+(file.size||0),0)+(music?.size||0);
  if(total>450*1024*1024){message.textContent="Selected files exceed 450 MB. Use shorter/smaller clips.";return}
  if(button)button.disabled=true;download.style.display="none";progress.style.display="block";progress.value=0;
  try{
