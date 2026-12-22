@@ -3193,7 +3193,9 @@ async function renderFreeLocalReel(){
    // does not mean the FFmpeg core is ready.
    freeReelFfmpeg=new FFmpeg();
    freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
-   // The FFmpeg class worker is an ES module. Its fallback uses dynamic import(),\n   // which requires the ESM core build (the UMD build has no ESM default export).\n   const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+   // The FFmpeg class worker is an ES module. Its fallback uses dynamic import(),
+   // which requires the ESM core build (the UMD build has no ESM default export).
+   const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
    const fetchCoreAsset=async(url,type)=>{
     const response=await fetch(url,{mode:"cors",cache:"force-cache"});
     if(!response.ok)throw new Error("FFmpeg asset download failed ("+response.status+"): "+url.split("/").pop());
