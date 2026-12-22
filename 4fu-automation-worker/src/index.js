@@ -3085,6 +3085,37 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/scheduled-posts/dry-run") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const now = new Date().toISOString();
+        const due = await env.DB.prepare(
+          "SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at, s.status, d.title, d.status AS draft_status FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id WHERE s.status = 'scheduled' AND s.scheduled_at <= ? ORDER BY s.scheduled_at ASC LIMIT 5"
+        ).bind(now).all();
+        const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true";
+        return json({
+          ok: true,
+          mode: "read_only_dry_run",
+          checkedAt: now,
+          due: (due.results || []).length,
+          livePublishingEnabled: liveEnabled,
+          actionTaken: "none",
+          posts: (due.results || []).map(row => ({
+            scheduledPostId: row.scheduled_post_id,
+            draftId: row.draft_id,
+            title: row.title,
+            platform: row.platform,
+            scheduledAt: row.scheduled_at,
+            status: row.status,
+            draftStatus: row.draft_status
+          }))
+        });
+      } catch (error) {
+        console.error("4FU scheduled-post dry run failed:", error);
+        return json({ ok: false, error: "Unable to inspect due scheduled posts" }, 500);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/discover") {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       const startedAt = new Date().toISOString();
