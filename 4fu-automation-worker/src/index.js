@@ -2163,7 +2163,7 @@ export default {
     const url = new URL(request.url);
     // Serve FFmpeg's small ESM class-worker files from this origin. Browsers
     // block constructing a Worker directly from the jsDelivr cross-origin URL.
-    const ffmpegAsset = url.pathname.match(/^\\/__ffmpeg\\/(worker|const|errors)\\.js$/);
+    const ffmpegAsset = url.pathname.match(/^\/__ffmpeg\/(worker|const|errors)\.js$/);
     if (request.method === "GET" && ffmpegAsset) {
       const assetName = ffmpegAsset[1] + ".js";
       const upstream = await fetch("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/" + assetName, {
