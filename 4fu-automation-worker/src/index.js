@@ -2721,7 +2721,7 @@ function importReelClipFolder(){
  picker.value="";
  picker.onchange=()=>{
   const videos=Array.from(picker.files||[])
-   .filter(file=>file.type.startsWith("video/")||/\\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name))
+   .filter(file=>file.type.startsWith("video/")||/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name))
    .sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
   if(!videos.length){autoReelAfterFolderImport=false;el("reelClipImportInfo").textContent="No video files found or folder selection cancelled. Choose a folder containing MP4/MOV/WebM clips.";return}
   const selected=videos.slice(0,5),transfer=new DataTransfer();
