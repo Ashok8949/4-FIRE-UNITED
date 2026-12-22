@@ -2377,6 +2377,7 @@ button:disabled{opacity:.55;cursor:wait}
    <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Choose your clips and music, then start the local render. First run downloads the FFmpeg engine (~30 MB).</div>
    <progress id="reelRenderProgress" value="0" max="100" style="width:100%;height:10px;margin-top:10px;display:none"></progress>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
+   <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.25);border-radius:14px">
     <label class="draft-label" for="reelAiTopic">FREE AI SCENE PROMPT LAB · YOUTUBE CREATE</label>
@@ -2754,12 +2755,12 @@ async function renderFreeLocalReel(){
    const file=files[i],ext=(file.name.split(".").pop()||"mp4").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp4",name="clip_"+i+"."+ext;
    await ff.writeFile(name,new Uint8Array(await file.arrayBuffer()));inputs.push(name);
   }
-  const args=[];
+  const args=["-y"];
   inputs.forEach(name=>args.push("-i",name));
   if(music){const ext=(music.name.split(".").pop()||"mp3").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp3";await ff.writeFile("music."+ext,new Uint8Array(await music.arrayBuffer()));args.push("-stream_loop","-1","-i","music."+ext);}
   const filters=[];
   inputs.forEach((name,i)=>filters.push("["+i+":v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p[v"+i+"]"));
-  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,eq=contrast=1.06:saturation=1.12:brightness=0.01,unsharp=5:5:0.45:3:3:0.2,fade=t=in:st=0:d=0.35,fade=t=out:st=MAX(0\,DURATION-0.45):d=0.45[vout]");
+  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,eq=contrast=1.08:saturation=1.16:brightness=0.015,unsharp=5:5:0.5:3:3:0.25,fade=t=in:st=0:d=0.35[vout]");
   const musicIndex=inputs.length;
   if(music)filters.push("["+musicIndex+":a]volume=0.78,afade=t=in:st=0:d=1,afade=t=out:st=MAX(0\,DURATION-1.5):d=1.5[aout]");
   args.push("-filter_complex",filters.join(";"),"-map","[vout]");
@@ -2773,7 +2774,8 @@ async function renderFreeLocalReel(){
   const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4"),blob=new Blob([data.buffer],{type:"video/mp4"});
   if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
   freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
-  message.textContent="Render complete ✓ MP4 created on your PC. Preview it and download below. Nothing was uploaded or published.";
+  const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
+  message.textContent="Render complete ✓ Preview the finished 9:16 MP4 below, then download it. Nothing was uploaded or published.";
   progress.value=100;
  }catch(error){message.textContent="Local render error: "+String(error?.message||error).slice(0,260)+" · Try Chrome/Edge and smaller MP4 clips."}
  finally{if(button)button.disabled=false}
