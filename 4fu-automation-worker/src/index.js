@@ -2476,7 +2476,8 @@ function renderDrafts(){
    '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
-   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+controls+'</article>';
+   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+
+   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 1080 × 1080</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:cover;border-radius:9px;border:1px solid #34394b"><div class="meta" style="margin-top:8px"><a href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a></div></div>':'')+controls+'</article>';
  }).join("");
 }
 async function saveDraft(id){
@@ -3202,7 +3203,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       try {
         const result = await env.DB.prepare(
           `SELECT d.id, d.approval_id, d.platform, d.language, d.title, d.caption, d.hashtags,
-                  d.source_url, d.model, d.status, d.created_at, d.updated_at,
+                  d.source_url, d.model, d.status, d.media_url, d.created_at, d.updated_at,
                   sp.status AS scheduled_status, sp.scheduled_at
            FROM ai_content_drafts d
            LEFT JOIN scheduled_posts sp ON sp.draft_id = d.id
