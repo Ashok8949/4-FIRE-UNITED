@@ -2486,7 +2486,7 @@ function renderDrafts(){
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
    (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+
-   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:cover;border-radius:9px;border:1px solid #34394b"><div class="meta" style="margin-top:8px"><a href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a></div></div>':'')+controls+'</article>';
+   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:cover;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button></div></div>':'')+controls+'</article>';
  }).join("");
 }
 async function saveDraft(id){
@@ -3710,6 +3710,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
         const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
         mediaUrl.searchParams.set("sig", signature);
+        mediaUrl.searchParams.set("v", String(Date.now())); // Cache-bust regenerated media.
         const updated = await env.DB.prepare("UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'")
           .bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
         if ((updated.meta?.changes ?? 0) !== 1) return json({ ok: false, error: "Draft changed before media could be attached" }, 409);
