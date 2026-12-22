@@ -2366,7 +2366,7 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
    <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
-   <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><small>Select 1–5 clips from your device. Files stay in your browser; no upload.</small></div>
+   <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><input id="reelClipFolder" type="file" accept="video/*" multiple webkitdirectory directory style="display:none"><button class="secondary" type="button" onclick="importReelClipFolder()">📂 IMPORT EXPORTED AI CLIPS FOLDER</button><small id="reelClipImportInfo" style="display:block;margin-top:7px">Export clips from YouTube Create into one folder, then import that folder here. 1–5 video files are selected automatically by filename order. Files stay local.</small></div>
    <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Use music you own or are licensed to use. Original clip audio will be muted in this free renderer.</small></div>
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
@@ -2700,7 +2700,24 @@ function generateFreeReelPrompts(){
  const host=el("reelAiPromptCards");
  host.innerHTML=scenes.map((scene,index)=>'<article class="card" style="padding:12px"><div class="section-kicker">'+esc(scene[0])+'</div><p style="font-size:12px;line-height:1.6">'+esc(scene[1])+'</p><button class="secondary" type="button" data-copy-reel-prompt="'+index+'">COPY SCENE PROMPT</button></article>').join("");
  host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
- el("reelAiMessage").textContent="4 cinematic prompts ready. Copy each prompt into YouTube Create and generate vertical clips. Export them, host the MP4 files on a public HTTPS location you control, then paste the links into VIDEO CLIPS.";
+ el("reelAiMessage").textContent="4 cinematic prompts ready. Generate and export your clips in YouTube Create, save them together in one folder, then use IMPORT EXPORTED AI CLIPS FOLDER. 4FU will load the clips locally for editing; no public hosting or manual URL paste is needed.";
+}
+function importReelClipFolder(){
+ const picker=el("reelClipFolder");
+ if(!picker)return;
+ picker.value="";
+ picker.onchange=()=>{
+  const videos=Array.from(picker.files||[])
+   .filter(file=>file.type.startsWith("video/")||/\\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name))
+   .sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
+  if(!videos.length){el("reelClipImportInfo").textContent="No video files found in that folder. Export MP4/MOV/WebM clips first.";return}
+  const selected=videos.slice(0,5),transfer=new DataTransfer();
+  selected.forEach(file=>transfer.items.add(file));
+  el("reelClipFiles").files=transfer.files;
+  el("reelClipImportInfo").textContent=selected.length+" clip(s) imported locally"+(videos.length>5+" (first 5 selected by filename).":".")+" Total folder videos: "+videos.length+".";
+  el("reelRenderMessage").textContent="AI clips loaded. Add licensed music if needed, then render your 4FU Reel.";
+ };
+ picker.click();
 }
 let freeReelFfmpeg=null,freeReelOutputUrl="";
 async function renderFreeLocalReel(){
