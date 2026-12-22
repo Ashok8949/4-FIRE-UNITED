@@ -2148,6 +2148,11 @@ async function loadScheduledPosts(){
   try{
    const check=await api("/api/scheduled-posts/dry-run");
    dryRunText=" · Due now: "+Number(check.due||0)+" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
+   const readiness=await api("/api/scheduled-posts/readiness");
+   const checks=readiness.checks||{};
+   const passed=Object.values(checks).filter(Boolean).length;
+   const total=Object.keys(checks).length;
+   dryRunText+=" · Instagram readiness: "+passed+"/"+total+" checks passed · "+(readiness.readyToPublish?"READY":"BLOCKED")+" · Live mode unchanged";
   }catch(e){dryRunText=" · Dry-run check unavailable: "+e.message}
   el("queueMessage").textContent="Queue loaded · "+scheduledPosts.length+" posts · Read-only status view."+dryRunText;
  }catch(e){el("queueMessage").textContent="Queue loading error: "+e.message}
@@ -3118,6 +3123,51 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       } catch (error) {
         console.error("4FU scheduled-post dry run failed:", error);
         return json({ ok: false, error: "Unable to inspect due scheduled posts" }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/scheduled-posts/readiness") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const post = await env.DB.prepare(
+          `SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.status,
+                  d.status AS draft_status, d.media_url, d.media_type,
+                  p.account_id, p.token_ciphertext, p.token_iv
+           FROM scheduled_posts s
+           LEFT JOIN ai_content_drafts d ON d.id = s.draft_id
+           LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected'
+           WHERE s.status = 'scheduled' AND lower(s.platform) = 'instagram'
+           ORDER BY s.scheduled_at ASC LIMIT 1`
+        ).first();
+        const connected = Boolean(post && post.account_id && post.token_ciphertext && post.token_iv);
+        const mediaUrlValid = Boolean(post && post.media_url && validatePublicMediaUrl(post.media_url));
+        const mediaType = String(post?.media_type || "IMAGE").toUpperCase();
+        const mediaTypeValid = ["IMAGE", "REELS"].includes(mediaType);
+        const draftApproved = post?.draft_status === "approved";
+        const encryptionConfigured = Boolean(env.TOKEN_ENCRYPTION_KEY);
+        const checks = {
+          instagramAccountConnected: connected,
+          encryptedAccessTokenPresent: connected,
+          tokenEncryptionKeyConfigured: encryptionConfigured,
+          draftApproved,
+          publicHttpsMediaUrlPresent: mediaUrlValid,
+          supportedMediaType: mediaTypeValid
+        };
+        const ready = Boolean(post && Object.values(checks).every(Boolean));
+        return json({
+          ok: true,
+          mode: "read_only_readiness_check",
+          actionTaken: "none",
+          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true",
+          scheduledPostId: post?.scheduled_post_id ?? null,
+          draftId: post?.draft_id ?? null,
+          checks,
+          readyToPublish: ready,
+          blockers: Object.entries(checks).filter(([, value]) => !value).map(([name]) => name)
+        });
+      } catch (error) {
+        console.error("4FU Instagram readiness check failed:", error);
+        return json({ ok: false, error: "Unable to inspect Instagram publishing readiness" }, 500);
       }
     }
 
