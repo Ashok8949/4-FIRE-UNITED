@@ -1406,6 +1406,35 @@ async function handleMetaCallback(request, env) {
 }
 
 
+
+async function signInstagramMediaDraft(draftId, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(secret)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("4fu-instagram-media:" + String(draftId)));
+  return [...new Uint8Array(signature)].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+function constantTimeTextEqual(left, right) {
+  const a = String(left || ""), b = String(right || "");
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index++) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  return difference === 0;
+}
+async function generateInstagramImageBytes(env, draft) {
+  const prompt = [
+    "Create a polished square 1:1 social media image for a Free Fire gaming community post.",
+    "Use the subject and meaning of this post as the visual brief:",
+    "Title: " + String(draft.title || "").slice(0, 250),
+    "Caption: " + String(draft.caption || "").slice(0, 1200),
+    "Visual direction: premium esports poster, dramatic cinematic lighting, vivid orange and purple energy, dynamic original battle-royale-inspired game characters, crisp details, professional composition, strong central subject, clean background.",
+    "Make the scene original. Do not reproduce copyrighted game characters, official logos, watermarks, UI screenshots, or legible text. Leave uncluttered negative space for later branding.",
+    "The image must communicate the post topic, not a generic unrelated gaming scene."
+  ].join("\n").slice(0, 2048);
+  const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+  if (!generated || typeof generated.image !== "string" || !generated.image) throw new Error("Image model returned no image data");
+  const binary = atob(generated.image);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
 function validatePublicMediaUrl(value) {
   try {
     const url = new URL(String(value || ""));
@@ -1928,6 +1957,31 @@ async function runAutomationPipeline(env, options = {}) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Signed public media endpoint: generates an image on demand without paid object storage.
+    const publicInstagramMedia = url.pathname.match(/^\/media\/instagram\/(\d+)\.jpg$/);
+    if (request.method === "GET" && publicInstagramMedia) {
+      const draftId = Number(publicInstagramMedia[1]);
+      const suppliedSignature = url.searchParams.get("sig") || "";
+      if (!Number.isSafeInteger(draftId) || draftId < 1 || !env.TOKEN_ENCRYPTION_KEY) return new Response("Not found", { status: 404 });
+      const expectedSignature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
+      if (!constantTimeTextEqual(suppliedSignature, expectedSignature)) return new Response("Not found", { status: 404 });
+      try {
+        const draft = await env.DB.prepare("SELECT id, platform, title, caption, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return new Response("Not found", { status: 404 });
+        if (!env.AI || typeof env.AI.run !== "function") return new Response("Media generation unavailable", { status: 503 });
+        const bytes = await generateInstagramImageBytes(env, draft);
+        return new Response(bytes, { status: 200, headers: {
+          "content-type": "image/jpeg",
+          "cache-control": "public, max-age=86400, s-maxage=86400",
+          "x-content-type-options": "nosniff",
+          "x-robots-tag": "noindex, nofollow"
+        }});
+      } catch (error) {
+        console.error("4FU public Instagram media generation failed:", String(error?.message || error).slice(0, 250));
+        return new Response("Media generation failed", { status: 502 });
+      }
+    }
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json({
@@ -3397,6 +3451,31 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           error: diagnostic
         });
         return json({ ok: false, error: "AI image generation failed", diagnostic }, 502);
+      }
+    }
+
+    const generateMediaDraft = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/media\/generate$/);
+    if (request.method === "POST" && generateMediaDraft) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const draftId = Number(generateMediaDraft[1]);
+        if (!Number.isSafeInteger(draftId) || draftId < 1) return json({ ok: false, error: "Invalid draft ID" }, 400);
+        if (!env.TOKEN_ENCRYPTION_KEY) return json({ ok: false, error: "Token encryption key is not configured" }, 503);
+        if (!env.AI || typeof env.AI.run !== "function") return json({ ok: false, error: "Workers AI binding is not configured" }, 503);
+        const draft = await env.DB.prepare("SELECT id, platform, title, caption, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
+        if (draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can receive generated media" }, 409);
+        const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
+        const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+        mediaUrl.searchParams.set("sig", signature);
+        const updated = await env.DB.prepare("UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'")
+          .bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
+        if ((updated.meta?.changes ?? 0) !== 1) return json({ ok: false, error: "Draft changed before media could be attached" }, 409);
+        await writeLog(env, "ai.draft.media_generated_url", "Signed on-demand Instagram media URL attached. No live publishing was started.", { draftId, mediaType: "IMAGE" });
+        return json({ ok: true, draftId, mediaType: "IMAGE", mediaUrl: mediaUrl.toString(), message: "Signed public media URL saved. Instagram publishing remains disabled." });
+      } catch (error) {
+        console.error("4FU Instagram media URL setup failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to prepare generated Instagram media URL" }, 500);
       }
     }
 
