@@ -2743,12 +2743,16 @@ async function renderFreeLocalReel(){
  if(total>450*1024*1024){message.textContent="Selected files exceed 450 MB. Use shorter/smaller clips.";return}
  if(button)button.disabled=true;download.style.display="none";progress.style.display="block";progress.value=0;
  try{
-  if(!freeReelFfmpeg){
+  if(!freeReelFfmpeg || !freeReelFfmpeg.loaded){
    message.textContent="Loading free FFmpeg engine from CDN… first run may take a little time.";
    const mod=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js");
-   const {FFmpeg}=mod;freeReelFfmpeg=new FFmpeg();
+   const {FFmpeg}=mod;
+   // Recreate an engine after any interrupted/failed load; a non-null instance
+   // does not mean the FFmpeg core is ready.
+   freeReelFfmpeg=new FFmpeg();
    freeReelFfmpeg.on("progress",event=>{progress.value=Math.max(0,Math.min(100,Math.round((event.progress||0)*100)));message.textContent="Rendering locally on your PC… "+progress.value+"%";});
    await freeReelFfmpeg.load({coreURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",wasmURL:"https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm"});
+   if(!freeReelFfmpeg.loaded)throw new Error("FFmpeg core did not finish loading. Check CDN/network access and try again.");
   }
   const ff=freeReelFfmpeg,inputs=[];
   for(let i=0;i<files.length;i++){
