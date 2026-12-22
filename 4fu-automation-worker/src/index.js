@@ -3107,7 +3107,8 @@ async function startWebsiteReelCapture(){
     Array.from(input.files||[]).slice(-4).forEach(existing=>transfer.items.add(existing));
     transfer.items.add(file);input.files=transfer.files;
     const info=el("reelClipImportInfo");if(info)info.textContent="Website capture added · "+Math.round(blob.size/1024/1024)+" MB · "+input.files.length+" total clip(s).";
-    if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";\n    if(autoRenderAfterWebsiteCapture){autoRenderAfterWebsiteCapture=false;el("reelRenderMessage").textContent="Website clip captured. Building your 4FU Reel with original soundtrack…";renderFreeLocalReel();}
+    if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";
+    if(autoRenderAfterWebsiteCapture){autoRenderAfterWebsiteCapture=false;el("reelRenderMessage").textContent="Website clip captured. Building your 4FU Reel with original soundtrack…";renderFreeLocalReel();}
    }else if(status)status.textContent="No video data was captured. Try recording the selected tab again.";
    if(websiteReelStream)websiteReelStream.getTracks().forEach(track=>track.stop());
    websiteReelStream=null;websiteReelRecorder=null;websiteReelChunks=[];
@@ -3128,7 +3129,7 @@ function stopWebsiteReelCapture(){
  const status=el("websiteCaptureStatus");if(status)status.textContent="Finalizing recording and adding it to Reel Lab…";
  try{websiteReelRecorder.stop();}catch(error){if(status)status.textContent="Could not stop recording: "+String(error?.message||error);}
 }
-let autoReelAfterFolderImport=false;
+let autoReelAfterFolderImport=false,autoRenderAfterWebsiteCapture=false;
 function startOneClickReel(){
  const topic=el("reelAiTopic").value.trim()||"4FU Free Fire ranked gameplay highlights, clutch moments and squad victory";
  el("reelAiTopic").value=topic;
