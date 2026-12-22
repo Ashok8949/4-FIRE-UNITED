@@ -2286,6 +2286,7 @@ button:disabled{opacity:.55;cursor:wait}
 @media(min-width:761px) and (max-width:1050px){.ig-post-grid{grid-template-columns:1fr}}
 
 /* 4FU Cinematic Reel Lab — compact responsive workspace */
+.reel-nav-btn{border-color:rgba(255,132,82,.48)!important;background:linear-gradient(135deg,rgba(255,105,55,.22),rgba(255,70,45,.10))!important;color:#ffb184!important;font-weight:900!important;white-space:nowrap}.reel-nav-btn:hover{border-color:#ff9a65!important;box-shadow:0 0 18px rgba(255,112,62,.18)}
 .reel-lab{padding:20px;border:1px solid rgba(255,112,62,.25);background:radial-gradient(ellipse at 100% 0%,rgba(255,105,55,.10),transparent 38%),linear-gradient(135deg,#151522,#10131d)}
 .reel-lab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}.reel-lab-head h2{margin:5px 0 5px}.reel-lab-head p{margin:0;max-width:690px;line-height:1.55}.reel-format-badge{flex:0 0 auto;padding:7px 10px;border:1px solid rgba(255,132,82,.28);border-radius:7px;background:rgba(255,112,62,.09);color:#ffad7c;font-size:10px;font-weight:900;letter-spacing:.8px}
 .reel-form-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:12px}.reel-field{min-width:0;padding:13px;border:1px solid rgba(255,255,255,.075);border-radius:10px;background:rgba(7,11,19,.48)}.reel-title-field{grid-column:1/-1}.reel-field .draft-label{display:block;margin:0 0 8px;font-size:10px;letter-spacing:.7px}.reel-field .draft-label span{color:#8994a8;font-weight:600}.reel-field input,.reel-field textarea{display:block;width:100%;min-width:0;max-width:100%;flex:none;background:#090e18;border:1px solid #30394c;border-radius:8px;color:#f4f6fb;padding:11px 12px;font:inherit;font-size:12px;outline:none}.reel-field textarea{resize:vertical;min-height:72px;line-height:1.5}.reel-field input:focus,.reel-field textarea:focus{border-color:#ff925c;box-shadow:0 0 0 3px rgba(255,128,72,.09)}.reel-field small{display:block;margin-top:7px;color:#8490a5;font-size:10px}.reel-field-spacer{height:12px}
@@ -2300,6 +2301,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
  <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
+ <button type="button" class="reel-nav-btn" onclick="openReelEditor()">✦ REEL EDITOR</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
  <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
  <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
@@ -2360,7 +2362,7 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 <section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
  <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
- <section class="panel inner-panel reel-lab" style="margin-top:18px">
+ <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
    <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
@@ -2393,6 +2395,10 @@ button:disabled{opacity:.55;cursor:wait}
 <script>
 let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
 const el=id=>document.getElementById(id);
+function openReelEditor(){
+ switchPanel("studioPanel");
+ requestAnimationFrame(()=>document.getElementById("reelLabPanel")?.scrollIntoView({behavior:"smooth",block:"start"}));
+}
 function switchPanel(id,button){
  document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
