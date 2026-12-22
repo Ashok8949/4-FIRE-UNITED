@@ -1545,11 +1545,13 @@ async function generateInstagramImageBytes(env, draft) {
   }
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
     '<defs><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
-    // Full-bleed source image fills the canvas; a dark veil keeps branding readable.
-    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
-    '<rect width="1080" height="1080" fill="#080811" fill-opacity=".34"/>' +
-    // The foreground copy uses meet, keeping the complete original image visible without blank bars.
-    '<image x="28" y="180" width="1024" height="590" preserveAspectRatio="xMidYMid meet" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
+    // A dedicated 4FU gradient stage frames the original source image; no duplicated or cropped background.
+    '<defs><linearGradient id="stage" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#171027"/><stop offset=".52" stop-color="#10101a"/><stop offset="1" stop-color="#24102c"/></linearGradient><linearGradient id="frame" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
+    '<rect width="1080" height="1080" fill="url(#stage)"/>' +
+    '<circle cx="90" cy="430" r="250" fill="#ff6428" fill-opacity=".09"/><circle cx="990" cy="540" r="270" fill="#984cff" fill-opacity=".10"/>' +
+    '<rect x="20" y="174" width="1040" height="602" rx="22" fill="url(#frame)" fill-opacity=".9"/>' +
+    '<rect x="26" y="180" width="1028" height="590" rx="17" fill="#0b0b13"/>' +
+    '<image x="28" y="182" width="1024" height="586" preserveAspectRatio="xMidYMid meet" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
     brandSvg + accentSvg + titleSvg +
     '<text x="76" y="1038" fill="#ffffff" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="21" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
     '<text x="1004" y="1038" text-anchor="end" fill="#ffad78" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
