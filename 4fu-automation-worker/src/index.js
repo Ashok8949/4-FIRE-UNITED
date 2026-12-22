@@ -2076,7 +2076,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" class="active" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
- <span class="nav-spacer"></span><span class="live-pill">● LIVE PUBLISHING OFF</span>
+ <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
 </nav>
 <section id="newsPanel" class="workspace-panel active">
 <h2>News Approval Dashboard</h2>
@@ -2294,6 +2294,7 @@ async function loadScheduledPosts(){
   try{
    const check=await api("/api/scheduled-posts/dry-run");
    dryRunText=" · Due now: "+Number(check.due||0)+" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
+   const pill=el("livePublishingPill");if(pill){pill.textContent=check.livePublishingEnabled?"● LIVE PUBLISHING ENABLED":"● LIVE PUBLISHING OFF";pill.style.color=check.livePublishingEnabled?"#ff9a65":""}
    const readiness=await api("/api/scheduled-posts/readiness");
    const checks=readiness.checks||{};
    const passed=Object.values(checks).filter(Boolean).length;
@@ -2317,9 +2318,20 @@ function renderScheduledPosts(){
   return '<article class="draft-card"><div class="top"><span class="status" style="color:'+color+'">'+esc(status.toUpperCase())+'</span><span class="meta">QUEUE #'+Number(p.scheduled_post_id)+'</span></div>'+
    '<div class="title" style="margin-top:10px">'+esc(title)+'</div>'+
    '<div class="meta">Platform: '+esc(p.platform||"—")+' · Draft #'+Number(p.draft_id||0)+'<br>Scheduled: '+esc(p.scheduled_at||"—")+'<br>Published: '+esc(p.published_at||"Not published")+'</div>'+
-   (p.caption?'<p class="meta">'+esc(String(p.caption).slice(0,320))+'</p>':"")+external+error+'</article>';
+   (p.caption?'<p class="meta">'+esc(String(p.caption).slice(0,320))+'</p>':"")+external+error+(status==="failed" && String(p.platform||"").toLowerCase()==="instagram" && !p.external_post_id?'<div class="actions"><button class="primary" data-retry-post="'+Number(p.scheduled_post_id)+'">RETRY FAILED POST ↻</button></div>':"")+'</article>';
  }).join("");
 }
+async function retryScheduledPost(id){
+ if(!key)return;
+ if(!window.confirm("Retry this failed Instagram post? This queues a real publishing attempt on the next scheduler run."))return;
+ const button=document.querySelector('[data-retry-post="'+Number(id)+'"]');
+ if(button){button.disabled=true;button.textContent="QUEUEING RETRY..."}
+ try{
+  const result=await api("/api/scheduled-posts/"+Number(id)+"/retry","POST",{});
+  el("queueMessage").textContent=result.message||"Retry queued.";await loadScheduledPosts();
+ }catch(e){el("queueMessage").textContent="Retry not queued: "+e.message;if(button){button.disabled=false;button.textContent="RETRY FAILED POST ↻"}}
+}
+document.addEventListener("click",event=>{const button=event.target.closest("[data-retry-post]");if(button)retryScheduledPost(button.dataset.retryPost)});
 function renderDrafts(){
  const host=el("draftCards");
  if(!drafts.length){host.innerHTML='<div class="empty">No AI drafts found. Generate drafts from eligible approved news.</div>';return}
@@ -3290,6 +3302,32 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       }
     }
 
+    const scheduledRetryMatch = url.pathname.match(/^\/api\/scheduled-posts\/(\d+)\/retry$/);
+    if (request.method === "POST" && scheduledRetryMatch) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      if (env.INSTAGRAM_AUTO_PUBLISH_ENABLED !== "true" || env.INSTAGRAM_LIVE_PUBLISH !== "true") return json({ ok: false, error: "Instagram live publishing is not enabled in this Preview environment." }, 409);
+      try {
+        const id = Number(scheduledRetryMatch[1]);
+        const post = await env.DB.prepare("SELECT s.id, s.draft_id, s.platform, s.status, s.external_post_id, d.status AS draft_status, d.media_url, d.media_type, p.account_id, p.token_ciphertext, p.token_iv FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected' WHERE s.id = ? LIMIT 1").bind(id).first();
+        if (!post) return json({ ok: false, error: "Scheduled post not found." }, 404);
+        if (post.status !== "failed") return json({ ok: false, error: "Only failed posts can be retried." }, 409);
+        if (post.external_post_id) return json({ ok: false, error: "This post already has an external Instagram post ID; retry blocked to prevent duplicates." }, 409);
+        if (String(post.platform).toLowerCase() !== "instagram") return json({ ok: false, error: "Only Instagram posts can be retried here." }, 409);
+        if (post.draft_status !== "approved") return json({ ok: false, error: "The linked AI draft is not approved." }, 409);
+        if (!post.account_id || !post.token_ciphertext || !post.token_iv) return json({ ok: false, error: "Instagram account or encrypted access token is missing. Reconnect and verify Meta first." }, 409);
+        if (!env.TOKEN_ENCRYPTION_KEY) return json({ ok: false, error: "Token encryption key is not configured." }, 409);
+        if (!post.media_url || !validatePublicMediaUrl(post.media_url)) return json({ ok: false, error: "A valid public HTTPS media URL is required." }, 409);
+        if (!["IMAGE", "REELS"].includes(String(post.media_type || "IMAGE").toUpperCase())) return json({ ok: false, error: "Unsupported Instagram media type." }, 409);
+        const now = new Date().toISOString();
+        const updated = await env.DB.prepare("UPDATE scheduled_posts SET status = 'scheduled', scheduled_at = ?, error_message = NULL, locked_at = NULL WHERE id = ? AND status = 'failed' AND external_post_id IS NULL").bind(now, id).run();
+        if (!(updated.meta?.changes > 0)) return json({ ok: false, error: "Post state changed; refresh the queue and try again." }, 409);
+        await writeLog(env, "platform.instagram.retry_queued", "Administrator queued a failed Instagram post for retry; the scheduler will attempt publishing.", { scheduledPostId: id, draftId: post.draft_id });
+        return json({ ok: true, scheduledPostId: id, status: "scheduled", message: "Retry queued. The next scheduler run will attempt Instagram publishing." });
+      } catch (error) {
+        console.error("4FU Instagram retry queue failed:", String(error?.message || error).slice(0, 200));
+        return json({ ok: false, error: "Unable to queue Instagram retry." }, 500);
+      }
+    }
     if (request.method === "GET" && url.pathname === "/api/scheduled-posts/readiness") {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
@@ -3300,8 +3338,8 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
            FROM scheduled_posts s
            LEFT JOIN ai_content_drafts d ON d.id = s.draft_id
            LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected'
-           WHERE s.status = 'scheduled' AND lower(s.platform) = 'instagram'
-           ORDER BY s.scheduled_at ASC LIMIT 1`
+           WHERE s.status IN ('scheduled','failed') AND lower(s.platform) = 'instagram'
+           ORDER BY CASE WHEN s.status = 'scheduled' THEN 0 ELSE 1 END, s.scheduled_at ASC LIMIT 1`
         ).first();
         const connected = Boolean(post && post.account_id && post.token_ciphertext && post.token_iv);
         const mediaUrlValid = Boolean(post && post.media_url && validatePublicMediaUrl(post.media_url));
