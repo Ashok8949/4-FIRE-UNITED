@@ -1436,11 +1436,11 @@ function xmlSafe(value) {
   })[character]);
 }
 function instagramTitleLines(value) {
-  const words = String(value || "4FU UNITED").replace(/\s+/g, " ").trim().slice(0, 90).split(" ");
+  const words = String(value || "4FU UNITED").replace(/\s+/g, " ").trim().slice(0, 64).split(" ");
   const lines = ["", ""];
   for (const word of words) {
-    const index = lines[0].length <= 25 ? 0 : 1;
-    if ((lines[index] + " " + word).trim().length > 29) continue;
+    const index = lines[0].length <= 24 ? 0 : 1;
+    if ((lines[index] + " " + word).trim().length > 27) break;
     lines[index] = (lines[index] + " " + word).trim();
   }
   return lines.filter(Boolean);
@@ -1463,12 +1463,13 @@ async function load4FUFontBytes() {
 }
 async function generateInstagramImageBytes(env, draft) {
   const prompt = [
-    "Create a premium square 1:1 esports editorial artwork for a Free Fire community Instagram post.",
-    "Post topic: " + String(draft.title || "").slice(0, 250),
-    "Context: " + String(draft.caption || "").slice(0, 900),
-    "Visual style: high-end esports campaign key art, cinematic dramatic lighting, rich orange and violet energy, deep charcoal shadows, crisp detailed original battle-royale-inspired scene, bold central subject, professional art direction.",
-    "Use a visually strong composition with clear negative space near the lower third for a title overlay.",
-    "Create original characters and environments. Do not draw any logo, watermark, UI, lettering, or fake text. No copied game character designs."
+    "Create a premium square 1:1 esports editorial BACKGROUND image only for a professional gaming news brand.",
+    "Visual subject: an original, generic battle-royale esports arena with original human competitors in modern tactical streetwear, cinematic action, dramatic orange and violet lighting, deep charcoal shadows, premium realistic game-cinematic quality.",
+    "The image is only a background photograph/illustration. Do not include the news headline or any words from the post.",
+    "ABSOLUTELY NO TEXT of any kind: no letters, numbers, words, captions, signs, logos, badges, watermarks, emblems, brand marks, UI, interface elements, labels, or typography.",
+    "Do not depict or imitate any copyrighted character, cartoon, superhero, game mascot, game logo, or existing franchise. No Ben 10, no Free Fire logo, no Garena logo.",
+    "Keep the upper 20 percent and lower 35 percent visually simple and dark so a separate brand header and headline can be placed cleanly on top.",
+    "Do not use the post title or caption as visual content. Do not invent names, brands, logos, or event labels."
   ].join("\n").slice(0, 2048);
   const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
   if (!generated || typeof generated.image !== "string" || !generated.image) throw new Error("Image model returned no image data");
@@ -1481,16 +1482,16 @@ async function generateInstagramImageBytes(env, draft) {
     '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
   ).join("");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
-    '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090914" stop-opacity=".80"/><stop offset=".36" stop-color="#090914" stop-opacity="0"/><stop offset=".64" stop-color="#090914" stop-opacity=".08"/><stop offset="1" stop-color="#080811" stop-opacity=".96"/></linearGradient>' +
+    '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#080811" stop-opacity=".96"/><stop offset=".20" stop-color="#080811" stop-opacity=".90"/><stop offset=".48" stop-color="#080811" stop-opacity=".08"/><stop offset=".62" stop-color="#080811" stop-opacity=".25"/><stop offset=".68" stop-color="#080811" stop-opacity=".96"/><stop offset="1" stop-color="#080811" stop-opacity=".99"/></linearGradient>' +
     '<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
     '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + generated.image + '"/>' +
-    '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/>' +
+    '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/><rect x="0" y="0" width="1080" height="205" fill="#080811" fill-opacity=".68"/><rect x="0" y="690" width="1080" height="390" fill="#080811" fill-opacity=".94"/>' +
     '<rect x="54" y="48" width="118" height="118" rx="25" fill="#0a0b13" fill-opacity=".82" stroke="#ff793e" stroke-width="3"/>' +
     '<image x="62" y="56" width="102" height="102" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
     '<text x="194" y="94" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
     '<text x="196" y="133" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="24" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>' +
     '<rect x="76" y="744" width="180" height="8" rx="4" fill="url(#accent)"/>' +
-    '<text x="76" y="790" fill="#ffad78" font-family="Rajdhani, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • COMMUNITY</text>' +
+    '<text x="76" y="790" fill="#ffad78" font-family="Rajdhani, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • OFFICIAL NEWS</text>' +
     titleSvg +
     '<rect x="76" y="1000" width="928" height="2" fill="#ffffff" fill-opacity=".30"/>' +
     '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Rajdhani, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
