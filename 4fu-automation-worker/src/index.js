@@ -2337,6 +2337,56 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/api/player-intelligence/analyze" && request.method === "POST") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Admin authentication required" }, 401);
+      try {
+        const body = await request.json();
+        const uid = String(body.uid || "").trim();
+        const region = String(body.region || "ind").trim().toLowerCase();
+        const allowedRegions = new Set(["ind", "br", "us", "sac", "na", "sg", "ru", "id", "tw", "vn", "th", "me", "pk", "bd"]);
+        if (!/^\d{5,20}$/.test(uid)) return json({ ok: false, error: "Enter a valid numeric Free Fire UID (5–20 digits)." }, 400);
+        if (!allowedRegions.has(region)) return json({ ok: false, error: "Unsupported region code." }, 400);
+        const profileUrl = new URL("https://4fu-freefire-backend.4fu-freefire-backend.workers.dev/");
+        profileUrl.searchParams.set("uid", uid);
+        profileUrl.searchParams.set("region", region);
+        if (body.refresh === true) profileUrl.searchParams.set("refresh", "1");
+        const profileResponse = await fetch(profileUrl.toString(), { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(25000) });
+        const profile = await profileResponse.json().catch(() => ({}));
+        if (!profileResponse.ok || profile.success === false || profile.ok === false) {
+          return json({ ok: false, error: String(profile.error || "Player profile could not be retrieved from the 4FU Free Fire backend.").slice(0, 240) }, 502);
+        }
+        const facts = {
+          uid: profile.uid || uid, region: profile.region || region, name: profile.name || profile.nickname || null,
+          level: profile.level ?? null, rank: profile.rank ?? null, rankingPoints: profile.rankingPoints ?? null,
+          csRank: profile.csRank ?? null, csRankingPoints: profile.csRankingPoints ?? null, likes: profile.likes ?? null,
+          guild: profile.guild ?? null, title: profile.title ?? null, maxRank: profile.maxRank ?? null, csMaxRank: profile.csMaxRank ?? null,
+          stats: profile.stats ?? null, modeStats: profile.modeStats ?? null, detailedStats: profile.detailedStats ?? profile.detailed ?? null,
+          dataSource: profile.dataSource || "4FU Free Fire backend", lastUpdated: profile.lastUpdated || null,
+          updateFailed: Boolean(profile.updateFailed), secondaryApi: profile.secondaryApi || null
+        };
+        const prompt = [
+          "Analyze this Free Fire player profile for a gaming audience. Use only supplied facts; do not invent K/D, win rate, headshot rate, matches, kills, rank points, or achievements.",
+          "If a metric is absent, explicitly say it is unavailable. Separate observed facts from cautious interpretation.",
+          "Return JSON only with keys: player_overview (string), strengths (array), improvement_areas (array), stat_readout (array of objects with metric,value,interpretation), reel_concept (object with title,hook,voiceover,scene_plan array,caption,hashtags array), data_caveats (array).",
+          "Player data: " + JSON.stringify(facts)
+        ].join("\n");
+        const ai = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
+          messages: [{ role: "system", content: "You are a careful Free Fire esports analyst and short-form video creative director. Never fabricate player statistics. Return valid JSON only." }, { role: "user", content: prompt }],
+          max_completion_tokens: 1200, temperature: 0.2, chat_template_kwargs: { enable_thinking: false }
+        });
+        const aiText = typeof ai?.choices?.[0]?.message?.content === "string" ? ai.choices[0].message.content : (ai?.response || ai?.result?.response || "");
+        let analysis;
+        try { analysis = parseModelJson(aiText); } catch {
+          analysis = { player_overview: "Profile retrieved. AI analysis could not be parsed.", strengths: [], improvement_areas: [], stat_readout: [], reel_concept: null, data_caveats: ["AI response was not valid JSON."] };
+        }
+        return json({ ok: true, player: facts, analysis, analyzedAt: new Date().toISOString() });
+      } catch (error) {
+        console.error("4FU Player Intelligence failed:", error);
+        return json({ ok: false, error: String(error?.message || error || "Player analysis failed").slice(0, 260) }, 502);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/admin/approvals") {
       const html = `<!doctype html>
 <html lang="en">
