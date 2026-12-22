@@ -1461,53 +1461,70 @@ async function load4FUFontBytes() {
   if (bytes.length < 50000 || bytes.length > 1000000) throw new Error("4FU display font size is invalid");
   return bytes;
 }
+async function fetchNewsSourceImage(sourceUrl) {
+  if (!validatePublicMediaUrl(sourceUrl)) throw new Error("This news item has no valid public source URL");
+  const pageUrl = new URL(sourceUrl);
+  let candidates = [];
+  const youtubeId = pageUrl.hostname.toLowerCase().includes("youtu")
+    ? (pageUrl.searchParams.get("v") || pageUrl.pathname.match(/\/(?:shorts|embed)\/([^/?]+)/)?.[1] || pageUrl.pathname.match(/^\/([A-Za-z0-9_-]{11})$/)?.[1])
+    : null;
+  if (youtubeId && /^[A-Za-z0-9_-]{11}$/.test(youtubeId)) {
+    candidates.push("https://i.ytimg.com/vi/" + youtubeId + "/maxresdefault.jpg", "https://i.ytimg.com/vi/" + youtubeId + "/hqdefault.jpg");
+  } else {
+    const page = await fetch(pageUrl.toString(), { headers: { "user-agent": "Mozilla/5.0 (compatible; 4FU-Newsroom/1.0)", accept: "text/html,application/xhtml+xml" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+    if (!page.ok) throw new Error("Original news source page could not be opened (HTTP " + page.status + ")");
+    const html = (await page.text()).slice(0, 1500000);
+    const patterns = [
+      /<meta\b[^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*content=["']([^"']+)["'][^>]*>/gi,
+      /<meta\b[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi
+    ];
+    for (const pattern of patterns) for (const match of html.matchAll(pattern)) {
+      try {
+        const imageUrl = new URL(match[1].replace(/&amp;/g, "&"), page.url || pageUrl.toString());
+        if (validatePublicMediaUrl(imageUrl.toString())) candidates.push(imageUrl.toString());
+      } catch {}
+    }
+  }
+  for (const candidate of [...new Set(candidates)].slice(0, 4)) {
+    try {
+      if (!validatePublicMediaUrl(candidate)) continue;
+      const response = await fetch(candidate, { headers: { "user-agent": "Mozilla/5.0 (compatible; 4FU-Newsroom/1.0)", accept: "image/jpeg,image/png" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+      if (!response.ok) continue;
+      const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      const size = Number(response.headers.get("content-length") || 0);
+      if (!["image/jpeg", "image/png"].includes(mime) || (size && (size < 1000 || size > 5000000))) continue;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 1000 || bytes.length > 5000000) continue;
+      return { mime, base64: bytesToBase64(bytes) };
+    } catch {}
+  }
+  throw new Error("Original news source did not provide a usable JPEG/PNG image. No unrelated AI background was substituted.");
+}
 async function generateInstagramImageBytes(env, draft) {
-  const prompt = [
-    "Create a premium square 1:1 esports editorial BACKGROUND image only for a professional gaming news brand.",
-    "Visual subject: an original, generic battle-royale esports arena with original human competitors in modern tactical streetwear, cinematic action, dramatic orange and violet lighting, deep charcoal shadows, premium realistic game-cinematic quality.",
-    "The image is only a background photograph/illustration. Do not include the news headline or any words from the post.",
-    "ABSOLUTELY NO TEXT of any kind: no letters, numbers, words, captions, signs, logos, badges, watermarks, emblems, brand marks, UI, interface elements, labels, or typography.",
-    "Do not depict or imitate any copyrighted character, cartoon, superhero, game mascot, game logo, or existing franchise. No Ben 10, no Free Fire logo, no Garena logo.",
-    "Keep the upper 20 percent and lower 35 percent visually simple and dark so a separate brand header and headline can be placed cleanly on top.",
-    "Do not use the post title or caption as visual content. Do not invent names, brands, logos, or event labels."
-  ].join("\n").slice(0, 2048);
-  const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
-  if (!generated || typeof generated.image !== "string" || !generated.image) throw new Error("Image model returned no image data");
-  // Keep the model's base64 payload intact: decoding and re-encoding a full
-  // image creates several simultaneous copies and can exceed the Workers memory cap.
-  const sourceMime = generated.image.startsWith("iVBOR") ? "image/png" : "image/jpeg";
-  const [logoDataUri, fontBytes] = await Promise.all([load4FULogoDataUri(), load4FUFontBytes()]);
+  if (!draft.source_url) throw new Error("Original news source URL is missing. Cannot create a source-matched image.");
+  const [sourceImage, logoDataUri, fontBytes] = await Promise.all([fetchNewsSourceImage(draft.source_url), load4FULogoDataUri(), load4FUFontBytes()]);
   const titleLines = instagramTitleLines(draft.title);
   const titleSvg = titleLines.map((line, index) =>
-    '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
+    '<text x="76" y="' + (824 + index * 82) + '" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
   ).join("");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
-    '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#080811" stop-opacity=".96"/><stop offset=".20" stop-color="#080811" stop-opacity=".90"/><stop offset=".48" stop-color="#080811" stop-opacity=".08"/><stop offset=".62" stop-color="#080811" stop-opacity=".25"/><stop offset=".68" stop-color="#080811" stop-opacity=".96"/><stop offset="1" stop-color="#080811" stop-opacity=".99"/></linearGradient>' +
+    '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#080811" stop-opacity=".88"/><stop offset=".18" stop-color="#080811" stop-opacity=".52"/><stop offset=".55" stop-color="#080811" stop-opacity=".04"/><stop offset=".66" stop-color="#080811" stop-opacity=".40"/><stop offset=".70" stop-color="#080811" stop-opacity=".98"/><stop offset="1" stop-color="#080811" stop-opacity=".99"/></linearGradient>' +
     '<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
-    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + generated.image + '"/>' +
-    '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/><rect x="0" y="0" width="1080" height="205" fill="#080811" fill-opacity=".68"/><rect x="0" y="690" width="1080" height="390" fill="#080811" fill-opacity=".94"/>' +
+    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
+    '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/><rect x="0" y="0" width="1080" height="205" fill="#080811" fill-opacity=".70"/><rect x="0" y="700" width="1080" height="380" fill="#080811" fill-opacity=".96"/>' +
     '<rect x="54" y="48" width="118" height="118" rx="25" fill="#0a0b13" fill-opacity=".82" stroke="#ff793e" stroke-width="3"/>' +
     '<image x="62" y="56" width="102" height="102" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
     '<text x="194" y="94" fill="#ffffff" font-family="Rajdhani, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
     '<text x="196" y="133" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="24" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>' +
-    '<rect x="76" y="744" width="180" height="8" rx="4" fill="url(#accent)"/>' +
-    '<text x="76" y="790" fill="#ffad78" font-family="Rajdhani, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • OFFICIAL NEWS</text>' +
-    titleSvg +
+    '<rect x="76" y="754" width="180" height="8" rx="4" fill="url(#accent)"/>' + titleSvg +
     '<rect x="76" y="1000" width="928" height="2" fill="#ffffff" fill-opacity=".30"/>' +
     '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Rajdhani, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
     '<text x="1004" y="1042" text-anchor="end" fill="#ff9a62" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
   const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 720 }, font: { fontBuffers: [fontBytes], defaultFontFamily: "Rajdhani", sansSerifFamily: "Rajdhani" } });
   let pngBytes;
-  try {
-    const rendered = renderer.render();
-    try { pngBytes = rendered.asPng(); } finally { rendered.free(); }
-  } finally { renderer.free(); }
+  try { const rendered = renderer.render(); try { pngBytes = rendered.asPng(); } finally { rendered.free(); } } finally { renderer.free(); }
   const image = PhotonImage.new_from_byteslice(pngBytes);
-  try {
-    const jpeg = image.get_bytes_jpeg(88);
-    if (!jpeg || jpeg.length < 100 || jpeg.length > 7500000) throw new Error("Branded JPEG output size is invalid");
-    return jpeg;
-  } finally { image.free(); }
+  try { const jpeg = image.get_bytes_jpeg(88); if (!jpeg || jpeg.length < 100 || jpeg.length > 7500000) throw new Error("Branded JPEG output size is invalid"); return jpeg; } finally { image.free(); }
 }
 
 function validatePublicMediaUrl(value) {
@@ -2071,7 +2088,7 @@ export default {
       const expectedSignature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
       if (!constantTimeTextEqual(suppliedSignature, expectedSignature)) return new Response("Not found", { status: 404 });
       try {
-        const draft = await env.DB.prepare("SELECT id, platform, title, caption, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        const draft = await env.DB.prepare("SELECT id, platform, title, caption, source_url, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
         if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return new Response("Not found", { status: 404 });
         if (!env.AI || typeof env.AI.run !== "function") return new Response("Media generation unavailable", { status: 503 });
         const bytes = await generateInstagramImageBytes(env, draft);
