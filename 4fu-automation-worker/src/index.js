@@ -2321,9 +2321,9 @@ el("draftCards").addEventListener("click",async e=>{
 async function prepareDraftMedia(id){
  try{
   const result=await api("/api/ai/drafts/"+id+"/media/generate","POST",{});
-  el("draftMessage").textContent=result.message||("Free Instagram media URL prepared for draft #"+id+". Publishing remains disabled.");
   await loadDrafts();
   await loadScheduledPosts();
+  el("draftMessage").textContent=result.message||("Free Instagram media URL prepared for draft #"+id+". Publishing remains disabled.");
  }catch(e){el("draftMessage").textContent="Media preparation failed: "+e.message}
 }
 async function scheduleDraft(id){
