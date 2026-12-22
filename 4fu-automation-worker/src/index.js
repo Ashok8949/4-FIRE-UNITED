@@ -2358,7 +2358,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
  <div class="stats"><div class="stat"><small>NEWS APPROVED</small><strong id="reportApproved">—</strong></div><div class="stat"><small>DRAFTS CREATED</small><strong id="reportDrafts">—</strong></div><div class="stat"><small>POSTS PUBLISHED</small><strong id="reportPublished">—</strong></div><div class="stat"><small>PUBLISH SUCCESS RATE</small><strong id="reportRate">—</strong></div></div>
- <div class="panel inner-panel" style="margin:16px 0"><div class="panel-head"><div><div class="section-kicker">INSTAGRAM · META INSIGHTS</div><h2>Account performance</h2><div class="muted">Reach, profile activity, interactions and post-level performance from Meta.</div></div><button class="secondary" onclick="loadInstagramInsights()">↻ REFRESH INSIGHTS</button></div><div class="stats"><div class="stat"><small>FOLLOWERS</small><strong id="igFollowers">—</strong><span class="stat-note" id="igMediaCount">Media count</span></div><div class="stat"><small>REACH · RECENT</small><strong id="igReach">—</strong></div><div class="stat"><small>PROFILE VIEWS</small><strong id="igProfileViews">—</strong></div><div class="stat"><small>TOTAL INTERACTIONS</small><strong id="igInteractions">—</strong></div></div><div id="igInsightsMessage" class="muted" style="margin:10px 0">Instagram insights have not been loaded.</div><div class="table-wrap"><table><thead><tr><th>POST</th><th>TYPE</th><th>REACH</th><th>VIEWS</th><th>LIKES</th><th>COMMENTS</th><th>SAVES</th><th>SHARES</th></tr></thead><tbody id="igPostInsights"><tr><td colspan="8">Connect Instagram insights to load performance.</td></tr></tbody></table></div></div>
+ <div class="panel inner-panel" style="margin:16px 0"><div class="panel-head"><div><div class="section-kicker">INSTAGRAM · META INSIGHTS</div><h2>Account performance</h2><div class="muted">Reach, profile activity, interactions and post-level performance from Meta.</div></div><button class="secondary" onclick="loadInstagramInsights()">↻ REFRESH INSIGHTS</button></div><div class="stats"><div class="stat"><small>FOLLOWERS</small><strong id="igFollowers">—</strong><span class="stat-note" id="igMediaCount">Media count</span></div><div class="stat"><small>REACH · RECENT</small><strong id="igReach">—</strong></div><div class="stat"><small>PROFILE VIEWS</small><strong id="igProfileViews">—</strong></div><div class="stat"><small>CONTENT VIEWS</small><strong id="igViews">—</strong><span class="stat-note">Modern views metric</span></div><div class="stat"><small>NET FOLLOW GROWTH</small><strong id="igFollowGrowth">—</strong></div><div class="stat"><small>TOTAL INTERACTIONS</small><strong id="igInteractions">—</strong></div></div><div id="igInsightsMessage" class="muted" style="margin:10px 0">Instagram insights have not been loaded.</div><div class="table-wrap"><table><thead><tr><th>POST</th><th>TYPE</th><th>REACH</th><th>VIEWS</th><th>LIKES</th><th>COMMENTS</th><th>SAVES</th><th>SHARES</th></tr></thead><tbody id="igPostInsights"><tr><td colspan="8">Connect Instagram insights to load performance.</td></tr></tbody></table></div></div>
  <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">PUBLISHING BREAKDOWN</div><h2>Queue performance</h2><div id="reportQueue" class="report-bars"></div></div><div class="panel inner-panel"><div class="section-kicker">CONTENT PIPELINE</div><h2>Workflow health</h2><div id="reportPipeline" class="health-list"></div></div></div>
  <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">AUDIT TRAIL</div><h2>Recent activity log</h2><div id="reportActivity" class="activity-list">Load reports to see activity.</div></div><div id="reportMessage" class="muted" style="margin-top:12px">Reports are calculated from Preview workspace records.</div>
 </section>
@@ -2742,6 +2742,8 @@ async function loadInstagramInsights(){
   set("igMediaCount",Number(account.mediaCount||0).toLocaleString()+" total media");
   set("igReach",metrics.reach==null?"—":Number(metrics.reach).toLocaleString());
   set("igProfileViews",metrics.profileViews==null?"—":Number(metrics.profileViews).toLocaleString());
+  set("igViews",metrics.views==null?"—":Number(metrics.views).toLocaleString());
+  set("igFollowGrowth",metrics.followerGrowth==null?"—":(metrics.followerGrowth>0?"+":"")+Number(metrics.followerGrowth).toLocaleString());
   set("igInteractions",metrics.totalInteractions==null?"—":Number(metrics.totalInteractions).toLocaleString());
   const rows=data.posts||[];
   el("igPostInsights").innerHTML=rows.length?rows.map(p=>'<tr><td><a href="'+esc(p.permalink||"#")+'" target="_blank" rel="noopener">'+esc((p.caption||"Instagram post").slice(0,65))+'</a><br><small>'+esc(fmtTime(p.timestamp))+'</small></td><td>'+esc(p.mediaType||"—")+'</td><td>'+num(p.reach)+'</td><td>'+num(p.views)+'</td><td>'+num(p.likes)+'</td><td>'+num(p.comments)+'</td><td>'+num(p.saves)+'</td><td>'+num(p.shares)+'</td></tr>').join(""):'<tr><td colspan="8">No Instagram media returned by Meta.</td></tr>';
@@ -2793,9 +2795,9 @@ if (request.method === "GET" && url.pathname === "/api/meta/insights") {
     const profileResponse = await fetch(profileUrl.toString(),{signal:AbortSignal.timeout(15000)});
     const profile = await profileResponse.json();
     if(!profileResponse.ok||!profile.id) throw new Error(profile.error?.message||"Meta could not read Instagram profile metrics.");
-    const accountMetrics = {reach:null,profileViews:null,totalInteractions:null};
+    const accountMetrics = {reach:null,profileViews:null,views:null,totalInteractions:null,followerGrowth:null};
     const insightUrl = new URL(graph+encodeURIComponent(connection.account_id)+"/insights");
-    insightUrl.search = new URLSearchParams({metric:"reach,profile_views,total_interactions",period:"day",access_token:accessToken}).toString();
+    insightUrl.search = new URLSearchParams({metric:"reach,profile_views,total_interactions,views,follows_and_unfollows",period:"day",access_token:accessToken}).toString();
     const insightResponse = await fetch(insightUrl.toString(),{signal:AbortSignal.timeout(15000)});
     const insightData = await insightResponse.json();
     if(insightResponse.ok && Array.isArray(insightData.data)){
@@ -2805,6 +2807,8 @@ if (request.method === "GET" && url.pathname === "/api/meta/insights") {
         if(metric.name==="reach")accountMetrics.reach=typeof value==="number"?value:null;
         if(metric.name==="profile_views")accountMetrics.profileViews=typeof value==="number"?value:null;
         if(metric.name==="total_interactions")accountMetrics.totalInteractions=typeof value==="number"?value:null;
+        if(metric.name==="views")accountMetrics.views=typeof value==="number"?value:null;
+        if(metric.name==="follows_and_unfollows"&&value&&typeof value==="object")accountMetrics.followerGrowth=(Number(value.follows)||0)-(Number(value.unfollows)||0);
       }
     }
     const mediaUrl = new URL(graph+encodeURIComponent(connection.account_id)+"/media");
