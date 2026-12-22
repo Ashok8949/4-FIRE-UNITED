@@ -2360,14 +2360,6 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 <section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
  <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
- <div class="stats" style="margin-bottom:12px">
-  <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
-  <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
-  <div class="stat"><small>APPROVED</small><strong id="draftApproved">—</strong></div>
-  <div class="stat"><small>SCHEDULED</small><strong id="draftScheduled">—</strong></div>
- </div>
- <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
- <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
  <section class="panel inner-panel reel-lab" style="margin-top:18px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
@@ -2379,6 +2371,16 @@ button:disabled{opacity:.55;cursor:wait}
   <div id="reelRenderMessage" class="reel-render-message muted">Ready to render · Shotstack Sandbox output is watermarked.</div>
   <details class="reel-history"><summary><span>RENDER HISTORY</span><span id="reelHistoryHint">View recent renders</span></summary><div id="reelRenderCards" class="cards"><div class="empty">No Reel renders yet.</div></div></details>
  </section>
+
+ <div class="stats" style="margin-bottom:12px">
+  <div class="stat"><small>TOTAL DRAFTS</small><strong id="draftTotal">—</strong></div>
+  <div class="stat"><small>NEEDS REVIEW</small><strong id="draftPending">—</strong></div>
+  <div class="stat"><small>APPROVED</small><strong id="draftApproved">—</strong></div>
+  <div class="stat"><small>SCHEDULED</small><strong id="draftScheduled">—</strong></div>
+ </div>
+ <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
+ <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
+
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
