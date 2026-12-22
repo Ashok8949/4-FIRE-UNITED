@@ -2358,7 +2358,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
  <div class="stats"><div class="stat"><small>NEWS APPROVED</small><strong id="reportApproved">—</strong></div><div class="stat"><small>DRAFTS CREATED</small><strong id="reportDrafts">—</strong></div><div class="stat"><small>POSTS PUBLISHED</small><strong id="reportPublished">—</strong></div><div class="stat"><small>PUBLISH SUCCESS RATE</small><strong id="reportRate">—</strong></div></div>
- <div class="panel inner-panel" style="margin:16px 0"><div class="panel-head"><div><div class="section-kicker">INSTAGRAM · META INSIGHTS</div><h2>Account performance</h2><div class="muted">Reach, profile activity, interactions and post-level performance from Meta.</div></div><button class="secondary" onclick="loadInstagramInsights()">↻ REFRESH INSIGHTS</button></div><div class="stats"><div class="stat"><small>ACCOUNTS REACHED</small><strong id="igReach">—</strong><span class="stat-note">Unique accounts reached</span></div><div class="stat"><small>PROFILE VISITS</small><strong id="igProfileViews">—</strong></div><div class="stat"><small>ACCOUNTS ENGAGED</small><strong id="igEngaged">—</strong></div><div class="stat"><small>CONTENT INTERACTIONS</small><strong id="igInteractions">—</strong></div><div class="stat"><small>CONTENT VIEWS</small><strong id="igViews">—</strong></div></div><div id="igInsightsMessage" class="muted" style="margin:10px 0">Instagram insights have not been loaded.</div><div class="table-wrap"><table><thead><tr><th>POST</th><th>TYPE</th><th>REACH</th><th>VIEWS</th><th>LIKES</th><th>COMMENTS</th><th>SAVES</th><th>SHARES</th></tr></thead><tbody id="igPostInsights"><tr><td colspan="8">Connect Instagram insights to load performance.</td></tr></tbody></table></div></div>
+ <div class="panel inner-panel" style="margin:16px 0"><div class="panel-head"><div><div class="section-kicker">INSTAGRAM · META INSIGHTS</div><h2>Account performance</h2><div class="muted">Reach, profile activity, interactions and post-level performance from Meta.</div></div><button class="secondary" onclick="loadInstagramInsights()">↻ REFRESH INSIGHTS</button></div><div class="stats"><div class="stat"><small>ACCOUNTS REACHED</small><strong id="igReach">—</strong><span class="stat-note">Unique accounts reached</span></div><div class="stat"><small>PROFILE VISITS</small><strong id="igProfileViews">—</strong></div><div class="stat"><small>ACCOUNTS ENGAGED</small><strong id="igEngaged">—</strong></div><div class="stat"><small>CONTENT INTERACTIONS</small><strong id="igInteractions">—</strong></div><div class="stat"><small>CONTENT VIEWS</small><strong id="igViews">—</strong></div></div><div id="igInsightsMessage" class="muted" style="margin:10px 0">Instagram insights have not been loaded.</div><div class="table-wrap"><table><thead><tr><th>POST</th><th>TYPE</th><th>REACH</th><th>VIEWS</th><th>LIKES</th><th>COMMENTS</th><th>SAVES</th><th>SHARES</th></tr></thead><tbody id="igPostInsights"><tr><td colspan="8">Connect Instagram insights to load performance.</td></tr></tbody></table></div><div class="panel inner-panel" style="margin-top:14px"><div class="panel-head"><div><div class="section-kicker">HISTORICAL PERFORMANCE</div><h2>Daily account trends</h2><div class="muted">Daily snapshots saved when Insights are refreshed. History starts accumulating after this update.</div></div><div class="toolbar" style="margin:0"><button class="secondary" id="igRange7" onclick="setInstagramHistoryRange(7)">7 DAYS</button><button class="secondary" id="igRange30" onclick="setInstagramHistoryRange(30)">30 DAYS</button></div></div><div id="igHistorySummary" class="muted" style="margin:8px 0">No historical snapshots yet.</div><div id="igHistoryChart" style="min-height:210px;overflow-x:auto"><div class="empty">Refresh insights to save today's first snapshot.</div></div><div class="muted" style="font-size:11px;margin-top:8px">Charts show saved daily account-level values. Missing days are not estimated or filled in.</div></div></div>
  <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">PUBLISHING BREAKDOWN</div><h2>Queue performance</h2><div id="reportQueue" class="report-bars"></div></div><div class="panel inner-panel"><div class="section-kicker">CONTENT PIPELINE</div><h2>Workflow health</h2><div id="reportPipeline" class="health-list"></div></div></div>
  <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">AUDIT TRAIL</div><h2>Recent activity log</h2><div id="reportActivity" class="activity-list">Load reports to see activity.</div></div><div id="reportMessage" class="muted" style="margin-top:12px">Reports are calculated from Preview workspace records.</div>
 </section>
@@ -2755,10 +2755,38 @@ async function loadInstagramInsights(){
    return '<tr><td>'+link+'<div class="muted">'+(post.timestamp?esc(fmtTime(post.timestamp)):"")+'</div></td><td>'+esc(post.mediaType)+'</td><td>'+metric(post.reach)+'</td><td>'+metric(post.views)+'</td><td>'+metric(post.likes)+'</td><td>'+metric(post.comments)+'</td><td>'+metric(post.saves)+'</td><td>'+metric(post.shares)+'</td></tr>';
   }).join(""):'<tr><td colspan="8">No Instagram media was returned by Meta.</td></tr>';
   const available=posts.filter(post=>post.insightsAvailable).length;
-  set("igInsightsMessage","LIVE META DATA · @"+(account.username||"Instagram")+" · "+posts.length+" recent media · "+available+" with media insights · Updated "+fmtTime(data.fetchedAt)+" · Read-only analytics");
+  window.instagramInsightHistory=Array.isArray(data.history)?data.history:[];
+  window.instagramHistoryRange=window.instagramHistoryRange||7;
+  renderInstagramHistory();
+  set("igInsightsMessage","LIVE META DATA · @"+(account.username||"Instagram")+" · "+posts.length+" recent media · "+available+" with media insights · "+window.instagramInsightHistory.length+" daily snapshots · Updated "+fmtTime(data.fetchedAt)+" · Read-only analytics");
  }catch(e){
   set("igInsightsMessage","Instagram insights unavailable: "+e.message);
  }
+}
+function setInstagramHistoryRange(days){
+ window.instagramHistoryRange=days;
+ renderInstagramHistory();
+}
+function renderInstagramHistory(){
+ const host=el("igHistoryChart"),summary=el("igHistorySummary");
+ if(!host)return;
+ const all=Array.isArray(window.instagramInsightHistory)?window.instagramInsightHistory:[];
+ const days=window.instagramHistoryRange||7;
+ const rows=all.slice(-days);
+ for(const [id,value] of [["igRange7",7],["igRange30",30]])if(el(id))el(id).classList.toggle("primary",days===value);
+ if(!rows.length){host.innerHTML='<div class="empty">No daily snapshots saved yet. Refresh Insights to start collecting history.</div>';if(summary)summary.textContent="0 daily snapshots";return;}
+ const series=[["Reach","reach"],["Profile visits","profile_views"],["Engaged","accounts_engaged"],["Interactions","total_interactions"],["Views","views"]];
+ const width=Math.max(620,rows.length*72),height=190,pad=28;
+ const max=Math.max(1,...rows.flatMap(row=>series.map(([,key])=>Number(row[key])||0)));
+ const x=i=>pad+(rows.length===1?(width-pad*2)/2:i*(width-pad*2)/(rows.length-1));
+ const y=v=>height-pad-(Math.max(0,Number(v)||0)/max)*(height-pad*2);
+ const paths=series.map(([label,key],idx)=>{
+  const points=rows.map((row,i)=>x(i)+","+y(row[key])).join(" ");
+  return '<polyline points="'+points+'" fill="none" stroke="hsl('+((idx*67+18)%360)+' 72% 58%)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'+rows.map((row,i)=>'<circle cx="'+x(i)+'" cy="'+y(row[key])+'" r="3" fill="hsl('+((idx*67+18)%360)+' 72% 58%)"><title>'+label+': '+(row[key]??"—")+'</title></circle>').join("");
+ }).join("");
+ const labels=rows.map((row,i)=>'<text x="'+x(i)+'" y="'+(height-5)+'" fill="currentColor" font-size="10" text-anchor="middle">'+String(row.snapshot_date||"").slice(5)+'</text>').join("");
+ host.innerHTML='<svg viewBox="0 0 '+width+' '+height+'" width="100%" role="img" aria-label="Instagram daily performance trends"><line x1="'+pad+'" y1="'+(height-pad)+'" x2="'+(width-pad)+'" y2="'+(height-pad)+'" stroke="currentColor" opacity=".25"/>'+paths+labels+'</svg><div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 4px">'+series.map(([label],idx)=>'<span class="muted" style="font-size:11px"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:hsl('+((idx*67+18)%360)+' 72% 58%);margin-right:5px"></i>'+label+'</span>').join("")+'</div>';
+ if(summary)summary.textContent=rows.length+" saved daily snapshot(s) · Latest: "+rows[rows.length-1].snapshot_date+" · Range: "+days+" days";
 }
 const num=v=>v==null?"—":Number(v).toLocaleString();
 function exportReportCsv(){
@@ -4244,6 +4272,32 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           totalValue: item.total_value?.value ?? null,
           description: item.description || ""
         }));
+
+        // Keep one daily account-level snapshot for historical trend charts.
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_insight_daily (
+          snapshot_date TEXT PRIMARY KEY,
+          reach INTEGER,
+          profile_views INTEGER,
+          accounts_engaged INTEGER,
+          total_interactions INTEGER,
+          views INTEGER,
+          updated_at TEXT NOT NULL
+        )`).run();
+        const metricValues = Object.fromEntries(metrics.map(item => [item.name, item.totalValue ?? null]));
+        const snapshotDate = new Date().toISOString().slice(0, 10);
+        await env.DB.prepare(`INSERT INTO instagram_insight_daily
+          (snapshot_date, reach, profile_views, accounts_engaged, total_interactions, views, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(snapshot_date) DO UPDATE SET
+            reach=excluded.reach, profile_views=excluded.profile_views,
+            accounts_engaged=excluded.accounts_engaged, total_interactions=excluded.total_interactions,
+            views=excluded.views, updated_at=excluded.updated_at`)
+          .bind(snapshotDate, metricValues.reach, metricValues.profile_views, metricValues.accounts_engaged,
+            metricValues.total_interactions, metricValues.views, new Date().toISOString()).run();
+        const historyResult = await env.DB.prepare(
+          "SELECT snapshot_date, reach, profile_views, accounts_engaged, total_interactions, views FROM instagram_insight_daily WHERE snapshot_date >= date('now','-29 days') ORDER BY snapshot_date ASC"
+        ).all();
+        const history = historyResult.results || [];
         // Fetch recent media and read-only per-media insights with the same System User token.
         const mediaUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + encodeURIComponent(accountId) + "/media");
         mediaUrl.search = new URLSearchParams({
@@ -4310,6 +4364,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           fetchedAt: new Date().toISOString(),
           metrics,
           posts,
+          history,
           partial: posts.some(post => !post.insightsAvailable)
         });
       } catch (error) {
