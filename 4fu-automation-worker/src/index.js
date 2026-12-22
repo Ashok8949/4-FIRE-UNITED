@@ -2358,6 +2358,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
  <div class="stats"><div class="stat"><small>NEWS APPROVED</small><strong id="reportApproved">—</strong></div><div class="stat"><small>DRAFTS CREATED</small><strong id="reportDrafts">—</strong></div><div class="stat"><small>POSTS PUBLISHED</small><strong id="reportPublished">—</strong></div><div class="stat"><small>PUBLISH SUCCESS RATE</small><strong id="reportRate">—</strong></div></div>
+ <div class="panel inner-panel" style="margin:16px 0"><div class="panel-head"><div><div class="section-kicker">INSTAGRAM · META INSIGHTS</div><h2>Account performance</h2><div class="muted">Reach, profile activity, interactions and post-level performance from Meta.</div></div><button class="secondary" onclick="loadInstagramInsights()">↻ REFRESH INSIGHTS</button></div><div class="stats"><div class="stat"><small>FOLLOWERS</small><strong id="igFollowers">—</strong><span class="stat-note" id="igMediaCount">Media count</span></div><div class="stat"><small>REACH · RECENT</small><strong id="igReach">—</strong></div><div class="stat"><small>PROFILE VIEWS</small><strong id="igProfileViews">—</strong></div><div class="stat"><small>TOTAL INTERACTIONS</small><strong id="igInteractions">—</strong></div></div><div id="igInsightsMessage" class="muted" style="margin:10px 0">Instagram insights have not been loaded.</div><div class="table-wrap"><table><thead><tr><th>POST</th><th>TYPE</th><th>REACH</th><th>VIEWS</th><th>LIKES</th><th>COMMENTS</th><th>SAVES</th><th>SHARES</th></tr></thead><tbody id="igPostInsights"><tr><td colspan="8">Connect Instagram insights to load performance.</td></tr></tbody></table></div></div>
  <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">PUBLISHING BREAKDOWN</div><h2>Queue performance</h2><div id="reportQueue" class="report-bars"></div></div><div class="panel inner-panel"><div class="section-kicker">CONTENT PIPELINE</div><h2>Workflow health</h2><div id="reportPipeline" class="health-list"></div></div></div>
  <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">AUDIT TRAIL</div><h2>Recent activity log</h2><div id="reportActivity" class="activity-list">Load reports to see activity.</div></div><div id="reportMessage" class="muted" style="margin-top:12px">Reports are calculated from Preview workspace records.</div>
 </section>
@@ -2720,7 +2721,7 @@ async function refreshDashboard(){try{
  el("systemHealth").innerHTML=[["Worker service",h.ok?"ONLINE":"CHECK"],["Admin session","SECURE · ACTIVE"],["Queue records",scheduledPosts.length],["Publishing",el("livePublishingPill").textContent.replace("● ","")]].map(x=>'<div class="health-row"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join("");
  el("homeActivity").innerHTML=activityHtml(a.activity||[],6);
  }catch(e){el("systemHealth").textContent="Status unavailable · "+e.message}}
-async function loadReports(){try{
+async function loadReports(){try{loadInstagramInsights();
  const [a,d,q,l]=await Promise.all([api("/api/approvals"),api("/api/ai/drafts"),api("/api/scheduled-posts"),api("/api/activity?limit=100")]);
  const approvals=a.approvals||[],dr=d.drafts||[],posts=q.scheduledPosts||[];activityLog=l.activity||[];
  const published=posts.filter(x=>x.status==="published").length,failed=posts.filter(x=>x.status==="failed").length,rate=published+failed?Math.round(published/(published+failed)*100):0;
@@ -2730,6 +2731,27 @@ async function loadReports(){try{
  el("reportPipeline").innerHTML=[["News pending",approvals.filter(x=>x.status==="pending").length],["Drafts needing review",dr.filter(x=>x.status==="draft").length],["Approved drafts",dr.filter(x=>x.status==="approved").length],["Published",published],["Failed",failed]].map(([k,v])=>'<div class="health-row"><span>'+k+'</span><strong>'+v+'</strong></div>').join("");
  el("reportActivity").innerHTML=activityHtml(activityLog,30);el("reportMessage").textContent="Report refreshed · "+fmtTime(new Date().toISOString())+" · Preview data only.";
  }catch(e){el("reportMessage").textContent="Report unavailable: "+e.message}}
+async function loadInstagramInsights(){
+ const set=(id,value)=>{if(el(id))el(id).textContent=value??"—"};
+ set("igInsightsMessage","Fetching live Instagram insights from Meta…");
+ try{
+  const data=await api("/api/meta/insights");
+  if(!data.ok)throw Error(data.error||"Insights unavailable");
+  const account=data.account||{},metrics=data.metrics||{};
+  set("igFollowers",Number(account.followersCount||0).toLocaleString());
+  set("igMediaCount",Number(account.mediaCount||0).toLocaleString()+" total media");
+  set("igReach",metrics.reach==null?"—":Number(metrics.reach).toLocaleString());
+  set("igProfileViews",metrics.profileViews==null?"—":Number(metrics.profileViews).toLocaleString());
+  set("igInteractions",metrics.totalInteractions==null?"—":Number(metrics.totalInteractions).toLocaleString());
+  const rows=data.posts||[];
+  el("igPostInsights").innerHTML=rows.length?rows.map(p=>'<tr><td><a href="'+esc(p.permalink||"#")+'" target="_blank" rel="noopener">'+esc((p.caption||"Instagram post").slice(0,65))+'</a><br><small>'+esc(fmtTime(p.timestamp))+'</small></td><td>'+esc(p.mediaType||"—")+'</td><td>'+num(p.reach)+'</td><td>'+num(p.views)+'</td><td>'+num(p.likes)+'</td><td>'+num(p.comments)+'</td><td>'+num(p.saves)+'</td><td>'+num(p.shares)+'</td></tr>').join(""):'<tr><td colspan="8">No Instagram media returned by Meta.</td></tr>';
+  set("igInsightsMessage","Live Meta data · @"+(account.username||"Instagram")+" · Updated "+fmtTime(data.fetchedAt)+(data.partial?" · Some post metrics unavailable":""));
+ }catch(e){
+  set("igInsightsMessage","Instagram insights unavailable: "+e.message);
+  if(/instagram_manage_insights|permission|OAuthException/i.test(e.message))set("igInsightsMessage","Meta permission required: add instagram_manage_insights to the Instagram Login configuration, then reconnect Instagram from Publishing → Meta connection.");
+ }
+}
+const num=v=>v==null?"—":Number(v).toLocaleString();
 function exportReportCsv(){
  const rows=[["Area","Metric","Value"],["Newsroom","Total",items.length],["Newsroom","Pending",items.filter(x=>x.status==="pending").length],["Newsroom","Approved",items.filter(x=>x.status==="approved").length],["Newsroom","Rejected",items.filter(x=>x.status==="rejected").length],["AI Studio","Total drafts",drafts.length],["AI Studio","Needs review",drafts.filter(x=>x.status==="draft").length],["Publishing","Scheduled",scheduledPosts.filter(x=>x.status==="scheduled").length],["Publishing","Published",scheduledPosts.filter(x=>x.status==="published").length],["Publishing","Failed",scheduledPosts.filter(x=>x.status==="failed").length]];
  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\\r\\n"),blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="4FU-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u)
@@ -2750,6 +2772,71 @@ setInterval(()=>{
     if (url.pathname.startsWith("/api/") && !(await requireAdmin(request, env))) {
       return json({ ok: false, error: "Unauthorized" }, 401);
     }
+if (request.method === "GET" && url.pathname === "/api/meta/insights") {
+  try {
+    await ensureMetaTables(env);
+    const connection = await env.DB.prepare("SELECT account_id, account_username, token_ciphertext, token_iv FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1").first();
+    if (!connection) return json({ ok:false, error:"Instagram account is not connected." },404);
+    if (!env.TOKEN_ENCRYPTION_KEY) return json({ ok:false,error:"Token encryption key is not configured." },503);
+    const accessToken = await decryptMetaToken(connection.token_ciphertext,connection.token_iv,env.TOKEN_ENCRYPTION_KEY);
+    const graph = "https://graph.facebook.com/"+META_GRAPH_VERSION+"/";
+    const permissionUrl = new URL(graph+"me/permissions");
+    permissionUrl.search = new URLSearchParams({access_token:accessToken}).toString();
+    const permissionResponse = await fetch(permissionUrl.toString(),{signal:AbortSignal.timeout(12000)});
+    const permissionData = await permissionResponse.json();
+    const granted = Array.isArray(permissionData.data)?permissionData.data.filter(x=>x.status==="granted").map(x=>x.permission):[];
+    if (!granted.includes("instagram_manage_insights")) {
+      return json({ok:false,requiresPermission:"instagram_manage_insights",grantedPermissions:granted,error:"Meta permission instagram_manage_insights is not granted. Add it to the Instagram Login configuration and reconnect the account."},403);
+    }
+    const profileUrl = new URL(graph+encodeURIComponent(connection.account_id));
+    profileUrl.search = new URLSearchParams({fields:"id,username,followers_count,media_count",access_token:accessToken}).toString();
+    const profileResponse = await fetch(profileUrl.toString(),{signal:AbortSignal.timeout(15000)});
+    const profile = await profileResponse.json();
+    if(!profileResponse.ok||!profile.id) throw new Error(profile.error?.message||"Meta could not read Instagram profile metrics.");
+    const accountMetrics = {reach:null,profileViews:null,totalInteractions:null};
+    const insightUrl = new URL(graph+encodeURIComponent(connection.account_id)+"/insights");
+    insightUrl.search = new URLSearchParams({metric:"reach,profile_views,total_interactions",period:"day",access_token:accessToken}).toString();
+    const insightResponse = await fetch(insightUrl.toString(),{signal:AbortSignal.timeout(15000)});
+    const insightData = await insightResponse.json();
+    if(insightResponse.ok && Array.isArray(insightData.data)){
+      for(const metric of insightData.data){
+        const last=Array.isArray(metric.values)?metric.values[metric.values.length-1]:null;
+        const value=last?.value;
+        if(metric.name==="reach")accountMetrics.reach=typeof value==="number"?value:null;
+        if(metric.name==="profile_views")accountMetrics.profileViews=typeof value==="number"?value:null;
+        if(metric.name==="total_interactions")accountMetrics.totalInteractions=typeof value==="number"?value:null;
+      }
+    }
+    const mediaUrl = new URL(graph+encodeURIComponent(connection.account_id)+"/media");
+    mediaUrl.search = new URLSearchParams({fields:"id,caption,media_type,timestamp,permalink,like_count,comments_count",limit:"10",access_token:accessToken}).toString();
+    const mediaResponse = await fetch(mediaUrl.toString(),{signal:AbortSignal.timeout(15000)});
+    const mediaData = await mediaResponse.json();
+    if(!mediaResponse.ok||!Array.isArray(mediaData.data)) throw new Error(mediaData.error?.message||"Meta could not list Instagram media.");
+    const posts = await Promise.all(mediaData.data.map(async media=>{
+      const metrics = {reach:null,views:null,saves:null,shares:null};
+      try{
+        const mediaInsightUrl=new URL(graph+encodeURIComponent(media.id)+"/insights");
+        const requested=String(media.media_type||"").toUpperCase()==="VIDEO"?"reach,views,saved,shares":"reach,saved,shares";
+        mediaInsightUrl.search=new URLSearchParams({metric:requested,access_token:accessToken}).toString();
+        const response=await fetch(mediaInsightUrl.toString(),{signal:AbortSignal.timeout(10000)});
+        const payload=await response.json();
+        if(response.ok&&Array.isArray(payload.data))for(const metric of payload.data){
+          const v=metric.values?.[0]?.value??metric.value;
+          if(metric.name==="reach")metrics.reach=typeof v==="number"?v:null;
+          if(metric.name==="views")metrics.views=typeof v==="number"?v:null;
+          if(metric.name==="saved")metrics.saves=typeof v==="number"?v:null;
+          if(metric.name==="shares")metrics.shares=typeof v==="number"?v:null;
+        }
+      }catch{}
+      return {id:media.id,caption:media.caption||"",mediaType:media.media_type||"",timestamp:media.timestamp||null,permalink:media.permalink||"",likes:media.like_count??null,comments:media.comments_count??null,...metrics};
+    }));
+    return json({ok:true,account:{username:profile.username||connection.account_username,followersCount:profile.followers_count??null,mediaCount:profile.media_count??null},metrics:accountMetrics,posts,fetchedAt:new Date().toISOString(),partial:posts.some(p=>p.reach===null)});
+  } catch(error) {
+    console.error("Instagram Insights API failed:",String(error?.message||error).slice(0,250));
+    return json({ok:false,error:String(error?.message||"Unable to fetch Instagram insights").slice(0,240)},502);
+  }
+}
+
 if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
   if (
     url.hostname !== "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" ||
