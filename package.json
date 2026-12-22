@@ -17,5 +17,9 @@
   "bugs": {
     "url": "https://github.com/Ashok8949/4-FIRE-UNITED/issues"
   },
-  "homepage": "https://github.com/Ashok8949/4-FIRE-UNITED#readme"
+  "homepage": "https://github.com/Ashok8949/4-FIRE-UNITED#readme",
+  "dependencies": {
+    "@cf-wasm/photon": "^0.4.2",
+    "@cf-wasm/resvg": "^0.5.1"
+  }
 }
