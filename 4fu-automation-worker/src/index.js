@@ -2369,6 +2369,13 @@ button:disabled{opacity:.55;cursor:wait}
    <div class="reel-field"><label class="draft-label" for="reelClipUrls">VIDEO CLIPS <span>· ONE PER LINE · URL | SECONDS</span></label><textarea id="reelClipUrls" rows="3" placeholder="https://your-public-video-1.mp4 | 5&#10;https://your-public-video-2.mp4 | 6"></textarea><small>Use public HTTPS video links you own or are licensed to use.</small></div>
    <div class="reel-field"><label class="draft-label" for="reelMusicUrl">BACKGROUND MUSIC <span>· PUBLIC HTTPS MP3</span></label><input id="reelMusicUrl" type="url" placeholder="https://your-licensed-track.mp3"><div class="reel-field-spacer"></div><label class="draft-label" for="reelSfxUrls">SOUND EFFECTS <span>· OPTIONAL</span></label><textarea id="reelSfxUrls" rows="2" placeholder="URL | start | duration | volume&#10;https://your-whoosh.mp3 | 2.5 | 1.2 | 0.8"></textarea></div>
   </div>
+  <div class="reel-field" style="margin-top:14px;padding:14px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
+    <label class="draft-label" for="reelAiTopic">AI VIDEO GENERATOR · WAN 2.7</label>
+    <input id="reelAiTopic" maxlength="500" placeholder="e.g. Free Fire esports champion reveal, intense battle arena..." style="width:100%;margin:8px 0">
+    <div class="toolbar" style="margin:8px 0"><label class="draft-label">DURATION <select id="reelAiDuration"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option></select></label><label class="draft-label">QUALITY <select id="reelAiResolution"><option value="720p">720p · lower cost</option><option value="1080p">1080p · premium</option></select></label></div>
+    <button class="primary" id="generateAiReelButton" onclick="generateAiReel()">✦ GENERATE VIDEO WITH AI</button>
+    <div id="reelAiMessage" class="muted" style="margin-top:10px">Describe a scene. AI generation uses paid fal.ai credits.</div>
+  </div>
   <div class="reel-actions"><button class="primary" id="queueReelButton" onclick="queueProfessionalReel()">⚡ RENDER PROFESSIONAL REEL</button><button class="secondary" onclick="loadReelRenders()">↻ REFRESH RENDERS</button><span class="reel-safe-note">REVIEW ONLY · NO AUTO-PUBLISH</span></div>
   <div id="reelRenderMessage" class="reel-render-message muted">Ready to render · Shotstack Sandbox output is watermarked.</div>
   <details class="reel-history"><summary><span>RENDER HISTORY</span><span id="reelHistoryHint">View recent renders</span></summary><div id="reelRenderCards" class="cards"><div class="empty">No Reel renders yet.</div></div></details>
@@ -2674,6 +2681,27 @@ async function retryScheduledPost(id){
  }catch(e){el("queueMessage").textContent="Retry not queued: "+e.message;if(button){button.disabled=false;button.textContent="RETRY FAILED POST ↻"}}
 }
 document.addEventListener("click",event=>{const button=event.target.closest("[data-retry-post]");if(button)retryScheduledPost(button.dataset.retryPost)});
+async function generateAiReel(){
+ const button=el("generateAiReelButton"),topic=el("reelAiTopic").value.trim();
+ if(!topic){el("reelAiMessage").textContent="Pehle video ka topic/scene likho.";return}
+ if(button)button.disabled=true;
+ el("reelAiMessage").textContent="WAN 2.7 AI queue mein video generate ho raha hai…";
+ try{const result=await api("/api/reels/ai-generate","POST",{topic,duration:Number(el("reelAiDuration").value)||5,resolution:el("reelAiResolution").value});el("reelAiMessage").textContent="AI generation queued · "+result.requestId+" · Waiting…";await pollAiReel(result.requestId)}
+ catch(error){el("reelAiMessage").textContent="AI generation error: "+error.message}
+ finally{if(button)button.disabled=false}
+}
+async function pollAiReel(requestId){
+ const statusEl=el("reelAiMessage");
+ for(let attempt=0;attempt<90;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,5000));
+  try{const result=await api("/api/reels/ai-generations/"+encodeURIComponent(requestId));
+   if(result.status==="COMPLETED"&&result.videoUrl){const clips=el("reelClipUrls");clips.value=(clips.value.trim()?clips.value.trim()+"\n":"")+result.videoUrl+" | "+(result.durationSeconds||5);statusEl.textContent="AI video ready ✓ Clip VIDEO CLIPS mein add kar diya. Ab RENDER PROFESSIONAL REEL dabao.";return}
+   if(result.status==="FAILED"){statusEl.textContent="AI generation failed: "+(result.error||"fal.ai failed");return}
+   statusEl.textContent="AI video generation: "+result.status+" · Please wait…";
+  }catch(error){statusEl.textContent="Status check: "+error.message}
+ }
+ statusEl.textContent="Generation is taking longer. Request ID: "+requestId+" · Thodi der baad retry/check karein.";
+}
 async function queueProfessionalReel(){
  const button=el("queueReelButton");
  const title=el("reelTitle").value.trim()||"4FU HIGHLIGHTS";
@@ -3669,6 +3697,63 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           diagnostic
         }, 500);
       }
+    }
+
+    // AI footage generation through fal.ai Wan 2.7. Source footage only; no publishing.
+    if (request.method === "POST" && url.pathname === "/api/reels/ai-generate") {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      const falKey = String(env.FAL_KEY || "").trim();
+      if (!falKey) return json({ ok: false, error: "fal.ai FAL_KEY is not configured." }, 503);
+      try {
+        const body = await request.json(), topic = String(body?.topic || "").trim().slice(0, 500);
+        const duration = Math.max(2, Math.min(15, Number(body?.duration) || 5));
+        const resolution = body?.resolution === "1080p" ? "1080p" : "720p";
+        if (topic.length < 8) return json({ ok: false, error: "Describe the scene in at least 8 characters." }, 400);
+        const prompt = "Premium photorealistic Free Fire esports cinematic footage for a vertical 9:16 Instagram Reel. Scene: " + topic + ". High-end game-trailer aesthetic, dramatic volumetric lighting, dynamic coherent camera movement, detailed environment, crisp subject, rich contrast, polished colour grade, realistic motion blur, energetic visual storytelling. Compose for vertical mobile viewing. No captions, text, logos, UI, watermark, borders or split screen.";
+        const response = await fetch("https://queue.fal.run/fal-ai/wan/v2.7/text-to-video", {
+          method: "POST", headers: { "Authorization": "Key " + falKey, "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ prompt, aspect_ratio: "9:16", resolution, duration, enable_prompt_expansion: true, enable_safety_checker: true, negative_prompt: "low quality, blurry, distorted anatomy, flicker, jitter, subtitles, text, logo, watermark, UI, frame, border" }),
+          signal: AbortSignal.timeout(30000)
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.request_id) return json({ ok: false, error: String(payload.detail || payload.message || payload.error || "fal.ai rejected request").slice(0, 400), providerStatus: response.status }, 502);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS reel_ai_generations (request_id TEXT PRIMARY KEY, topic TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'IN_QUEUE', video_url TEXT, error TEXT, duration_seconds REAL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+        await env.DB.prepare("INSERT INTO reel_ai_generations (request_id, topic, status) VALUES (?, ?, 'IN_QUEUE')").bind(String(payload.request_id), topic).run();
+        await writeLog(env, "reel.ai_generation.queued", "A 4FU AI video generation was queued with fal.ai Wan 2.7.", { requestId: payload.request_id, duration, resolution });
+        return json({ ok: true, requestId: String(payload.request_id), status: "IN_QUEUE", duration, resolution, estimatedCostUsd: duration * (resolution === "1080p" ? 0.15 : 0.10) }, 202);
+      } catch (error) { console.error("4FU AI video submit failed:", String(error?.message || error).slice(0, 300)); return json({ ok: false, error: "Unable to submit AI video generation request" }, 500); }
+    }
+    const aiReelStatus = url.pathname.match(/^\/api\/reels\/ai-generations\/([a-f0-9-]+)$/i);
+    if (request.method === "GET" && aiReelStatus) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const requestId = aiReelStatus[1];
+        const row = await env.DB.prepare("SELECT request_id, status, video_url, error, duration_seconds FROM reel_ai_generations WHERE request_id = ? LIMIT 1").bind(requestId).first();
+        if (!row) return json({ ok: false, error: "AI generation not found" }, 404);
+        if (row.status === "COMPLETED" && row.video_url) return json({ ok: true, requestId, status: row.status, videoUrl: row.video_url, durationSeconds: row.duration_seconds });
+        if (row.status === "FAILED") return json({ ok: true, requestId, status: row.status, error: row.error });
+        const base = "https://queue.fal.run/fal-ai/wan/v2.7/text-to-video/requests/" + encodeURIComponent(requestId);
+        const headers = { "Authorization": "Key " + String(env.FAL_KEY || "").trim(), "Accept": "application/json" };
+        const statusResponse = await fetch(base + "/status", { headers, signal: AbortSignal.timeout(15000) }), statusData = await statusResponse.json();
+        if (!statusResponse.ok) return json({ ok: false, error: "fal.ai status check failed", providerStatus: statusResponse.status }, 502);
+        const status = String(statusData.status || "IN_QUEUE").toUpperCase();
+        if (status === "COMPLETED") {
+          const resultResponse = await fetch(base, { headers, signal: AbortSignal.timeout(20000) }), resultData = await resultResponse.json();
+          const videoUrl = String(resultData.video?.url || "");
+          if (!resultResponse.ok || !validatePublicMediaUrl(videoUrl)) return json({ ok: false, error: "fal.ai completed without a valid video URL." }, 502);
+          const seconds = Number(resultData.video?.duration) || null;
+          await env.DB.prepare("UPDATE reel_ai_generations SET status='COMPLETED', video_url=?, duration_seconds=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?").bind(videoUrl, seconds, requestId).run();
+          await writeLog(env, "reel.ai_generation.completed", "A 4FU AI-generated video clip is ready for editing.", { requestId, durationSeconds: seconds });
+          return json({ ok: true, requestId, status: "COMPLETED", videoUrl, durationSeconds: seconds });
+        }
+        if (status === "FAILED") {
+          const errorText = String(statusData.error || "AI video generation failed").slice(0, 400);
+          await env.DB.prepare("UPDATE reel_ai_generations SET status='FAILED', error=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?").bind(errorText, requestId).run();
+          return json({ ok: true, requestId, status: "FAILED", error: errorText });
+        }
+        await env.DB.prepare("UPDATE reel_ai_generations SET status=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?").bind(status, requestId).run();
+        return json({ ok: true, requestId, status });
+      } catch (error) { console.error("4FU AI video status failed:", String(error?.message || error).slice(0, 300)); return json({ ok: false, error: "Unable to check AI video status" }, 500); }
     }
 
     // Professional 4FU Reel rendering through Shotstack. Rendering is preview-only until an admin approves the resulting media.
