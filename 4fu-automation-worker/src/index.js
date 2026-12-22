@@ -1,3 +1,6 @@
+import { Resvg } from "@cf-wasm/resvg/workerd";
+import { PhotonImage } from "@cf-wasm/photon/workerd";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -1419,20 +1422,83 @@ function constantTimeTextEqual(left, right) {
   for (let index = 0; index < a.length; index++) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
   return difference === 0;
 }
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+function xmlSafe(value) {
+  return String(value || "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
+  })[character]);
+}
+function instagramTitleLines(value) {
+  const words = String(value || "4FU UNITED").replace(/\s+/g, " ").trim().slice(0, 90).split(" ");
+  const lines = ["", ""];
+  for (const word of words) {
+    const index = lines[0].length <= 25 ? 0 : 1;
+    if ((lines[index] + " " + word).trim().length > 29) continue;
+    lines[index] = (lines[index] + " " + word).trim();
+  }
+  return lines.filter(Boolean);
+}
+async function load4FULogoDataUri() {
+  const logoUrl = "https://raw.githubusercontent.com/Ashok8949/4-FIRE-UNITED/feature/4fu-notification-admin-dashboard/images/logo/logo.png";
+  const response = await fetch(logoUrl, { headers: { accept: "image/png" } });
+  if (!response.ok) throw new Error("Official 4FU logo could not be loaded");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length < 100 || bytes.length > 2000000) throw new Error("Official 4FU logo size is invalid");
+  return "data:image/png;base64," + bytesToBase64(bytes);
+}
 async function generateInstagramImageBytes(env, draft) {
   const prompt = [
-    "Create a polished square 1:1 social media image for a Free Fire gaming community post.",
-    "Use the subject and meaning of this post as the visual brief:",
-    "Title: " + String(draft.title || "").slice(0, 250),
-    "Caption: " + String(draft.caption || "").slice(0, 1200),
-    "Visual direction: premium esports poster, dramatic cinematic lighting, vivid orange and purple energy, dynamic original battle-royale-inspired game characters, crisp details, professional composition, strong central subject, clean background.",
-    "Make the scene original. Do not reproduce copyrighted game characters, official logos, watermarks, UI screenshots, or legible text. Leave uncluttered negative space for later branding.",
-    "The image must communicate the post topic, not a generic unrelated gaming scene."
+    "Create a premium square 1:1 esports editorial artwork for a Free Fire community Instagram post.",
+    "Post topic: " + String(draft.title || "").slice(0, 250),
+    "Context: " + String(draft.caption || "").slice(0, 900),
+    "Visual style: high-end esports campaign key art, cinematic dramatic lighting, rich orange and violet energy, deep charcoal shadows, crisp detailed original battle-royale-inspired scene, bold central subject, professional art direction.",
+    "Use a visually strong composition with clear negative space near the lower third for a title overlay.",
+    "Create original characters and environments. Do not draw any logo, watermark, UI, lettering, or fake text. No copied game character designs."
   ].join("\n").slice(0, 2048);
   const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
   if (!generated || typeof generated.image !== "string" || !generated.image) throw new Error("Image model returned no image data");
   const binary = atob(generated.image);
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
+  const sourceBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const sourceMime = sourceBytes[0] === 0x89 && sourceBytes[1] === 0x50 ? "image/png" : "image/jpeg";
+  const logoDataUri = await load4FULogoDataUri();
+  const titleLines = instagramTitleLines(draft.title);
+  const titleSvg = titleLines.map((line, index) =>
+    '<text x="76" y="' + (815 + index * 78) + '" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="66" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
+  ).join("");
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1080" viewBox="0 0 1080 1080">' +
+    '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090914" stop-opacity=".80"/><stop offset=".36" stop-color="#090914" stop-opacity="0"/><stop offset=".64" stop-color="#090914" stop-opacity=".08"/><stop offset="1" stop-color="#080811" stop-opacity=".96"/></linearGradient>' +
+    '<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
+    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + bytesToBase64(sourceBytes) + '"/>' +
+    '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/>' +
+    '<rect x="54" y="48" width="118" height="118" rx="25" fill="#0a0b13" fill-opacity=".82" stroke="#ff793e" stroke-width="3"/>' +
+    '<image x="62" y="56" width="102" height="102" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
+    '<text x="194" y="94" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
+    '<text x="196" y="133" fill="#ff9a62" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>' +
+    '<rect x="76" y="744" width="180" height="8" rx="4" fill="url(#accent)"/>' +
+    '<text x="76" y="790" fill="#ffad78" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="800" letter-spacing="5">4FU ESPORTS • COMMUNITY</text>' +
+    titleSvg +
+    '<rect x="76" y="1000" width="928" height="2" fill="#ffffff" fill-opacity=".30"/>' +
+    '<text x="76" y="1042" fill="#ffffff" fill-opacity=".88" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
+    '<text x="1004" y="1042" text-anchor="end" fill="#ff9a62" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
+  const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 1080 } });
+  let pngBytes;
+  try {
+    const rendered = renderer.render();
+    try { pngBytes = rendered.asPng(); } finally { rendered.free(); }
+  } finally { renderer.free(); }
+  const image = PhotonImage.new_from_byteslice(pngBytes);
+  try {
+    const jpeg = image.get_bytes_jpeg(88);
+    if (!jpeg || jpeg.length < 100 || jpeg.length > 7500000) throw new Error("Branded JPEG output size is invalid");
+    return jpeg;
+  } finally { image.free(); }
 }
 
 function validatePublicMediaUrl(value) {
