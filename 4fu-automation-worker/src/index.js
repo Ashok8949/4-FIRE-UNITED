@@ -1483,7 +1483,7 @@ async function generateInstagramImageBytes(env, draft) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
     '<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090914" stop-opacity=".80"/><stop offset=".36" stop-color="#090914" stop-opacity="0"/><stop offset=".64" stop-color="#090914" stop-opacity=".08"/><stop offset="1" stop-color="#080811" stop-opacity=".96"/></linearGradient>' +
     '<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a24"/><stop offset="1" stop-color="#a34bff"/></linearGradient></defs>' +
-    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + bytesToBase64(sourceBytes) + '"/>' +
+    '<image x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + sourceMime + ';base64,' + generated.image + '"/>' +
     '<rect width="1080" height="1080" fill="url(#shade)"/><rect x="0" y="0" width="1080" height="12" fill="url(#accent)"/>' +
     '<rect x="54" y="48" width="118" height="118" rx="25" fill="#0a0b13" fill-opacity=".82" stroke="#ff793e" stroke-width="3"/>' +
     '<image x="62" y="56" width="102" height="102" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
