@@ -683,10 +683,27 @@ async function queueNewDiscoveries(env) {
   return added;
 }
 
-async function requireAdmin(request, env) {
-  const expected = env.ADMIN_API_TOKEN;
-  const supplied = request.headers.get("authorization") || "";
-  return Boolean(expected && supplied === "Bearer " + expected);
+const ADMIN_SESSION_COOKIE="4fu_admin_session",ADMIN_SESSION_TTL_SECONDS=43200;
+async function adminSessionSignature(token,expiresAt){
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(String(token)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const bytes=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode("4fu-admin-session:"+String(expiresAt)));
+ return [...new Uint8Array(bytes)].map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+function readCookie(request,name){
+ for(const part of (request.headers.get("cookie")||"").split(";")){const i=part.indexOf("=");if(i>=0&&part.slice(0,i).trim()===name)return part.slice(i+1).trim()}
+ return "";
+}
+async function verifyAdminSession(request,env){
+ if(!env.ADMIN_API_TOKEN)return false;
+ const match=readCookie(request,ADMIN_SESSION_COOKIE).match(/^(\\d+)\\.([a-f0-9]{64})$/);if(!match)return false;
+ const exp=Number(match[1]);if(!Number.isSafeInteger(exp)||exp<=Math.floor(Date.now()/1000))return false;
+ return constantTimeTextEqual(match[2],await adminSessionSignature(env.ADMIN_API_TOKEN,exp));
+}
+async function requireAdmin(request,env){
+ const expected=env.ADMIN_API_TOKEN||"",supplied=request.headers.get("authorization")||"";
+ if(expected&&supplied==="Bearer "+expected)return true;
+ if(!["GET","HEAD","OPTIONS"].includes(request.method.toUpperCase())&&(request.headers.get("origin")||"")!==new URL(request.url).origin)return false;
+ return verifyAdminSession(request,env);
 }
 
 function parseModelJson(raw) {
@@ -2143,6 +2160,17 @@ async function runAutomationPipeline(env, options = {}) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(url.pathname==="/api/admin/session"&&request.method==="POST"){
+      const expected=env.ADMIN_API_TOKEN||"";
+      if(!expected||(request.headers.get("authorization")||"")!=="Bearer "+expected)return json({ok:false,error:"Invalid admin token"},401);
+      const exp=Math.floor(Date.now()/1000)+ADMIN_SESSION_TTL_SECONDS,sig=await adminSessionSignature(expected,exp);
+      return json({ok:true,expiresAt:exp*1000},200,{"set-cookie":ADMIN_SESSION_COOKIE+"="+exp+"."+sig+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ADMIN_SESSION_TTL_SECONDS});
+    }
+    if(url.pathname==="/api/admin/session"&&request.method==="GET")return json({ok:true,authenticated:await verifyAdminSession(request,env)});
+    if(url.pathname==="/api/admin/session"&&request.method==="DELETE"){
+      if((request.headers.get("origin")||"")!==url.origin)return json({ok:false,error:"Invalid request origin"},403);
+      return json({ok:true},200,{"set-cookie":ADMIN_SESSION_COOKIE+"=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"});
+    }
 
     // Signed public media endpoint: generates an image on demand without paid object storage.
     const publicInstagramMedia = url.pathname.match(/^\/media\/instagram\/(\d+)\.jpg$/);
