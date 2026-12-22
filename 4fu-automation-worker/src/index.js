@@ -2651,7 +2651,7 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 <section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
-  <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel with branded titles, music and timed effects. Rendering is manual; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
+  <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel from real footage with cinematic grading, subtle camera movement, branded frame accents and processed music. Rendering stays local; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
   <div class="reel-form-grid">
    <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
    <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><input id="reelClipFolder" type="file" accept="video/*" multiple webkitdirectory directory style="display:none"><button class="secondary" type="button" onclick="importReelClipFolder()">📂 IMPORT EXPORTED AI CLIPS FOLDER</button><small id="reelClipImportInfo" style="display:block;margin-top:7px">Export clips from YouTube Create into one folder, then import that folder here. 1–5 video files are selected automatically by filename order. Files stay local.</small></div>
@@ -2669,7 +2669,7 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
    <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
-   <p class="muted" style="margin:8px 0">One-click assembly on your PC: choose a folder of your recorded/exported gameplay clips once, then 4FU automatically loads, grades, joins and renders a vertical MP4. No paid render API.</p>
+   <p class="muted" style="margin:8px 0">Local cinematic assembly on your PC: imports up to five real clips, adds a restrained camera drift, 4FU orange grade, crisp detail, frame accents and processed music, then renders a vertical MP4. No paid render API. You still choose the footage and music.</p>
    <button class="primary" id="autoReelButton" onclick="startOneClickReel()">⚡ AUTO-CREATE 4FU REEL</button>
    <button class="secondary" id="queueReelButton" onclick="renderFreeLocalReel()" style="margin-left:8px">RENDER SELECTED CLIPS</button>
    <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Choose your clips and music, then start the local render. First run downloads the FFmpeg engine (~30 MB).</div>
@@ -2801,7 +2801,7 @@ function useWebsiteReelIdea(index){
  window.activeWebsiteReelBrief={title,hook:idea.hook||"",outline:idea.outline||"",visual:idea.visual_direction||"",cta:idea.cta||"",feature:idea.related_feature||"",pageUrl};
  el("reelTitle").value=title.toUpperCase();
  el("reelAiTopic").value="WEBSITE REEL BRIEF | Feature: "+(idea.related_feature||title)+" | Page: "+pageUrl+" | Hook: "+(idea.hook||"")+" | Demonstration: "+(idea.outline||"")+" | Visual direction: "+(idea.visual_direction||"")+" | CTA: "+(idea.cta||"");
- generateFreeReelPrompts();switchPanel("studioPanel");
+ generateFreeReelPrompts();switchPanel("reelEditorPanel");
  requestAnimationFrame(()=>el("reelLabPanel")?.scrollIntoView({behavior:"smooth",block:"start"}));
  el("reelAiMessage").textContent="Website idea loaded. Use the four real-page shot prompts below, capture the actual page and interactions, then import the exported clips. No footage has been fabricated or published.";
 }
@@ -3187,23 +3187,27 @@ async function renderFreeLocalReel(){
   inputs.forEach(name=>args.push("-i",name));
   if(music){const ext=(music.name.split(".").pop()||"mp3").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp3";await ff.writeFile("music."+ext,new Uint8Array(await music.arrayBuffer()));args.push("-stream_loop","-1","-i","music."+ext);}
   const filters=[];
-  inputs.forEach((name,i)=>filters.push("["+i+":v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p[v"+i+"]"));
-  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,eq=contrast=1.08:saturation=1.16:brightness=0.015,unsharp=5:5:0.5:3:3:0.25,fade=t=in:st=0:d=0.35[vout]");
+  inputs.forEach((name,i)=>{
+   // Restrained time-based crop drift adds a gentle camera move without inventing gameplay.
+   const drift=i%2===0?"0.5+0.10*sin(t*0.65)":"0.5-0.10*sin(t*0.65)";
+   filters.push("["+i+":v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=30,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
+  });
+  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,drawbox=x=0:y=0:w=iw:h=7:color=0xFF6A24@0.95:t=fill,drawbox=x=0:y=ih-7:w=iw:h=7:color=0xFF6A24@0.95:t=fill,fade=t=in:st=0:d=0.45[vout]");
   const musicIndex=inputs.length;
-  if(music)filters.push("["+musicIndex+":a]volume=0.78,afade=t=in:st=0:d=1[aout]");
+  if(music)filters.push("["+musicIndex+":a]highpass=f=35,lowpass=f=16000,acompressor=threshold=0.12:ratio=2.5:attack=20:release=250,volume=0.74,afade=t=in:st=0:d=1.2[aout]");
   args.push("-filter_complex",filters.join(";"),"-map","[vout]");
   if(music)args.push("-map","[aout]");
   args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","30","-movflags","+faststart");
   if(music)args.push("-c:a","aac","-b:a","192k");
   args.push("-metadata","title="+title,"-shortest","4FU-CINEMATIC-REEL.mp4");
-  message.textContent="Rendering locally… keep this tab open. Large clips may take several minutes.";
+  message.textContent="Applying 4FU cinematic grade, subtle camera drift, clean frame accents and music mastering… keep this tab open.";
   const code=await ff.exec(args);
   if(code!==0)throw new Error("FFmpeg render failed (code "+code+"). Try shorter MP4 clips.");
   const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4"),blob=new Blob([data.buffer],{type:"video/mp4"});
   if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
   freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
   const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
-  message.textContent="Render complete ✓ Preview the finished 9:16 MP4 below, then download it. Nothing was uploaded or published.";
+  message.textContent="4FU cinematic render complete ✓ 9:16 · 30 FPS · graded footage · subtle camera drift · branded frame accents"+(music?" · music processed":"")+". Preview and download below. Nothing was uploaded or published.";
   progress.value=100;
  }catch(error){message.textContent="Local render error: "+String(error?.message||error).slice(0,260)+" · Try Chrome/Edge and smaller MP4 clips."}
  finally{if(button)button.disabled=false}
