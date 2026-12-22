@@ -2164,16 +2164,16 @@ let websiteIntelTableReady = false;
 
 function websiteTextFromHtml(html) {
   return String(html || "")
-    .replace(/<!--[\\s\\S]*?-->/g, " ")
-    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
-    .replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi, " ")
-    .replace(/<(?:svg|nav|footer)\\b[^>]*>[\\s\\S]*?<\\/(?:svg|nav|footer)>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<(?:svg|nav|footer)\b[^>]*>[\s\S]*?<\/(?:svg|nav|footer)>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ")
     .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/\\s+/g, " ").trim().slice(0, 9000);
+    .replace(/\s+/g, " ").trim().slice(0, 9000);
 }
 
 async function ensureWebsiteIntelTable(env) {
@@ -2202,19 +2202,19 @@ async function scanFourFuWebsite(env) {
         signal: AbortSignal.timeout(12000),
         cf: { cacheTtl: 300 }
       });
-      if (!response.ok || !/text\\/html|application\\/xhtml\\+xml/i.test(response.headers.get("content-type") || "")) continue;
+      if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(response.headers.get("content-type") || "")) continue;
       const html = (await response.text()).slice(0, 450000);
-      const title = (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [,""])[1].replace(/<[^>]+>/g," ").trim().slice(0,180);
+      const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [,""])[1].replace(/<[^>]+>/g," ").trim().slice(0,180);
       const description = (html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) || [,""])[1].slice(0,350);
-      const headings = [...html.matchAll(/<h[1-3][^>]*>([\\s\\S]*?)<\\/h[1-3]>/gi)].slice(0,24).map(m=>websiteTextFromHtml(m[1]).slice(0,180)).filter(Boolean);
+      const headings = [...html.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)].slice(0,24).map(m=>websiteTextFromHtml(m[1]).slice(0,180)).filter(Boolean);
       const text = websiteTextFromHtml(html);
       if (text) pages.push({ url: target.href, title, description, headings, text: text.slice(0,6500) });
-      for (const m of html.matchAll(/<a\\b[^>]+href=["']([^"'#]+)["']/gi)) {
+      for (const m of html.matchAll(/<a\b[^>]+href=["']([^"'#]+)["']/gi)) {
         if (queue.length + pages.length >= pageLimit * 3) break;
         try {
           const link = new URL(m[1], target);
           link.hash = "";
-          if (link.hostname === root.hostname && ["http:", "https:"].includes(link.protocol) && !/\\.(?:png|jpe?g|gif|webp|svg|pdf|zip|mp4|mp3)$/i.test(link.pathname)) {
+          if (link.hostname === root.hostname && ["http:", "https:"].includes(link.protocol) && !/\.(?:png|jpe?g|gif|webp|svg|pdf|zip|mp4|mp3)$/i.test(link.pathname)) {
             if (!seen.has(link.href) && !queue.includes(link.href)) queue.push(link.href);
           }
         } catch {}
@@ -2237,7 +2237,7 @@ async function scanFourFuWebsite(env) {
     "scan_limitations: list anything not verifiable from public HTML, including login-only/dynamic content.",
     "Keep language concise and useful for a social content team. Website: " + root.href,
     "Website evidence JSON: " + JSON.stringify(compact)
-  ].join("\\n");
+  ].join("\n");
   const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
     messages: [{ role: "user", content: prompt }],
     max_tokens: 2800,
