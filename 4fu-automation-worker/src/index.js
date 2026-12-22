@@ -2481,6 +2481,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
  <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
+ <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
  <button type="button" class="reel-nav-btn" onclick="openReelEditor()">✦ REEL EDITOR</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
@@ -2493,6 +2494,17 @@ button:disabled{opacity:.55;cursor:wait}
  <div class="toolbar"><button class="primary" id="runWebsiteScanButton" onclick="runWebsiteIntelScan()">✧ SCAN 4FU WEBSITE + GENERATE IDEAS</button><button class="secondary" onclick="loadWebsiteIntel()">↻ LOAD LAST SCAN</button></div>
  <div id="websiteIntelStatus" class="muted" role="status" aria-live="polite">Ready · Scan runs only when you press the button.</div>
  <div id="websiteIntelResults" class="cards" style="margin-top:16px"><div class="empty">No website scan loaded yet.</div></div>
+</section>
+<section id="playerIntelPanel" class="panel workspace-panel" style="margin-top:0">
+ <div class="panel-head"><div><div class="section-kicker">03 / PLAYER INTELLIGENCE</div><h2>FREE FIRE PLAYER ANALYST</h2><div class="muted">Fetch a real player profile through the 4FU backend, inspect available stats and generate a player-specific Reel concept.</div></div><span class="badge">LIVE PROFILE LOOKUP</span></div>
+ <div class="toolbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <input id="playerIntelUid" inputmode="numeric" maxlength="20" placeholder="Free Fire UID" aria-label="Free Fire UID" style="min-width:220px;padding:12px;border-radius:8px;border:1px solid #34394b;background:#101522;color:#fff">
+  <select id="playerIntelRegion" aria-label="Region" style="padding:12px;border-radius:8px;border:1px solid #34394b;background:#101522;color:#fff"><option value="ind">India (IND)</option><option value="br">Brazil (BR)</option><option value="us">United States (US)</option><option value="sg">Singapore (SG)</option><option value="id">Indonesia (ID)</option><option value="pk">Pakistan (PK)</option><option value="bd">Bangladesh (BD)</option><option value="me">Middle East (ME)</option><option value="sac">South America (SAC)</option><option value="na">North America (NA)</option><option value="ru">Russia (RU)</option><option value="tw">Taiwan (TW)</option><option value="vn">Vietnam (VN)</option><option value="th">Thailand (TH)</option></select>
+  <label class="muted"><input type="checkbox" id="playerIntelRefresh"> Force live refresh</label>
+  <button class="primary" id="runPlayerIntelButton" onclick="runPlayerIntel()">♛ ANALYZE PLAYER + CREATE REEL IDEA</button>
+ </div>
+ <div id="playerIntelStatus" class="muted" role="status" aria-live="polite">Enter a UID and select the player region. No post will be published.</div>
+ <div id="playerIntelResults" class="cards" style="margin-top:16px"><div class="empty">No player analyzed yet.</div></div>
 </section>
 <section id="overviewPanel" class="panel workspace-panel active" style="margin-top:0">
  <div class="welcome-card"><div><div class="section-kicker">4FU UNITED · ADMIN COMMAND CENTER</div><h1>Welcome back, Admin.</h1><p class="muted">Your newsroom, AI content and Instagram publishing operations — all in one place.</p><div class="welcome-meta" id="welcomeMeta">Secure workspace · Preview environment</div></div><div class="welcome-mark">4FU<span>●</span></div></div>
@@ -2715,6 +2727,29 @@ async function runWebsiteIntelScan(){
  catch(e){status.textContent="Website scan failed: "+e.message}
  finally{button.disabled=false;button.textContent="✧ SCAN 4FU WEBSITE + GENERATE IDEAS"}
 }
+async function runPlayerIntel(){
+ const button=el("runPlayerIntelButton"),status=el("playerIntelStatus"),host=el("playerIntelResults");
+ const uid=(el("playerIntelUid")?.value||"").trim(),region=el("playerIntelRegion")?.value||"ind",refresh=Boolean(el("playerIntelRefresh")?.checked);
+ if(!authenticated){status.textContent="Connect the secure admin session first.";return}
+ if(!/^\d{5,20}$/.test(uid)){status.textContent="Enter a valid numeric UID (5–20 digits).";return}
+ button.disabled=true;button.textContent="FETCHING PROFILE + ANALYZING...";
+ status.textContent="Retrieving player data from the 4FU backend and preparing an evidence-based analysis...";
+ try{
+  const d=await api("/api/player-intelligence/analyze","POST",{uid,region,refresh});
+  const p=d.player||{},a=d.analysis||{},r=a.reel_concept||{};
+  const val=v=>(v===null||v===undefined||v===""?"Unavailable":esc(String(v)));
+  const items=arr=>Array.isArray(arr)&&arr.length?arr.map(x=>"<li>"+esc(typeof x==="string"?x:JSON.stringify(x))+"</li>").join(""):"<li>Not available from this profile.</li>";
+  const stats=Array.isArray(a.stat_readout)?a.stat_readout.map(x=>"<div class='draft-card'><strong>"+esc(x.metric||"Metric")+"</strong><p>"+val(x.value)+"</p><div class='meta'>"+esc(x.interpretation||"")+"</div></div>").join(""):"";
+  host.innerHTML="<div class='card'><div class='top'><strong>"+val(p.name)+"</strong><span class='status'>UID "+val(p.uid)+" · "+val(p.region)+"</span></div><p>"+esc(a.player_overview||"No overview returned.")+"</p><div class='meta'>Level: "+val(p.level)+" · BR Rank: "+val(p.rank)+" · Rank points: "+val(p.rankingPoints)+" · CS Rank: "+val(p.csRank)+" · Likes: "+val(p.likes)+" · Guild: "+val(p.guild)+"</div><div class='meta'>Source: "+val(p.dataSource)+" · Updated: "+val(p.lastUpdated)+"</div></div>"+
+   "<div class='card'><h3>Available stat interpretation</h3>"+(stats||"<p class='muted'>No detailed stat interpretation returned.</p>")+"</div>"+
+   "<div class='card'><h3>Strengths</h3><ul>"+items(a.strengths)+"</ul><h3>Improvement areas</h3><ul>"+items(a.improvement_areas)+"</ul></div>"+
+   "<div class='card'><h3>Player Reel concept</h3><h3>"+esc(r.title||"")+"</h3><p><b>Hook:</b> "+esc(r.hook||"")+"</p><p><b>Voiceover:</b> "+esc(r.voiceover||"")+"</p><h4>Scene plan</h4><ol>"+items(r.scene_plan)+"</ol><p><b>Caption:</b> "+esc(r.caption||"")+"</p><p><b>Hashtags:</b> "+esc((r.hashtags||[]).join(" "))+"</p></div>"+
+   "<div class='card'><h3>Data caveats</h3><ul>"+items(a.data_caveats)+"</ul></div>";
+  status.textContent="Analysis complete · Profile data retrieved · No content was published.";
+ }catch(error){status.textContent="Player analysis failed: "+error.message}
+ finally{button.disabled=false;button.textContent="♛ ANALYZE PLAYER + CREATE REEL IDEA"}
+}
+
 async function runUnifiedContentCycle(){
  const button=document.getElementById("runUnifiedContentButton"),status=document.getElementById("unifiedContentStatus");
  if(!button||!status)return;
