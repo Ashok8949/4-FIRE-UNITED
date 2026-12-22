@@ -2664,12 +2664,12 @@ document.addEventListener("click",event=>{const button=event.target.closest("[da
 async function queueProfessionalReel(){
  const button=el("queueReelButton");
  const title=el("reelTitle").value.trim()||"4FU HIGHLIGHTS";
- const clips=el("reelClipUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+ const clips=el("reelClipUrls").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
   const parts=line.split("|").map(value=>value.trim());
   return {url:parts[0],duration:Number(parts[1])||6};
  });
  const musicUrl=el("reelMusicUrl").value.trim();
- const soundEffects=el("reelSfxUrls").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+ const soundEffects=el("reelSfxUrls").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
   const parts=line.split("|").map(value=>value.trim());
   return {url:parts[0],start:Number(parts[1])||0,duration:Number(parts[2])||1.2,volume:Number(parts[3])||0.8};
  });
