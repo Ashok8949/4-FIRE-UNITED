@@ -2266,6 +2266,12 @@ main{max-width:1380px;margin:24px auto 60px}
 .panel-head h2{margin:0 0 5px}
 .section-kicker{font-size:10px;letter-spacing:1.6px;color:#ff9a65;font-weight:900;margin-bottom:7px}
 .stat{transition:transform .18s,border-color .18s}.stat:hover{transform:translateY(-2px);border-color:#59657d}
+.workspace-nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;margin:0 0 20px;background:#0b101aeb;backdrop-filter:blur(14px);border:1px solid #293247;border-radius:14px}
+.welcome-card{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:28px;background:radial-gradient(circle at 85% 20%,#793d2638,transparent 32%),linear-gradient(120deg,#171c2a,#111622);border:1px solid #394056;border-radius:18px}.welcome-card h1{font-size:clamp(25px,4vw,38px);margin:5px 0 8px}.welcome-meta{font-size:11px;color:#ffb08a;margin-top:16px}.welcome-mark{font-size:clamp(38px,7vw,74px);font-weight:1000;letter-spacing:-5px}.welcome-mark span{color:#ff7138;font-size:20px}
+.overview-stats{margin:16px 0}.stat-note{display:block;font-size:11px;color:#8492a8;margin-top:7px}.overview-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:15px}.inner-panel{padding:18px;background:#101723}
+.quick-actions{display:grid;gap:8px}.quick-action{width:100%;display:flex;align-items:center;gap:13px;text-align:left;padding:13px;background:#0b111c;border:1px solid #283449;color:#edf0f8;border-radius:11px}.quick-action:hover{border-color:#ff8755}.quick-action>b{color:#ff9a65;font-size:12px}.quick-action span{display:grid;gap:4px;flex:1}.quick-action small{font-size:11px;color:#8f9bb0;font-weight:500}.quick-action i{font-style:normal;color:#ff9a65}
+.health-list,.activity-list{display:grid;gap:8px}.health-row{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #293449;background:#0b111b;border-radius:9px;font-size:12px}.health-row strong{color:#9de0b7}.activity-row{padding:10px 12px;border-left:2px solid #ff7138;background:#0b111b;border-radius:0 8px 8px 0}.activity-row b{font-size:12px}.activity-row small{display:block;color:#8290a5;margin-top:4px}.report-bars{display:grid;gap:12px;margin-top:14px}.report-bar-head{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}.report-track{height:8px;background:#252d3c;border-radius:9px;overflow:hidden}.report-fill{height:100%;background:linear-gradient(90deg,#ff7138,#ffb06c);border-radius:9px}
+@media(max-width:800px){.overview-grid{grid-template-columns:1fr}.welcome-card{padding:20px}.workspace-nav{top:0}}@media(max-width:480px){.workspace-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-nav button{font-size:10px;padding:10px 5px}.live-pill{grid-column:1/-1}.welcome-mark{display:none}}
 button:disabled{opacity:.55;cursor:wait}
 @keyframes panelIn{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:700px){.workspace-nav{top:68px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.workspace-nav button{padding:11px 5px;font-size:11px}.nav-spacer{display:none}.live-pill{grid-column:1/-1;text-align:center}header{padding:15px 18px}.panel{padding:15px!important}main{padding:0 12px}}
@@ -2276,12 +2282,21 @@ button:disabled{opacity:.55;cursor:wait}
 <header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
 <main>
 <nav class="workspace-nav" aria-label="Dashboard sections">
- <button type="button" class="active" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
+ <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
+ <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
  <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
+ <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
  <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
+ <button type="button" class="secondary" onclick="logoutAdmin()" style="padding:8px 12px">LOG OUT</button>
 </nav>
-<section id="newsPanel" class="workspace-panel active">
+<section id="overviewPanel" class="panel workspace-panel active" style="margin-top:0">
+ <div class="welcome-card"><div><div class="section-kicker">4FU UNITED · ADMIN COMMAND CENTER</div><h1>Welcome back, Admin.</h1><p class="muted">Your newsroom, AI content and Instagram publishing operations — all in one place.</p><div class="welcome-meta" id="welcomeMeta">Secure workspace · Preview environment</div></div><div class="welcome-mark">4FU<span>●</span></div></div>
+ <div class="stats overview-stats"><div class="stat"><small>NEWS IN PIPELINE</small><strong id="homeNews">—</strong><span id="homePending" class="stat-note">Pending review</span></div><div class="stat"><small>AI CONTENT DRAFTS</small><strong id="homeDrafts">—</strong><span id="homeDraftPending" class="stat-note">Needs review</span></div><div class="stat"><small>QUEUED POSTS</small><strong id="homeQueued">—</strong><span class="stat-note">Instagram scheduled</span></div><div class="stat"><small>SUCCESSFULLY PUBLISHED</small><strong id="homePublished">—</strong><span class="stat-note">Instagram posts</span></div></div>
+ <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">QUICK ACTIONS</div><h2>Workspace shortcuts</h2><div class="quick-actions"><button class="quick-action" onclick="switchPanel('newsPanel')"><b>01</b><span><strong>Review newsroom</strong><small>Verify and approve Free Fire news</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('studioPanel')"><b>02</b><span><strong>Open AI Studio</strong><small>Review captions and branded media</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('publishingPanel')"><b>03</b><span><strong>Publishing queue</strong><small>Schedule and monitor Instagram posts</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('reportsPanel')"><b>04</b><span><strong>View reports</strong><small>Workflow totals and publishing history</small></span><i>↗</i></button></div></div><div class="panel inner-panel"><div class="section-kicker">SYSTEM OVERVIEW</div><h2>Connection status</h2><div id="systemHealth" class="health-list">Waiting for secure login…</div></div></div>
+ <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">RECENT OPERATIONS</div><h2>Latest activity</h2><div id="homeActivity" class="activity-list">Connect to load activity.</div></div>
+</section>
+<section id="newsPanel" class="workspace-panel">
 <h2>News Approval Dashboard</h2>
 <div class="muted">Review discoveries, verify news and control AI content drafts.</div>
 <div class="toolbar">
@@ -2339,27 +2354,39 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
  <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
 </section>
+<section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
+ <div class="panel-head"><div><div class="section-kicker">04 / PERFORMANCE & OPERATIONS</div><h2>4FU Reports Center</h2><div class="muted">Live workflow totals, publishing outcomes and recent activity. Export a CSV snapshot.</div></div><div class="toolbar" style="margin:0"><button class="secondary" onclick="loadReports()">↻ REFRESH REPORTS</button><button class="primary" onclick="exportReportCsv()">↓ EXPORT CSV</button></div></div>
+ <div class="stats"><div class="stat"><small>NEWS APPROVED</small><strong id="reportApproved">—</strong></div><div class="stat"><small>DRAFTS CREATED</small><strong id="reportDrafts">—</strong></div><div class="stat"><small>POSTS PUBLISHED</small><strong id="reportPublished">—</strong></div><div class="stat"><small>PUBLISH SUCCESS RATE</small><strong id="reportRate">—</strong></div></div>
+ <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">PUBLISHING BREAKDOWN</div><h2>Queue performance</h2><div id="reportQueue" class="report-bars"></div></div><div class="panel inner-panel"><div class="section-kicker">CONTENT PIPELINE</div><h2>Workflow health</h2><div id="reportPipeline" class="health-list"></div></div></div>
+ <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">AUDIT TRAIL</div><h2>Recent activity log</h2><div id="reportActivity" class="activity-list">Load reports to see activity.</div></div><div id="reportMessage" class="muted" style="margin-top:12px">Reports are calculated from Preview workspace records.</div>
+</section>
 </main>
 <script>
-let key="",items=[],drafts=[],scheduledPosts=[];
+let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
 const el=id=>document.getElementById(id);
 function switchPanel(id,button){
  document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
- if(id==="publishingPanel"&&key)loadScheduledPosts();
- if(id==="studioPanel"&&key)loadDrafts();
+ if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
+ if(id==="studioPanel"&&authenticated)loadDrafts();
+ if(id==="reportsPanel"&&authenticated)loadReports();
+ if(id==="overviewPanel"&&authenticated)refreshDashboard();
  if(id==="newsPanel")window.scrollTo({top:0,behavior:"smooth"});
 }
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,method="GET",body){
- const r=await fetch(path,{method,headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
- const d=await r.json().catch(()=>({error:"Invalid server response"}));
- if(!r.ok)throw Error(d.error||("HTTP "+r.status));
- return d;
+ const headers={"Content-Type":"application/json"};if(key)headers.Authorization="Bearer "+key;
+ const r=await fetch(path,{method,headers,credentials:"same-origin",body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({error:"Invalid server response"}));if(!r.ok)throw Error(d.error||("HTTP "+r.status));return d;
 }
-function connect(){key=el("token").value.trim();if(!key){el("message").textContent="Admin token required.";return}load()}
+async function connect(){
+ const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
+ el("message").textContent="Creating secure admin session…";
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="Secure session active · Token is not stored in browser storage.";await load()}catch(error){el("message").textContent="Login failed: "+error.message}
+}
+async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
- if(!key)return;
+ if(!authenticated)return;
  el("message").textContent="Loading approvals...";
  try{
  const d=await api("/api/approvals");items=d.approvals||[];
@@ -2371,6 +2398,8 @@ async function load(){
  render();
   await loadDrafts();
   await loadScheduledPosts();
+  await refreshDashboard();
+  await loadReports();
  }catch(e){el("message").textContent="Error: "+e.message}
 }
 function render(){
@@ -2448,7 +2477,7 @@ async function generateBatch(){
 }
 
 async function loadDrafts(){
- if(!key){el("draftMessage").textContent="Connect admin token first.";return}
+ if(!authenticated){el("draftMessage").textContent="Connect admin token first.";return}
  el("draftMessage").textContent="Loading AI drafts...";
  try{
   const d=await api("/api/ai/drafts");drafts=d.drafts||[];
@@ -2486,7 +2515,7 @@ async function loadMetaStatus(){
  }catch(e){el("metaStatus").textContent="Meta status unavailable: "+e.message}
 }
 async function loadPublishingActivity(){
- if(!key)return;
+ if(!authenticated)return;
  try{
   const data=await api("/api/activity?limit=100");
   const events=(data.activity||[]).filter(x=>String(x.event_type||"").startsWith("platform.instagram."));
@@ -2679,10 +2708,37 @@ async function scheduleDraft(id){
  try{const d=await api("/api/schedule","POST",{draftId:id,scheduledAt:scheduledDate.toISOString()});el("draftMessage").textContent=d.message||("Draft #"+id+" scheduled.");await loadDrafts()}
  catch(e){el("draftMessage").textContent="Scheduling failed: "+e.message}
 }
+function fmtTime(v){const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString():"—"}
+function activityHtml(rows,n=8){return rows.length?rows.slice(0,n).map(x=>'<div class="activity-row"><b>'+esc(String(x.event_type||"Activity").replaceAll("."," · ").replaceAll("_"," "))+'</b><small>'+esc(x.message||"")+' · '+esc(fmtTime(x.created_at))+'</small></div>').join(""):'<div class="muted">No activity recorded yet.</div>'}
+async function refreshDashboard(){try{
+ const [h,a]=await Promise.all([api("/api/status"),api("/api/activity?limit=12")]);
+ el("welcomeMeta").textContent="Secure workspace · Preview environment · "+new Date().toLocaleString();
+ el("homeNews").textContent=items.length;el("homePending").textContent=items.filter(x=>x.status==="pending").length+" pending review";
+ el("homeDrafts").textContent=drafts.length;el("homeDraftPending").textContent=drafts.filter(x=>x.status==="draft").length+" need review";
+ el("homeQueued").textContent=scheduledPosts.filter(x=>["scheduled","publishing"].includes(x.status)).length;el("homePublished").textContent=scheduledPosts.filter(x=>x.status==="published").length;
+ el("systemHealth").innerHTML=[["Worker service",h.ok?"ONLINE":"CHECK"],["Admin session","SECURE · ACTIVE"],["Queue records",scheduledPosts.length],["Publishing",el("livePublishingPill").textContent.replace("● ","")]].map(x=>'<div class="health-row"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join("");
+ el("homeActivity").innerHTML=activityHtml(a.activity||[],6);
+ }catch(e){el("systemHealth").textContent="Status unavailable · "+e.message}}
+async function loadReports(){try{
+ const [a,d,q,l]=await Promise.all([api("/api/approvals"),api("/api/ai/drafts"),api("/api/scheduled-posts"),api("/api/activity?limit=100")]);
+ const approvals=a.approvals||[],dr=d.drafts||[],posts=q.scheduledPosts||[];activityLog=l.activity||[];
+ const published=posts.filter(x=>x.status==="published").length,failed=posts.filter(x=>x.status==="failed").length,rate=published+failed?Math.round(published/(published+failed)*100):0;
+ el("reportApproved").textContent=approvals.filter(x=>x.status==="approved").length;el("reportDrafts").textContent=dr.length;el("reportPublished").textContent=published;el("reportRate").textContent=published+failed?rate+"%":"—";
+ const vals=[["Scheduled",posts.filter(x=>x.status==="scheduled").length],["Publishing",posts.filter(x=>x.status==="publishing").length],["Published",published],["Failed",failed]],max=Math.max(1,...vals.map(x=>x[1]));
+ el("reportQueue").innerHTML=vals.map(([k,v])=>'<div><div class="report-bar-head"><span>'+k+'</span><b>'+v+'</b></div><div class="report-track"><div class="report-fill" style="width:'+Math.round(v/max*100)+'%"></div></div></div>').join("");
+ el("reportPipeline").innerHTML=[["News pending",approvals.filter(x=>x.status==="pending").length],["Drafts needing review",dr.filter(x=>x.status==="draft").length],["Approved drafts",dr.filter(x=>x.status==="approved").length],["Published",published],["Failed",failed]].map(([k,v])=>'<div class="health-row"><span>'+k+'</span><strong>'+v+'</strong></div>').join("");
+ el("reportActivity").innerHTML=activityHtml(activityLog,30);el("reportMessage").textContent="Report refreshed · "+fmtTime(new Date().toISOString())+" · Preview data only.";
+ }catch(e){el("reportMessage").textContent="Report unavailable: "+e.message}}
+function exportReportCsv(){
+ const rows=[["Area","Metric","Value"],["Newsroom","Total",items.length],["Newsroom","Pending",items.filter(x=>x.status==="pending").length],["Newsroom","Approved",items.filter(x=>x.status==="approved").length],["Newsroom","Rejected",items.filter(x=>x.status==="rejected").length],["AI Studio","Total drafts",drafts.length],["AI Studio","Needs review",drafts.filter(x=>x.status==="draft").length],["Publishing","Scheduled",scheduledPosts.filter(x=>x.status==="scheduled").length],["Publishing","Published",scheduledPosts.filter(x=>x.status==="published").length],["Publishing","Failed",scheduledPosts.filter(x=>x.status==="failed").length]];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\\r\\n"),blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="4FU-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u)
+}
+async function restoreAdminSession(){try{const r=await fetch("/api/admin/session",{credentials:"same-origin"}),d=await r.json();if(d.authenticated){authenticated=true;el("token").placeholder="Secure session active";el("message").textContent="Welcome back · Secure session restored.";await load()}}catch{}}
+restoreAdminSession();
 setInterval(()=>{
  // Refresh only real activity events in the background. Avoid resetting the queue
  // panel to "Loading scheduled posts..." every five seconds.
- if(key && el("publishingPanel")?.classList.contains("active")) loadPublishingActivity();
+ if(authenticated && el("publishingPanel")?.classList.contains("active")) loadPublishingActivity();
 },5000);
 </script>
 </body></html>`;
