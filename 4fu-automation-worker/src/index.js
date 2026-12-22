@@ -3101,7 +3101,7 @@ async function startWebsiteReelCapture(){
     const ext=type.includes("mp4")?"mp4":"webm";
     const file=new File([blob],"4FU-WEBSITE-CAPTURE-"+new Date().toISOString().replace(/[:.]/g,"-")+"."+ext,{type});
     const input=el("reelClipFiles"),transfer=new DataTransfer();
-    Array.from(input.files||[]).forEach(existing=>transfer.items.add(existing));
+    Array.from(input.files||[]).slice(-4).forEach(existing=>transfer.items.add(existing));
     transfer.items.add(file);input.files=transfer.files;
     const info=el("reelClipImportInfo");if(info)info.textContent="Website capture added · "+Math.round(blob.size/1024/1024)+" MB · "+input.files.length+" total clip(s).";
     if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";
