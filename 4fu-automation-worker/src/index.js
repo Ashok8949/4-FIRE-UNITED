@@ -2644,6 +2644,16 @@ button:disabled{opacity:.55;cursor:wait}
    <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><input id="reelClipFolder" type="file" accept="video/*" multiple webkitdirectory directory style="display:none"><button class="secondary" type="button" onclick="importReelClipFolder()">📂 IMPORT EXPORTED AI CLIPS FOLDER</button><small id="reelClipImportInfo" style="display:block;margin-top:7px">Export clips from YouTube Create into one folder, then import that folder here. 1–5 video files are selected automatically by filename order. Files stay local.</small></div>
    <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Use music you own or are licensed to use. Original clip audio will be muted in this free renderer.</small></div>
   </div>
+  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(80,170,255,.32);border-radius:14px;background:rgba(40,120,220,.055)">
+   <div class="section-kicker">REAL WEBSITE CAPTURE · USER-AUTHORIZED</div>
+   <p class="muted" style="margin:8px 0">4FU can record the actual website tab you choose and add the recording directly to Reel Lab. Browser permission and tab selection are required; recording never starts secretly.</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="secondary" type="button" onclick="openWebsiteForReelCapture()">↗ OPEN 4FU WEBSITE</button>
+    <button class="primary" type="button" id="startWebsiteCaptureButton" onclick="startWebsiteReelCapture()">● RECORD WEBSITE TAB</button>
+    <button class="secondary" type="button" id="stopWebsiteCaptureButton" onclick="stopWebsiteReelCapture()" disabled>■ STOP + ADD CLIP</button>
+   </div>
+   <div id="websiteCaptureStatus" class="muted" style="margin-top:9px">Open the website, return here, then record and select its browser tab in the share picker.</div>
+  </div>
   <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
    <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
    <p class="muted" style="margin:8px 0">One-click assembly on your PC: choose a folder of your recorded/exported gameplay clips once, then 4FU automatically loads, grades, joins and renders a vertical MP4. No paid render API.</p>
@@ -3064,6 +3074,56 @@ function generateFreeReelPrompts(){
  host.innerHTML=scenes.map((scene,index)=>'<article class="card" style="padding:12px"><div class="section-kicker">'+esc(scene[0])+'</div><p style="font-size:12px;line-height:1.6">'+esc(scene[1])+'</p><button class="secondary" type="button" data-copy-reel-prompt="'+index+'">COPY SCENE PROMPT</button></article>').join("");
  host.querySelectorAll("[data-copy-reel-prompt]").forEach(button=>button.addEventListener("click",async()=>{const scene=scenes[Number(button.dataset.copyReelPrompt)];try{await navigator.clipboard.writeText(scene[1]);button.textContent="COPIED ✓"}catch(error){el("reelAiMessage").textContent="Clipboard access blocked. Select and copy the prompt text.";}}));
  el("reelAiMessage").textContent=websiteBrief?"4 website-specific shot prompts ready. Record the real site UI, export the clips, then import them into the local renderer. This creates a production plan; it does not auto-capture the browser or generate video files.":"4 cinematic prompts ready. Generate and export your clips in YouTube Create, save them together in one folder, then use IMPORT EXPORTED AI CLIPS FOLDER. 4FU will load the clips locally for editing; no public hosting or manual URL paste is needed.";
+}
+let websiteReelRecorder=null,websiteReelStream=null,websiteReelChunks=[],websiteReelCaptureStopping=false;
+function openWebsiteForReelCapture(){
+ const target=String(window.activeWebsiteReelBrief?.pageUrl||"https://fire-united.web.app/");
+ let safe=target;
+ try{const parsed=new URL(target);if(parsed.protocol!=="https:"||parsed.hostname!=="fire-united.web.app")safe="https://fire-united.web.app/";}catch{safe="https://fire-united.web.app/";}
+ window.open(safe,"_blank","noopener,noreferrer");
+ const status=el("websiteCaptureStatus");if(status)status.textContent="4FU website opened. Return here and choose that browser tab when the capture picker appears.";
+}
+async function startWebsiteReelCapture(){
+ const status=el("websiteCaptureStatus"),start=el("startWebsiteCaptureButton"),stop=el("stopWebsiteCaptureButton");
+ if(!navigator.mediaDevices?.getDisplayMedia||typeof MediaRecorder==="undefined"){if(status)status.textContent="This browser does not support tab capture. Use a current Chrome or Edge desktop browser.";return;}
+ if(websiteReelRecorder&&websiteReelRecorder.state!=="inactive"){if(status)status.textContent="A capture is already running.";return;}
+ try{
+  const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30}},audio:false});
+  websiteReelStream=stream;websiteReelChunks=[];websiteReelCaptureStopping=false;
+  const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+  websiteReelRecorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
+  websiteReelRecorder.ondataavailable=event=>{if(event.data&&event.data.size)websiteReelChunks.push(event.data);};
+  websiteReelRecorder.onerror=()=>{if(status)status.textContent="Browser recording failed. Please try sharing the website tab again.";};
+  websiteReelRecorder.onstop=()=>{
+   const type=websiteReelRecorder?.mimeType||"video/webm";
+   const blob=new Blob(websiteReelChunks,{type});
+   if(blob.size){
+    const ext=type.includes("mp4")?"mp4":"webm";
+    const file=new File([blob],"4FU-WEBSITE-CAPTURE-"+new Date().toISOString().replace(/[:.]/g,"-")+"."+ext,{type});
+    const input=el("reelClipFiles"),transfer=new DataTransfer();
+    Array.from(input.files||[]).forEach(existing=>transfer.items.add(existing));
+    transfer.items.add(file);input.files=transfer.files;
+    const info=el("reelClipImportInfo");if(info)info.textContent="Website capture added · "+Math.round(blob.size/1024/1024)+" MB · "+input.files.length+" total clip(s).";
+    if(status)status.textContent="Capture added to Reel Lab. Record another take or render selected clips.";
+   }else if(status)status.textContent="No video data was captured. Try recording the selected tab again.";
+   if(websiteReelStream)websiteReelStream.getTracks().forEach(track=>track.stop());
+   websiteReelStream=null;websiteReelRecorder=null;websiteReelChunks=[];
+   if(start)start.disabled=false;if(stop)stop.disabled=true;
+  };
+  const videoTrack=stream.getVideoTracks()[0];
+  if(videoTrack)videoTrack.addEventListener("ended",()=>{if(websiteReelRecorder&&websiteReelRecorder.state!=="inactive")stopWebsiteReelCapture();},{once:true});
+  websiteReelRecorder.start(1000);
+  if(start)start.disabled=true;if(stop)stop.disabled=false;
+  if(status)status.textContent="Recording selected tab… interact with the real website, then press STOP + ADD CLIP. Keep this tab open.";
+ }catch(error){
+  if(status)status.textContent=error?.name==="NotAllowedError"?"Capture cancelled or permission denied. Click RECORD and allow tab sharing.":"Could not start capture: "+String(error?.message||error).slice(0,180);
+ }
+}
+function stopWebsiteReelCapture(){
+ if(!websiteReelRecorder||websiteReelRecorder.state==="inactive")return;
+ const stop=el("stopWebsiteCaptureButton");if(stop)stop.disabled=true;
+ const status=el("websiteCaptureStatus");if(status)status.textContent="Finalizing recording and adding it to Reel Lab…";
+ try{websiteReelRecorder.stop();}catch(error){if(status)status.textContent="Could not stop recording: "+String(error?.message||error);}
 }
 let autoReelAfterFolderImport=false;
 function startOneClickReel(){
