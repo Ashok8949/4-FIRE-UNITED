@@ -2319,12 +2319,19 @@ el("draftCards").addEventListener("click",async e=>{
  }finally{b.disabled=false}
 });
 async function prepareDraftMedia(id){
+ const findButton=()=>el("draftCards").querySelector('button[data-draft-action="media"][data-draft-id="'+id+'"]');
+ const show=(label,message)=>{const button=findButton();if(button){button.textContent=label;button.disabled=false}el("draftMessage").textContent=message};
+ const button=findButton();
+ if(button){button.textContent="PREPARING MEDIA...";button.disabled=true}
+ el("draftMessage").textContent="Preparing free Instagram media for draft #"+id+"... Please wait.";
  try{
   const result=await api("/api/ai/drafts/"+id+"/media/generate","POST",{});
   await loadDrafts();
   await loadScheduledPosts();
-  el("draftMessage").textContent=result.message||("Free Instagram media URL prepared for draft #"+id+". Publishing remains disabled.");
- }catch(e){el("draftMessage").textContent="Media preparation failed: "+e.message}
+  show("MEDIA READY ✓",result.message||("Free Instagram media ready for draft #"+id+". Publishing remains OFF."));
+ }catch(e){
+  show("RETRY MEDIA", "MEDIA ERROR · "+e.message);
+ }
 }
 async function scheduleDraft(id){
  const field=el("schedule-"+id),value=field?.value;
