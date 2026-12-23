@@ -50,9 +50,6 @@ test("activity log writes use the canonical metadata_json column", async () => {
   ]);
 });
 
-test("activity API exposes metadata_json under the stable metadata response key", () => {
-  assert.match(
-    source,
-    /SELECT\s+id,\s*event_type,\s*message,\s*(?:metadata_json|metadata)\s+AS\s+metadata,\s*created_at\s+FROM\s+activity_logs/i
-  );
+test("activity API aliases the detected metadata column to the stable metadata response key", () => {
+  assert.ok(source.includes("SELECT id, event_type, message, ${metadataColumn} AS metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"));
 });
