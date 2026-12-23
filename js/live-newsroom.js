@@ -3,7 +3,7 @@
   const API = "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev/api/public/news?limit=30";
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const dateLabel = value => { const d=new Date(value); return Number.isNaN(d.getTime())?"Recently":d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}); };
-  let timer=null, active=0, ring=null, cards=[], controls=null, paused=false, rotationAngle=0, dragLastX=0, dragging=false;
+  let timer=null, active=0, ring=null, cards=[], controls=null, paused=false, rotationAngle=0, dragLastX=0, dragLastTime=0, dragVelocity=0, dragging=false, inertiaFrame=0;
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function setRotation(){if(!ring||!cards.length)return;const step=360/cards.length;ring.style.transform="rotateY("+rotationAngle+"deg)";active=((Math.round(-rotationAngle/step)%cards.length)+cards.length)%cards.length;cards.forEach((card,index)=>card.classList.toggle("is-front",index===active));if(controls)controls.querySelector(".fourfu-news-count").textContent=String(active+1).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0");}
   function rotateByCards(dir){if(!cards.length)return;rotationAngle-=dir*(360/cards.length);setRotation();restart();}
@@ -29,9 +29,9 @@
     grid.addEventListener("focusin",()=>{paused=true;clearInterval(timer);});
     grid.addEventListener("focusout",()=>{paused=false;restart();});
     let sx=0;grid.ontouchstart=e=>{sx=e.changedTouches[0].clientX;};grid.ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>35)move(dx<0?1:-1);};
-    grid.onpointerdown=e=>{if(e.pointerType!=="mouse"||e.button!==0)return;dragging=true;dragLastX=e.clientX;grid.setPointerCapture?.(e.pointerId);paused=true;clearInterval(timer);grid.style.cursor="grabbing";};
-    grid.onpointermove=e=>{if(!dragging||e.pointerType!=="mouse")return;const dx=e.clientX-dragLastX;dragLastX=e.clientX;rotationAngle+=dx*0.42;setRotation();};
-    const finishDrag=()=>{if(!dragging)return;dragging=false;grid.style.cursor="grab";paused=false;restart();};
+    grid.onpointerdown=e=>{if(e.pointerType!=="mouse"||e.button!==0)return;cancelAnimationFrame(inertiaFrame);dragging=true;dragLastX=e.clientX;dragLastTime=performance.now();dragVelocity=0;ring.style.transition="none";grid.setPointerCapture?.(e.pointerId);paused=true;clearInterval(timer);grid.style.cursor="grabbing";};
+    grid.onpointermove=e=>{if(!dragging||e.pointerType!=="mouse")return;const now=performance.now(),dx=e.clientX-dragLastX,dt=Math.max(1,now-dragLastTime);dragVelocity=(dx/dt)*0.42;dragLastX=e.clientX;dragLastTime=now;rotationAngle+=dx*0.42;setRotation();};
+    const finishDrag=()=>{if(!dragging)return;dragging=false;grid.style.cursor="grab";let velocity=Math.max(-2.8,Math.min(2.8,dragVelocity));let previous=performance.now();const coast=now=>{const dt=Math.min(40,now-previous);previous=now;rotationAngle+=velocity*dt;setRotation();velocity*=Math.pow(0.91,dt/16.67);if(Math.abs(velocity)>0.018){inertiaFrame=requestAnimationFrame(coast);}else{ring.style.transition="rotate 1.35s cubic-bezier(.18,.72,.18,1)";paused=false;restart();}};if(Math.abs(velocity)>0.025){inertiaFrame=requestAnimationFrame(coast);}else{ring.style.transition="rotate 1.35s cubic-bezier(.18,.72,.18,1)";paused=false;restart();}};
     grid.onpointerup=finishDrag;
     grid.onpointercancel=finishDrag;
     grid.onlostpointercapture=finishDrag;
