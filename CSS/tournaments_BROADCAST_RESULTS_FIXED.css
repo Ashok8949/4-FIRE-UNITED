@@ -1221,3 +1221,282 @@ html, body {
     flex-wrap: wrap;
   }
 }
+
+
+/* =========================================================
+   4FU TOURNAMENT CENTER — PREMIUM ARENA REDESIGN
+   ========================================================= */
+.team-header:has(+ #tournament-grid) {
+  position: relative;
+  min-height: 250px;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(255,76,0,.22), transparent 48%),
+    linear-gradient(180deg, #080808 0%, #100b08 100%);
+  border-bottom: 1px solid rgba(255,112,32,.18);
+}
+.team-header:has(+ #tournament-grid)::before {
+  content: "4FU / ESPORTS";
+  position: absolute;
+  inset: auto 0 5px;
+  z-index: -1;
+  text-align: center;
+  color: rgba(255,255,255,.025);
+  font: 900 clamp(70px,15vw,190px)/.8 Arial,sans-serif;
+  letter-spacing: -.07em;
+  white-space: nowrap;
+}
+.team-header:has(+ #tournament-grid)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 110px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg,transparent,#ff5b12,transparent);
+  box-shadow: 0 0 24px #ff5b12;
+}
+.team-header:has(+ #tournament-grid) h1 {
+  margin: 0;
+  color: #fff;
+  text-shadow: 0 8px 40px rgba(255,82,12,.3);
+  letter-spacing: .015em;
+}
+.team-header:has(+ #tournament-grid) p {
+  margin-top: 12px;
+  color: rgba(255,255,255,.48);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .28em;
+  text-transform: uppercase;
+}
+#tournament-grid {
+  width: min(1320px,calc(100% - 64px));
+  margin: 54px auto 110px !important;
+  gap: 54px;
+}
+.fourfu-next-hero,
+.fourfu-broadcast-hero {
+  border-color: rgba(255,111,35,.2);
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 85% 20%,rgba(255,88,20,.17),transparent 38%),
+    linear-gradient(135deg,#11100f,#080808 65%);
+  box-shadow: 0 30px 90px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.018) inset;
+}
+.fourfu-next-hero {
+  min-height: 500px;
+  grid-template-columns: minmax(0,1.08fr) minmax(360px,.92fr);
+}
+.fourfu-next-copy {
+  padding: clamp(32px,5vw,68px);
+}
+.fourfu-next-copy h2 {
+  max-width: 760px;
+  font-size: clamp(46px,5.3vw,76px);
+  line-height: .94;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+.fourfu-next-copy > p {
+  max-width: 570px;
+  color: rgba(255,255,255,.62);
+  font-size: 13px;
+}
+.fourfu-next-visual {
+  min-height: 500px;
+  background:
+    radial-gradient(circle at 50% 50%,rgba(255,98,22,.22),transparent 58%),
+    linear-gradient(145deg,#1a100b,#090909);
+}
+.fourfu-next-visual img {
+  min-height: 500px;
+  object-fit: cover;
+  filter: saturate(1.08) contrast(1.05);
+}
+.fourfu-next-visual:has(.fourfu-next-placeholder) {
+  display: grid;
+  place-items: center;
+}
+.fourfu-next-placeholder {
+  width: 100%;
+  min-height: 500px;
+  background:
+    radial-gradient(circle at 50% 42%,rgba(255,91,20,.22),transparent 30%),
+    repeating-linear-gradient(135deg,transparent 0 22px,rgba(255,255,255,.018) 23px 24px);
+  color: rgba(255,116,48,.5);
+  font-size: clamp(75px,10vw,130px);
+}
+.fourfu-next-overlay {
+  background: linear-gradient(90deg,#0b0b0d 0%,rgba(11,11,13,.22) 30%,transparent 75%),linear-gradient(0deg,rgba(0,0,0,.78),transparent 55%);
+}
+.fourfu-next-date {
+  border-color: rgba(255,118,43,.35);
+  background: rgba(9,9,9,.72);
+  box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+.fourfu-countdown-large strong {
+  color: #ff873d;
+  text-shadow: 0 0 28px rgba(255,105,35,.22);
+}
+.fourfu-next-meta span {
+  border-color: rgba(255,255,255,.09);
+  background: rgba(255,255,255,.045);
+  padding: 10px 13px;
+  font-size: 10px;
+}
+.fourfu-section-heading {
+  margin-bottom: 20px;
+}
+.fourfu-section-heading span {
+  font-size: 10px;
+  letter-spacing: .24em;
+}
+.fourfu-section-heading h2 {
+  font-size: clamp(30px,3vw,40px);
+  letter-spacing: .015em;
+}
+.fourfu-section-heading > i {
+  color: rgba(255,111,40,.5);
+  font-size: 27px;
+}
+.fourfu-event-list {
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.085);
+  border-radius: 20px;
+  background: linear-gradient(145deg,rgba(255,255,255,.035),rgba(255,255,255,.012));
+  box-shadow: 0 20px 60px rgba(0,0,0,.24);
+}
+.fourfu-event-row {
+  position: relative;
+  grid-template-columns: 190px minmax(0,1fr) 145px;
+  gap: 22px;
+  min-height: 132px;
+  padding: 17px 20px;
+  border-bottom-color: rgba(255,255,255,.065);
+  transition: background .25s ease,transform .25s ease;
+}
+.fourfu-event-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 2px;
+  background: linear-gradient(transparent,#ff6a22,transparent);
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.fourfu-event-row:hover {
+  background: linear-gradient(90deg,rgba(255,91,20,.075),rgba(255,255,255,.018));
+}
+.fourfu-event-row:hover::before { opacity: 1; }
+.fourfu-event-thumb {
+  aspect-ratio: 16/9;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 50% 45%,rgba(255,95,25,.28),transparent 42%),
+    linear-gradient(145deg,#21130d,#080808);
+  box-shadow: 0 10px 26px rgba(0,0,0,.3);
+}
+.fourfu-event-thumb img {
+  transition: transform .45s ease,filter .45s ease;
+}
+.fourfu-event-row:hover .fourfu-event-thumb img {
+  transform: scale(1.055);
+  filter: saturate(1.15);
+}
+.fourfu-event-thumb > i {
+  font-size: 32px;
+  color: rgba(255,123,55,.48);
+}
+.fourfu-row-status {
+  left: 9px;
+  top: 9px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255,255,255,.13);
+  backdrop-filter: blur(12px);
+  font-size: 8px;
+  letter-spacing: .1em;
+}
+.fourfu-row-status.ended {
+  color: #d5d5d5;
+  background: rgba(20,20,20,.82);
+}
+.fourfu-row-status.upcoming {
+  color: #ffc17e;
+  border-color: rgba(255,157,64,.35);
+  background: rgba(50,27,8,.85);
+}
+.fourfu-event-main > span {
+  color: #ff9859;
+  font-size: 9px;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.fourfu-event-main h3 {
+  margin: 8px 0 7px;
+  font-size: clamp(15px,1.35vw,19px);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.fourfu-event-main p {
+  color: rgba(255,255,255,.5);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.fourfu-event-right {
+  gap: 6px;
+}
+.fourfu-event-right strong {
+  color: #ff9859;
+  font-size: 14px;
+}
+.fourfu-event-right small {
+  color: rgba(255,255,255,.42);
+  letter-spacing: .16em;
+}
+.fourfu-event-right a {
+  margin-top: 7px;
+  padding: 9px 15px;
+  border-color: rgba(255,117,43,.28);
+  border-radius: 9px;
+  background: rgba(255,104,32,.08);
+  transition: background .2s ease,border-color .2s ease,transform .2s ease;
+}
+.fourfu-event-right a:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255,117,43,.65);
+  background: rgba(255,104,32,.18);
+}
+.fourfu-results-section .fourfu-event-list {
+  border-color: rgba(255,255,255,.07);
+}
+@media(max-width:900px) {
+  #tournament-grid { width: min(100% - 34px,900px); gap: 38px; }
+  .fourfu-event-row { grid-template-columns: 160px minmax(0,1fr); }
+}
+@media(max-width:680px) {
+  .team-header:has(+ #tournament-grid) { min-height: 190px; }
+  #tournament-grid { width: calc(100% - 24px); margin: 30px auto 70px !important; gap: 34px; }
+  .fourfu-next-hero { grid-template-columns: 1fr; }
+  .fourfu-next-copy { padding: 30px 22px; }
+  .fourfu-next-copy h2 { font-size: clamp(39px,10vw,54px); }
+  .fourfu-next-visual,.fourfu-next-visual img,.fourfu-next-placeholder { min-height: 260px; max-height: 360px; }
+  .fourfu-event-row { grid-template-columns: 112px minmax(0,1fr); gap: 12px; padding: 12px; }
+  .fourfu-event-thumb { width: 112px; min-height: 74px; }
+  .fourfu-event-main h3 { font-size: 14px; }
+  .fourfu-event-right { grid-column: 2; align-items: center; flex-direction: row; flex-wrap: wrap; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .fourfu-event-row,.fourfu-event-thumb img,.fourfu-event-right a { transition:none !important; }
+}
