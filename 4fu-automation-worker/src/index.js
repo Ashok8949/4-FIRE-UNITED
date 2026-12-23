@@ -2663,7 +2663,7 @@ button:disabled{opacity:.55;cursor:wait}
 .reel-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px}.reel-actions button{min-height:40px}.reel-safe-note{margin-left:auto;color:#70dcae;font-size:9px;font-weight:850;letter-spacing:.8px}.reel-render-message{margin-top:11px;padding:9px 11px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(255,255,255,.025);font-size:11px}.reel-history{margin-top:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:11px}.reel-history summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;color:#e9edf7;font-size:10px;font-weight:900;letter-spacing:.8px}.reel-history summary::-webkit-details-marker{display:none}.reel-history summary:after{content:'＋';color:#ff9a65;font-size:16px}.reel-history[open] summary:after{content:'−'}.reel-history summary span:last-child{margin-left:auto;color:#8591a5;font-size:10px;font-weight:600;letter-spacing:0}.reel-history #reelRenderCards{margin-top:12px}.reel-history .draft-card{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){.reel-lab{padding:14px}.reel-lab-head{flex-direction:column;gap:9px}.reel-form-grid{grid-template-columns:1fr}.reel-title-field{grid-column:auto}.reel-safe-note{width:100%;margin:2px 0 0}.reel-actions button{flex:1 1 100%}}
 
-/* Persistent Command Center sidebar on desktop and laptop widths */
+/* Persistent Command Center sidebar: keep dashboard section buttons fixed while content scrolls. */
 @media(min-width:701px){
   main{width:auto;max-width:none;margin:24px 22px 60px 232px;padding:0 10px}
   .workspace-nav{
@@ -2687,7 +2687,7 @@ button:disabled{opacity:.55;cursor:wait}
 <body>
 <header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
 <main>
-<nav class="workspace-nav" aria-label="Dashboard sections">
+<nav class="workspace-nav" aria-label="Dashboard sections" style="position:fixed;top:94px;left:14px;bottom:16px;width:198px;z-index:60;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;">
  <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
  <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
