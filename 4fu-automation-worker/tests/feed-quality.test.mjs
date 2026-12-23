@@ -20,7 +20,7 @@ class FixedDate extends Date {
   constructor(...args) { super(...(args.length ? args : [FIXED_NOW])); }
   static now() { return FIXED_NOW; }
 }
-const context = vm.createContext({ Date: FixedDate, console });
+const context = vm.createContext({ Date: FixedDate, console, URL });
 new vm.Script(
   executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs };",
   { filename: "src/index.js" }
