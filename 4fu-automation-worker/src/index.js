@@ -2210,11 +2210,38 @@ async function runAutomationPipeline(env, options = {}) {
   }
 
   if (!ownerToken) {
+    let lock = null;
+    try {
+      lock = await env.DB.prepare(
+        "SELECT created_at, updated_at, expires_at FROM automation_locks WHERE lock_name = ? LIMIT 1"
+      ).bind(CRON_LOCK_NAME).first();
+    } catch (error) {
+      console.error("Unable to inspect active automation lock:", error);
+    }
+
+    const expiresAtMs = lock?.expires_at ? Date.parse(lock.expires_at) : NaN;
+    const remainingMs = Number.isFinite(expiresAtMs)
+      ? Math.max(0, expiresAtMs - Date.now())
+      : null;
+    const retryAfterSeconds = remainingMs === null
+      ? null
+      : Math.ceil(remainingMs / 1000);
+
     return {
       ok: true,
       status: "skipped",
       reason: "already_running",
-      details: "Another automation pipeline execution is already running."
+      lock: lock ? {
+        createdAt: lock.created_at || null,
+        updatedAt: lock.updated_at || null,
+        expiresAt: lock.expires_at || null,
+        retryAfterSeconds
+      } : null,
+      details: retryAfterSeconds === null
+        ? "Another automation pipeline execution is already running. Lock expiry could not be read; retry after the current run finishes."
+        : retryAfterSeconds > 0
+          ? "Another automation pipeline execution holds the lock. Retry in approximately " + retryAfterSeconds + " seconds (lock expiry: " + lock.expires_at + ")."
+          : "The previous automation lock has expired. Retry the manual run."
     };
   }
 
