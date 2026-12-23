@@ -2845,7 +2845,7 @@ async function api(path,method="GET",body){
 async function connect(){
  const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
  el("message").textContent="Creating secure admin session…";
- try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="Secure session active · Token is not stored in browser storage.";await load()}catch(error){el("message").textContent="Login failed: "+error.message}
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="Secure session active · Token is not stored in browser storage.";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");if(requestedPanel&&document.getElementById(requestedPanel))switchPanel(requestedPanel)}catch(error){el("message").textContent="Login failed: "+error.message}
 }
 async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
