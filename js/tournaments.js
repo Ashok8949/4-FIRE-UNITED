@@ -798,14 +798,24 @@ function fourfuEventRow(record) {
     y?.title ||
     "4FU Tournament";
 
-  const thumb =
-    y?.thumbnail ||
-    "";
-
   const watch =
     y?.watchUrl ||
     t.liveLink ||
+    t.sourceUrl ||
     "#";
+
+  const videoId = fourfuVideoId(watch);
+  const thumb =
+    y?.thumbnail ||
+    t.thumbnail ||
+    (videoId ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : "");
+
+  const eventDate =
+    status === "LIVE"
+      ? y?.actualStartTime || t.date
+      : status === "UPCOMING"
+        ? y?.scheduledStartTime || t.date
+        : y?.actualEndTime || t.endDate || t.date;
 
   return `
     <article
@@ -860,7 +870,7 @@ function fourfuEventRow(record) {
             status === "LIVE"
               ? `Started ${fourfuEscape(
                   fourfuDate(
-                    y?.actualStartTime
+                    eventDate
                   )
                 )}`
               : status === "UPCOMING"
@@ -895,10 +905,10 @@ function fourfuEventRow(record) {
             : status === "UPCOMING"
               ? `
                 <strong data-row-countdown="${fourfuEscape(
-                  y?.scheduledStartTime || ""
+                  y?.scheduledStartTime || t.date || ""
                 )}">
                   ${fourfuCountdown(
-                    y?.scheduledStartTime
+                    y?.scheduledStartTime || t.date
                   )}
                 </strong>
                 <small>TO START</small>
