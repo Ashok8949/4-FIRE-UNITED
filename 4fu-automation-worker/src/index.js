@@ -59,6 +59,24 @@ const OFFICIAL_SOURCES = [
     source_type: "rss",
     region: "India and Global",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+MAX+tournament&hl=en&gl=US&ceid=US:en",
+  },,
+  {
+    source_name: "Google News — Free Fire tournament calendar",
+    source_type: "rss",
+    region: "India and Global",
+    source_url: "https://news.google.com/rss/search?q=%22Free+Fire%22+(tournament+OR+championship+OR+league)+schedule&hl=en&gl=US&ceid=US:en",
+  },
+  {
+    source_name: "Google News — Free Fire India esports qualifiers",
+    source_type: "rss",
+    region: "India",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+India+(FFWS+OR+qualifier+OR+Campus+Cup)+tournament&hl=en-IN&gl=IN&ceid=IN:en",
+  },
+  {
+    source_name: "Google News — Free Fire upcoming registrations",
+    source_type: "rss",
+    region: "India and Global",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+tournament+registration+upcoming&hl=en&gl=US&ceid=US:en",
   },
 ];
 
