@@ -525,6 +525,7 @@ async function pollSources(env) {
   let undatedSkipped = 0;
   let upcomingTournamentKept = 0;
   const errors = [];
+  const cooldownsApplied = [];
   // Google News is rate-limited separately: only one query per pipeline run,
   // with a persistent per-source cooldown after failures to protect the feed from 429/503 bursts.
   await env.DB.prepare(
@@ -661,6 +662,7 @@ async function pollSources(env) {
         await env.DB.prepare(
           "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'failed', ?) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'failed', last_error = excluded.last_error"
         ).bind(source.id, attemptAt, cooldownUntil, message).run();
+        cooldownsApplied.push({ sourceId: source.id, sourceName: source.source_name, httpStatus, cooldownMinutes, cooldownUntil });
         await writeLog(
           env,
           "source.poll.cooldown_applied",
@@ -679,8 +681,9 @@ async function pollSources(env) {
 
   await writeLog(env, "discovery.completed", "Source discovery cycle completed.", {
     checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors: errors.length,
+    cooldownsApplied,
   });
-  return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors };
+  return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors, cooldownsApplied };
 }
 
 // News Priority System v2: prioritize verified, specific esports news; generic keyword matches never create URGENT.
@@ -2345,6 +2348,7 @@ async function runAutomationPipelineUnlocked(env, {
       "; AI errors " + aiBatch.failed.length +
       "; draft errors " + draftBatch.failed.length +
       "; feed errors " + discovery.errors.length +
+      "; Google News cooldowns applied " + (discovery.cooldownsApplied || []).length +
       "; tournaments tracked " + tournamentBatch.tracked +
       "; reminders queued " + tournamentBatch.alertsUpserted + ".";
 
