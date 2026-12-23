@@ -3716,38 +3716,22 @@ if (request.method === "GET" && url.pathname === "/api/meta/insights") {
 }
 
 if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
-  if (
-    url.hostname !== "4fu-preview-automation-worker.4fu-freefire.workers.dev" ||
-    env.PREVIEW_CRON_TEST_ENABLED !== "true"
-  ) {
+  if (url.hostname !== "4fu-preview-automation-worker.4fu-freefire.workers.dev" || env.PREVIEW_CRON_TEST_ENABLED !== "true") {
     return json({ ok: false, error: "Preview test endpoint disabled." }, 404);
   }
-
-  if (!ctx || typeof ctx.waitUntil !== "function") {
-    return json({ ok: false, error: "Background execution is unavailable in this runtime." }, 503);
+  if (!env.MANUAL_AUTOMATION_QUEUE || typeof env.MANUAL_AUTOMATION_QUEUE.send !== "function") {
+    return json({ ok: false, error: "Durable manual automation queue is not configured." }, 503);
   }
-
-  const task = runAutomationPipeline(env, {
-    cron: "manual-preview-test",
-    scheduledTime: new Date().toISOString(),
-    allowTelegram: false
-  }).catch(error => {
-    console.error(
-      "Preview Cron background test failed:",
-      String(error?.message || error).slice(0, 250)
-    );
-  });
-
-  // Keep the pipeline independent from the HTTP connection. The admin browser
-  // can return immediately; the run record and activity log report completion.
-  ctx.waitUntil(task);
-  return json({
-    ok: true,
-    status: "started",
-    details: "Preview automation started in the background. Refresh the dashboard activity to follow progress."
-  }, 202);
+  const queuedAt = new Date().toISOString();
+  const requestId = crypto.randomUUID();
+  try {
+    await env.MANUAL_AUTOMATION_QUEUE.send({ type: "manual-preview-pipeline", requestId, cron: "manual-preview-test", scheduledTime: queuedAt, allowTelegram: false, queuedAt });
+  } catch (error) {
+    console.error("Unable to enqueue preview automation:", String(error?.message || error).slice(0, 250));
+    return json({ ok: false, error: "Unable to enqueue preview automation." }, 503);
+  }
+  return json({ ok: true, status: "queued", requestId, details: "Preview automation was durably queued. The Queue consumer will execute it and record the final result in D1." }, 202);
 }
-
     if (request.method === "GET" && url.pathname === "/api/status") {
       try {
         return json({ ok: true, status: await getStatus(env) });
@@ -5549,6 +5533,33 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     }
 
     return json({ ok: false, error: "Not found" }, 404);
+  },
+
+  async queue(batch, env, ctx) {
+    for (const message of batch.messages || []) {
+      const job = message.body || {};
+      if (job.type !== "manual-preview-pipeline") {
+        console.error("Unknown manual automation queue message; acknowledging.", job.type || "missing-type");
+        message.ack();
+        continue;
+      }
+      try {
+        const result = await runAutomationPipeline(env, {
+          cron: job.cron || "manual-preview-test",
+          scheduledTime: job.scheduledTime || job.queuedAt || new Date().toISOString(),
+          allowTelegram: false
+        });
+        if (result?.status === "failed" || result?.ok === false) {
+          console.error("Queued preview automation failed; requesting Queue retry.", { requestId: job.requestId || null, status: result?.status || "failed", error: result?.error || result?.details || null });
+          message.retry({ delaySeconds: 60 });
+          continue;
+        }
+        message.ack();
+      } catch (error) {
+        console.error("Queued preview automation consumer failed:", String(error?.message || error).slice(0, 300));
+        message.retry({ delaySeconds: 60 });
+      }
+    }
   },
 
   async scheduled(controller, env, ctx) {
