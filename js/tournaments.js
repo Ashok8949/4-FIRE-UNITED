@@ -233,7 +233,6 @@ async function fourfuYouTube(liveLink) {
 }
 
 const FOURFU_TOURNAMENT_CACHE_KEY = "4fu_tournament_center_v2";
-const FOURFU_TOURNAMENT_CACHE_TTL = 5 * 60 * 1000;
 const fourfuYouTubeCache = new Map();
 
 function fourfuReadCache() {
