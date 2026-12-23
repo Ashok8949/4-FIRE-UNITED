@@ -2663,18 +2663,24 @@ button:disabled{opacity:.55;cursor:wait}
 .reel-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px}.reel-actions button{min-height:40px}.reel-safe-note{margin-left:auto;color:#70dcae;font-size:9px;font-weight:850;letter-spacing:.8px}.reel-render-message{margin-top:11px;padding:9px 11px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(255,255,255,.025);font-size:11px}.reel-history{margin-top:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:11px}.reel-history summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;color:#e9edf7;font-size:10px;font-weight:900;letter-spacing:.8px}.reel-history summary::-webkit-details-marker{display:none}.reel-history summary:after{content:'＋';color:#ff9a65;font-size:16px}.reel-history[open] summary:after{content:'−'}.reel-history summary span:last-child{margin-left:auto;color:#8591a5;font-size:10px;font-weight:600;letter-spacing:0}.reel-history #reelRenderCards{margin-top:12px}.reel-history .draft-card{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){.reel-lab{padding:14px}.reel-lab-head{flex-direction:column;gap:9px}.reel-form-grid{grid-template-columns:1fr}.reel-title-field{grid-column:auto}.reel-safe-note{width:100%;margin:2px 0 0}.reel-actions button{flex:1 1 100%}}
 
-/* Persistent left navigation: keep every Command Center section accessible while content scrolls */
-@media(min-width:801px){
-  main{margin:24px 24px 60px 270px;max-width:1380px}
+/* Persistent Command Center sidebar on desktop and laptop widths */
+@media(min-width:701px){
+  main{width:auto;max-width:none;margin:24px 22px 60px 232px;padding:0 10px}
   .workspace-nav{
-    position:fixed;top:94px;left:18px;bottom:18px;width:224px;max-height:calc(100vh - 112px);
-    overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;
-    flex-wrap:nowrap;gap:7px;padding:12px;margin:0;border-radius:14px;
-    scrollbar-width:thin;overscroll-behavior:contain
+    position:fixed!important;top:94px!important;left:14px!important;bottom:16px!important;
+    width:198px!important;height:auto!important;max-height:calc(100vh - 110px)!important;
+    overflow-y:auto!important;overflow-x:hidden!important;display:flex!important;
+    flex-direction:column!important;align-items:stretch!important;flex-wrap:nowrap!important;
+    gap:7px!important;padding:11px!important;margin:0!important;border-radius:14px;
+    z-index:60!important;scrollbar-width:thin;overscroll-behavior:contain
   }
-  .workspace-nav button{width:100%;flex:0 0 auto;text-align:left;white-space:normal}
-  .workspace-nav .nav-spacer{display:none}
+  .workspace-nav button{display:block!important;width:100%!important;flex:0 0 auto!important;text-align:left!important;white-space:normal!important}
+  .workspace-nav .nav-spacer{display:none!important}
   .workspace-nav .live-pill{margin-top:auto;text-align:center;flex:0 0 auto}
+}
+@media(min-width:701px) and (max-width:900px){
+  main{margin-left:218px;padding:0 8px}
+  .workspace-nav{width:184px!important;left:10px!important}
 }
 </style>
 </head>
