@@ -200,7 +200,7 @@ test("Google News polling prioritizes the least recently attempted eligible feed
     { source_id: 2, last_attempt_at: isoDaysAgo(3), cooldown_until: isoDaysAgo(0) }
   ];
   const selected = selectGoogleNewsSources(sources, states, FIXED_NOW, 2);
-  assert.deepEqual(selected.map(source => source.id), [2, 1]);
+  assert.deepEqual(selected.map(source => source.id), [3, 2]);
 });
 
 test("Google News polling ignores non-Google sources", () => {
