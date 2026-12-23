@@ -536,8 +536,29 @@ async function pollSources(env) {
   ).all();
   const allSources = sources.results || [];
   const googleSources = allSources.filter(source => isGoogleNewsFeedUrl(source.source_url));
-  const selectedGoogle = selectGoogleNewsSources(googleSources, stateResult.results || [], Date.now(), 1);
-  const selectedGoogleIds = new Set(selectedGoogle.map(source => Number(source.id)));
+  const pollNow = new Date();
+  const pollNowIso = pollNow.toISOString();
+  const globalGoogleState = (stateResult.results || []).find(state => Number(state.source_id) === -1);
+  const globalGoogleCooldown = Date.parse(globalGoogleState?.cooldown_until || "");
+  const globalGoogleCooldownActive = Number.isFinite(globalGoogleCooldown) && globalGoogleCooldown > pollNow.getTime();
+  const selectedGoogle = globalGoogleCooldownActive
+    ? []
+    : selectGoogleNewsSources(googleSources, stateResult.results || [], pollNow.getTime(), 1);
+
+  // Reserve the shared Google News slot in D1 before making a request. This
+  // prevents overlapping cron, queue, and manual-discovery executions from
+  // each selecting a different Google News query at the same time.
+  let googleNewsSlotReserved = false;
+  if (selectedGoogle.length) {
+    const reservationUntil = new Date(pollNow.getTime() + 15 * 60 * 1000).toISOString();
+    const reservation = await env.DB.prepare(
+      "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (-1, ?, ?, 'reserved', NULL) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'reserved', last_error = NULL WHERE source_poll_state.cooldown_until IS NULL OR source_poll_state.cooldown_until <= excluded.last_attempt_at"
+    ).bind(pollNowIso, reservationUntil).run();
+    googleNewsSlotReserved = reservation?.meta?.changes === 1;
+  }
+  const selectedGoogleIds = new Set(
+    googleNewsSlotReserved ? selectedGoogle.map(source => Number(source.id)) : []
+  );
   const recentResult = await env.DB.prepare(
     "SELECT id, title FROM discovered_items ORDER BY id DESC LIMIT 400"
   ).all();
@@ -650,6 +671,10 @@ async function pollSources(env) {
         await env.DB.prepare(
           "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'success', NULL) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'success', last_error = NULL"
         ).bind(source.id, attemptAt, cooldownUntil).run();
+        const globalCooldownUntil = new Date(successAt.getTime() + 12 * 60 * 1000).toISOString();
+        await env.DB.prepare(
+          "UPDATE source_poll_state SET cooldown_until = ?, last_status = 'success', last_error = NULL WHERE source_id = -1"
+        ).bind(globalCooldownUntil).run();
       }
     } catch (error) {
       const message = String(error?.message || error).slice(0, 500);
@@ -663,6 +688,17 @@ async function pollSources(env) {
           "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'failed', ?) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'failed', last_error = excluded.last_error"
         ).bind(source.id, attemptAt, cooldownUntil, message).run();
         cooldownsApplied.push({ sourceId: source.id, sourceName: source.source_name, httpStatus, cooldownMinutes, cooldownUntil });
+        if (httpStatus >= 500 || httpStatus === 429) {
+          await env.DB.prepare(
+            "UPDATE source_poll_state SET last_attempt_at = ?, cooldown_until = ?, last_status = 'global_cooldown', last_error = ? WHERE source_id = -1"
+          ).bind(attemptAt, cooldownUntil, message).run();
+          await writeLog(
+            env,
+            "source.poll.global_cooldown_applied",
+            "All Google News queries paused for " + cooldownMinutes + " minutes after an upstream HTTP " + httpStatus + " response.",
+            { sourceId: -1, sourceName: "Google News (global)", httpStatus, cooldownMinutes, cooldownUntil }
+          );
+        }
         await writeLog(
           env,
           "source.poll.cooldown_applied",
@@ -682,8 +718,14 @@ async function pollSources(env) {
   await writeLog(env, "discovery.completed", "Source discovery cycle completed.", {
     checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors: errors.length,
     cooldownsApplied,
+    googleNewsSlotReserved,
+    globalGoogleCooldownUntil: globalGoogleCooldownActive ? globalGoogleState.cooldown_until : null,
   });
-  return { checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped, upcomingTournamentKept, errors, cooldownsApplied };
+  return {
+    checked, inserted, duplicates, lowRelevanceSkipped, staleSkipped, undatedSkipped,
+    upcomingTournamentKept, errors, cooldownsApplied, googleNewsSlotReserved,
+    globalGoogleCooldownUntil: globalGoogleCooldownActive ? globalGoogleState.cooldown_until : null,
+  };
 }
 
 // News Priority System v2: prioritize verified, specific esports news; generic keyword matches never create URGENT.
