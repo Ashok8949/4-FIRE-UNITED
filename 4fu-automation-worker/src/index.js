@@ -525,8 +525,8 @@ async function pollSources(env) {
   let undatedSkipped = 0;
   let upcomingTournamentKept = 0;
   const errors = [];
-  // Google News is rate-limited separately: only two queries per pipeline run,
-  // with a persistent per-source cooldown after failures.
+  // Google News is rate-limited separately: only one query per pipeline run,
+  // with a persistent per-source cooldown after failures to protect the feed from 429/503 bursts.
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS source_poll_state (source_id INTEGER PRIMARY KEY, last_attempt_at TEXT, cooldown_until TEXT, last_status TEXT, last_error TEXT)"
   ).run();
@@ -535,7 +535,7 @@ async function pollSources(env) {
   ).all();
   const allSources = sources.results || [];
   const googleSources = allSources.filter(source => isGoogleNewsFeedUrl(source.source_url));
-  const selectedGoogle = selectGoogleNewsSources(googleSources, stateResult.results || [], Date.now(), 2);
+  const selectedGoogle = selectGoogleNewsSources(googleSources, stateResult.results || [], Date.now(), 1);
   const selectedGoogleIds = new Set(selectedGoogle.map(source => Number(source.id)));
   const recentResult = await env.DB.prepare(
     "SELECT id, title FROM discovered_items ORDER BY id DESC LIMIT 400"
@@ -656,7 +656,7 @@ async function pollSources(env) {
       if (isGoogleNewsFeedUrl(source.source_url)) {
         const statusMatch = message.match(/HTTP (\d{3})/);
         const httpStatus = statusMatch ? Number(statusMatch[1]) : 0;
-        const cooldownMinutes = httpStatus >= 500 || httpStatus === 429 ? 60 : 30;
+        const cooldownMinutes = httpStatus >= 500 || httpStatus === 429 ? 120 : 60;
         const cooldownUntil = new Date(Date.now() + cooldownMinutes * 60 * 1000).toISOString();
         await env.DB.prepare(
           "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'failed', ?) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'failed', last_error = excluded.last_error"
