@@ -400,36 +400,58 @@ async function findDuplicateNews(env, title, knownItems) {
   return null;
 }
 
+function isGoogleNewsFeedUrl(sourceUrl) {
+  try { return new URL(sourceUrl).hostname === "news.google.com"; }
+  catch { return false; }
+}
+
+function feedRetryDelayMs(attempt, retryAfterHeader, googleNews = false) {
+  const retryAfter = String(retryAfterHeader || "").trim();
+  let serverDelay = 0;
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) serverDelay = seconds * 1000;
+    else {
+      const date = Date.parse(retryAfter);
+      if (Number.isFinite(date)) serverDelay = Math.max(0, date - Date.now());
+    }
+  }
+  const baseDelay = googleNews ? 1200 : 600;
+  const exponentialDelay = Math.min(8000, baseDelay * (2 ** Math.max(0, attempt - 1)));
+  const jitter = Math.floor(Math.random() * (googleNews ? 500 : 250));
+  return Math.min(12000, Math.max(serverDelay, exponentialDelay + jitter));
+}
+
 async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
   let lastError;
+  const googleNews = isGoogleNewsFeedUrl(sourceUrl);
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const response = await fetch(sourceUrl, {
-        headers: { "user-agent": "4FU-Automation/1.1 (+https://4fireunited.com)", "accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+        headers: {
+          "user-agent": googleNews
+            ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            : "4FU-Automation/1.2 (+https://4fireunited.com)",
+          "accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
+          "accept-language": "en-IN,en;q=0.9,en-US;q=0.8",
+          ...(googleNews ? { "referer": "https://news.google.com/" } : {}),
+        },
         signal: AbortSignal.timeout(15000),
       });
       if (response.ok) return response;
       const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
       const error = new Error("Feed returned HTTP " + response.status + (retryable ? " (transient)" : " (non-retryable)"));
       error.status = response.status;
-      error.retryAfterMs = Math.min(
-        4000,
-        Math.max(0, Number(response.headers.get("retry-after") || 0) * 1000)
-      );
+      error.retryAfterMs = feedRetryDelayMs(attempt, response.headers.get("retry-after"), googleNews);
       if (!retryable || attempt === attempts) throw error;
       lastError = error;
-      await new Promise(resolve => setTimeout(
-        resolve,
-        error.retryAfterMs || Math.min(3000, 500 * (2 ** (attempt - 1)))
-      ));
+      await new Promise(resolve => setTimeout(resolve, error.retryAfterMs));
     } catch (error) {
       lastError = error;
       const retryable = !error.status || error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
       if (!retryable || attempt === attempts) throw error;
-      await new Promise(resolve => setTimeout(
-        resolve,
-        error.retryAfterMs || Math.min(3000, 500 * (2 ** (attempt - 1)))
-      ));
+      const delay = error.retryAfterMs || feedRetryDelayMs(attempt, "", googleNews);
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
   throw lastError || new Error("Feed request failed after retries");
