@@ -1951,6 +1951,33 @@ async function publishInstagramPost(env, scheduledPostId) {
   }
 }
 
+// A Worker can terminate after claiming a post. Since the current publisher
+// does not persist a Meta container ID before publishing, a stale claim cannot
+// be safely replayed. Move it to failed/manual-review instead of risking a duplicate.
+async function recoverStuckInstagramPublishes(env, options = {}) {
+  if (!env.DB) return { ok: false, recovered: 0, skipped: "database_unavailable" };
+  const staleMinutes = Math.max(5, Math.min(60, Number(options.staleMinutes) || 10));
+  const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000).toISOString();
+  const stale = await env.DB.prepare(
+    "SELECT id, draft_id, locked_at FROM scheduled_posts WHERE status = 'publishing' AND lower(platform) = 'instagram' AND locked_at IS NOT NULL AND locked_at <= ? ORDER BY locked_at ASC LIMIT 20"
+  ).bind(cutoff).all();
+  let recovered = 0;
+  for (const row of stale.results || []) {
+    const diagnostic = "Publishing worker stopped while this post was in progress. Meta publication state is unknown; inspect Instagram before any retry.";
+    const response = JSON.stringify({ manualReviewRequired: true, recovery: "stale_publishing_claim", lockedAt: row.locked_at, recoveredAt: new Date().toISOString() });
+    const result = await env.DB.prepare(
+      "UPDATE scheduled_posts SET status = 'failed', error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing' AND locked_at = ?"
+    ).bind(diagnostic, response, row.id, row.locked_at).run();
+    if ((result.meta?.changes || 0) > 0) {
+      recovered++;
+      await writeLog(env, "platform.instagram.stuck_publish_review", "A stale Instagram publishing claim was moved to manual review; it was not automatically retried.", {
+        scheduledPostId: row.id, draftId: row.draft_id, lockedAt: row.locked_at, staleMinutes
+      });
+    }
+  }
+  return { ok: true, checked: stale.results?.length || 0, recovered, manualReviewRequired: recovered };
+}
+
 // Scheduled Instagram publishing is fail-closed. Both flags must be explicitly
 // enabled in the Preview environment before this cron can call the Meta API.
 async function dispatchDueScheduledPosts(env, options = {}) {
@@ -5072,10 +5099,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       if (env.INSTAGRAM_AUTO_PUBLISH_ENABLED !== "true" || env.INSTAGRAM_LIVE_PUBLISH !== "true") return json({ ok: false, error: "Instagram live publishing is not enabled in this Preview environment." }, 409);
       try {
         const id = Number(scheduledRetryMatch[1]);
-        const post = await env.DB.prepare("SELECT s.id, s.draft_id, s.platform, s.status, s.external_post_id, d.status AS draft_status, d.media_url, d.media_type, p.account_id, p.token_ciphertext, p.token_iv FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected' WHERE s.id = ? LIMIT 1").bind(id).first();
+        const post = await env.DB.prepare("SELECT s.id, s.draft_id, s.platform, s.status, s.external_post_id, s.platform_response, d.status AS draft_status, d.media_url, d.media_type, p.account_id, p.token_ciphertext, p.token_iv FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected' WHERE s.id = ? LIMIT 1").bind(id).first();
         if (!post) return json({ ok: false, error: "Scheduled post not found." }, 404);
         if (post.status !== "failed") return json({ ok: false, error: "Only failed posts can be retried." }, 409);
         if (post.external_post_id) return json({ ok: false, error: "This post already has an external Instagram post ID; retry blocked to prevent duplicates." }, 409);
+        let previousResponse = {}; try { previousResponse = JSON.parse(post.platform_response || "{}"); } catch {}
+        if (previousResponse.manualReviewRequired) return json({ ok: false, error: "This post has an uncertain Meta publishing outcome. Check Instagram first; automatic retry is blocked to prevent duplicate posts." }, 409);
         if (String(post.platform).toLowerCase() !== "instagram") return json({ ok: false, error: "Only Instagram posts can be retried here." }, 409);
         if (post.draft_status !== "approved") return json({ ok: false, error: "The linked AI draft is not approved." }, 409);
         if (!post.account_id || !post.token_ciphertext || !post.token_iv) return json({ ok: false, error: "Instagram account or encrypted access token is missing. Reconnect and verify Meta first." }, 409);
@@ -5691,8 +5720,10 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       // Run the time-sensitive publishing check first. The news pipeline can
       // take longer, so it must never delay a post that is already due.
       try {
+        const recovery = await recoverStuckInstagramPublishes(env, { staleMinutes: 10 });
         const publishing = await dispatchDueScheduledPosts(env, { limit: 5 });
-        await writeLog(env, "platform.instagram.scheduler_check", "Scheduled Instagram publishing check completed.", {
+        await writeLog(env, "platform.instagram.scheduler_check", "Scheduled Instagram publishing and recovery check completed.", {
+          recovery,
           ...publishing,
           cron: controller.cron || null,
           scheduledTime: controller.scheduledTime || null,
