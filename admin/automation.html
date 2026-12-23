@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automation | 4 FIRE UNITED</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+<link rel="stylesheet" href="CSS/dashboard.css?v=1783829699314">
+<link rel="stylesheet" href="CSS/admin-theme.css?v=4fu20261223">
+<style>
+body{visibility:hidden}.automation-wrap{max-width:1180px;margin:0 auto}.auto-hero{position:relative;overflow:hidden;padding:28px;border:1px solid rgba(255,145,65,.25);border-radius:20px;background:radial-gradient(circle at 90% 0,rgba(255,118,40,.16),transparent 34%),linear-gradient(135deg,#172338,#101827 65%);margin-bottom:20px}.auto-hero:after{content:"";position:absolute;width:220px;height:220px;border:1px solid rgba(255,180,94,.12);border-radius:50%;right:30px;top:-115px;box-shadow:0 0 0 28px rgba(255,180,94,.025),0 0 0 58px rgba(255,180,94,.02)}.auto-kicker{color:#ffad69;font-size:11px;letter-spacing:2px;font-weight:700}.auto-hero h2{font:42px 'Bebas Neue';letter-spacing:1.5px;margin:8px 0}.auto-hero p{color:#9eacc0;max-width:650px;font-size:13px}.auto-state{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:8px 12px;border-radius:30px;background:#142a2a;color:#9ce8c7;font-size:11px;font-weight:700}.auto-state i{font-size:8px}.auto-actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.auto-btn{padding:12px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:#1a2a40;color:#eaf1fb;font:600 12px Poppins;cursor:pointer}.auto-btn.primary{background:linear-gradient(110deg,#ff7026,#ff9a43);color:#101522;border:0}.auto-btn:disabled{opacity:.4;cursor:not-allowed}.auto-message{color:#9eacc0;font-size:12px;margin:12px 0 18px}.source-list{display:grid;gap:10px}.source-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 18px;background:#101b2b;border:1px solid rgba(160,184,215,.12);border-radius:13px}.source-row strong{display:block;font-size:13px}.source-row small{display:block;color:#8392a8;font-size:11px;margin-top:5px;overflow-wrap:anywhere}.source-toggle{flex-shrink:0;padding:9px 12px;border-radius:8px;background:rgba(86,216,232,.08);border:1px solid rgba(86,216,232,.2);color:#8de9f2;font:600 10px Poppins;cursor:pointer}.source-empty{padding:35px;text-align:center;border:1px dashed rgba(160,184,215,.2);border-radius:14px;color:#91a0b5}@media(max-width:650px){.auto-hero{padding:20px}.auto-hero h2{font-size:34px}.source-row{align-items:flex-start;flex-direction:column}.source-toggle{width:100%}}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+<div class="logo"><img src="../images/logo/logo.png" alt="4FU"><h2>4 FIRE UNITED</h2></div>
+<ul>
+<li><a href="dashboard.html"><i class="fa-solid fa-house"></i>Dashboard</a></li>
+<li><a href="players.html"><i class="fa-solid fa-users"></i>Players</a></li>
+<li><a href="tournaments.html"><i class="fa-solid fa-trophy"></i>Tournaments</a></li>
+<li><a href="gallery.html"><i class="fa-solid fa-image"></i>Gallery</a></li>
+<li><a href="clips.html"><i class="fa-solid fa-film"></i>Clips</a></li>
+<li><a href="announcements.html"><i class="fa-solid fa-bullhorn"></i>Announcements</a></li>
+<li><a href="messages.html"><i class="fa-solid fa-envelope"></i>Messages</a></li>
+<li><a href="applications.html"><i class="fa-solid fa-file-circle-check"></i>Applications</a></li>
+<li class="active"><a href="automation.html"><i class="fa-solid fa-robot"></i>Automation</a></li>
+<li><a href="settings.html"><i class="fa-solid fa-gear"></i>Settings</a></li>
+</ul>
+</aside>
+<main class="main">
+<header class="topbar"><h1>AUTOMATION</h1><div class="admin"><img src="../images/logo/logo.png" alt=""><span>Administrator</span><button id="logoutBtn" class="join-btn">Logout</button></div></header>
+<div class="automation-wrap">
+<section class="auto-hero"><div class="auto-kicker">4FU INTELLIGENCE · CONTROL LAYER</div><h2>NEWS SOURCE MANAGER</h2><p>Manage the feeds used by the existing 4FU discovery pipeline. Source controls connect to the preview automation database; publishing remains approval-gated.</p><div class="auto-state" id="workerState"><i class="fa-solid fa-circle"></i><span>NOT CONNECTED</span></div></section>
+<section class="dashboard-section" style="margin-top:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap"><div><h2 style="margin:0">REGISTERED SOURCES</h2><p style="color:#91a0b5;font-size:12px;margin-top:5px">Existing sources in the Worker database</p></div><span id="sourceCount" style="color:#ffb45e;font-size:12px;font-weight:700">0 SOURCES</span></div>
+<div class="auto-actions"><button class="auto-btn primary" id="connectWorker"><i class="fa-solid fa-link"></i> CONNECT WORKER</button><button class="auto-btn" id="seedSources" disabled><i class="fa-solid fa-database"></i> SEED FREE FIRE SOURCES</button><button class="auto-btn" id="refreshSources" disabled><i class="fa-solid fa-rotate"></i> REFRESH</button></div>
+<p class="auto-message" id="automationMessage">Connect using the Cloudflare Worker ADMIN_API_TOKEN. This is not your Firebase password.</p>
+<div class="source-list" id="sourceList"><div class="source-empty">Connect to load the registered source list.</div></div>
+</section>
+</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="js/firebase.js"></script>
+<script src="js/auth-guard.js"></script>
+<script>
+(() => {
+const base="https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev",key="4fu_worker_admin_token";
+const $=id=>document.getElementById(id),connect=$("connectWorker"),seed=$("seedSources"),refresh=$("refreshSources"),message=$("automationMessage"),list=$("sourceList"),state=$("workerState"),count=$("sourceCount");
+let token=sessionStorage.getItem(key)||"";
+const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path,options={}){const r=await fetch(base+path,{...options,mode:"cors",headers:{...(options.body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});const data=await r.json().catch(()=>({ok:false,error:"Invalid server response"}));if(!r.ok||data.ok===false)throw Error(data.error||("HTTP "+r.status));return data}
+async function load(){message.textContent="Loading source registry…";const data=await api("/api/sources");const sources=data.sources||[];count.textContent=sources.length+" SOURCES";list.innerHTML=sources.length?sources.map(s=>'<article class="source-row"><div><strong>'+safe(s.source_name)+'</strong><small>'+safe(s.region)+' · '+safe(s.source_type)+'</small><small>'+safe(s.source_url)+'</small><small>Last checked: '+safe(s.last_checked_at||"Not checked yet")+'</small></div><button class="source-toggle" data-id="'+Number(s.id)+'" data-enabled="'+(Number(s.enabled)===1)+'">'+(Number(s.enabled)===1?"ENABLED · TURN OFF":"DISABLED · TURN ON")+'</button></article>').join(""):'<div class="source-empty">No sources registered. Use Seed Free Fire Sources to add the configured feeds.</div>';list.querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{await api("/api/sources/"+Number(b.dataset.id)+"/status",{method:"POST",body:JSON.stringify({enabled:b.dataset.enabled!=="true"})});await load()}catch(e){message.textContent=e.message;b.disabled=false}}));message.textContent="Connected · "+sources.length+" source(s) loaded from the preview database."}
+async function connectNow(){if(!token)token=prompt("Enter Cloudflare Worker ADMIN_API_TOKEN (not Firebase password):")||"";if(!token)return;try{await api("/api/admin/session",{method:"POST"});sessionStorage.setItem(key,token);state.querySelector("span").textContent="CONNECTED";state.style.color="#9ce8c7";seed.disabled=refresh.disabled=false;await load()}catch(e){token="";sessionStorage.removeItem(key);state.querySelector("span").textContent="CONNECTION FAILED";message.textContent=e.message+" · Check Worker deployment and token."}}
+connect.addEventListener("click",connectNow);refresh.addEventListener("click",()=>load().catch(e=>message.textContent=e.message));seed.addEventListener("click",async()=>{seed.disabled=true;message.textContent="Registering default Free Fire feeds…";try{const r=await api("/api/sources/seed",{method:"POST",body:"{}"});message.textContent=r.message+" Added: "+r.added;await load()}catch(e){message.textContent=e.message}finally{seed.disabled=false}});
+$("logoutBtn").addEventListener("click",()=>auth.signOut().then(()=>location.href="login.html"));
+if(token)connectNow();
+})();
+</script>
+</body></html>
