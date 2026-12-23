@@ -4,14 +4,20 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-12",
   "workers_dev": true,
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true
+  },
   "previews": {
     "vars": {
       "TELEGRAM_CHAT_IDS": "6176431029",
       "TELEGRAM_ENABLED": "false",
-      "TELEGRAM_LIVE_SEND": "false"
+      "TELEGRAM_LIVE_SEND": "false",
+      "PREVIEW_CRON_TEST_ENABLED": "true",
+      "PREVIEW_CRON_LOCK_ENABLED": "true"
     },
-    "ai": { "binding": "AI" },
+    "ai": {
+      "binding": "AI"
+    },
     "d1_databases": [
       {
         "binding": "DB",
@@ -20,8 +26,14 @@
       }
     ]
   },
-  "triggers": { "crons": ["*/15 * * * *"] },
-  "ai": { "binding": "AI" },
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
   "d1_databases": [
     {
       "binding": "DB",
