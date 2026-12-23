@@ -24,7 +24,11 @@
         "database_name": "4fu-automation-pr6-preview-db",
         "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832"
       }
-    ]
+    ],
+    "queues": {
+      "producers": [{ "binding": "MANUAL_AUTOMATION_QUEUE", "queue": "4fu-preview-manual-automation" }],
+      "consumers": [{ "queue": "4fu-preview-manual-automation", "max_batch_size": 1, "max_batch_timeout": 5, "max_retries": 3, "max_concurrency": 1 }]
+    }
   },
   "triggers": {
     "crons": [
