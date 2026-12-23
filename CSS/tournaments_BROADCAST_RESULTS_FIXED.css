@@ -1500,3 +1500,129 @@ html, body {
 @media(prefers-reduced-motion:reduce) {
   .fourfu-event-row,.fourfu-event-thumb img,.fourfu-event-right a { transition:none !important; }
 }
+
+
+/* ==========================================================
+   4FU TOURNAMENT CENTER — COMPLETE PREMIUM ARENA EXPERIENCE
+   ========================================================== */
+:root { --4fu-orange:#ff5a12; --4fu-amber:#ffad55; }
+body:has(.fourfu-tourney-hero) {
+  background:
+    radial-gradient(ellipse at 50% 5%,rgba(255,75,10,.075),transparent 38%),
+    #070707;
+}
+.fourfu-tourney-hero {
+  position:relative; isolation:isolate; overflow:hidden;
+  min-height:590px; padding:150px max(7.5vw,32px) 74px;
+  display:flex; align-items:center; justify-content:space-between; gap:40px;
+  color:#fff; background:
+    radial-gradient(ellipse at 75% 48%,rgba(255,73,10,.17),transparent 34%),
+    radial-gradient(ellipse at 5% 100%,rgba(255,102,0,.09),transparent 32%),
+    linear-gradient(115deg,#090909 0%,#0d0b0a 54%,#080808 100%);
+  border-bottom:1px solid rgba(255,106,39,.18);
+}
+.fourfu-tourney-hero::before {
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.22;
+  background:linear-gradient(115deg,transparent 48%,rgba(255,255,255,.035) 48.1%,transparent 48.3%),
+    repeating-linear-gradient(90deg,transparent 0 79px,rgba(255,255,255,.035) 80px,transparent 81px);
+  mask-image:linear-gradient(90deg,#000,transparent 90%);
+}
+.fourfu-tourney-hero::after {
+  content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,90,18,.8),transparent);
+  box-shadow:0 0 25px rgba(255,90,18,.55);
+}
+.fourfu-hero-copy {position:relative;z-index:2;max-width:690px;}
+.fourfu-eyebrow {display:flex;align-items:center;gap:12px;color:#ff8a4b;font-size:10px;font-weight:900;letter-spacing:.24em;}
+.fourfu-eyebrow-line {width:30px;height:2px;background:#ff5a12;box-shadow:0 0 12px #ff5a12;}
+.fourfu-eyebrow span:last-child {color:rgba(255,255,255,.35);font-size:9px;}
+.fourfu-hero-copy h1 {margin:27px 0 18px;font-family:"Bebas Neue",sans-serif;font-size:clamp(76px,10vw,145px);font-weight:400;line-height:.78;letter-spacing:-.015em;color:#f7f5f2;text-shadow:0 12px 55px rgba(0,0,0,.5);}
+.fourfu-hero-copy h1 em {font-style:normal;color:#ff641f;text-shadow:0 0 45px rgba(255,85,22,.22);}
+.fourfu-hero-copy>p {max-width:520px;color:rgba(255,255,255,.56);font-size:13px;line-height:1.9;letter-spacing:.015em;}
+.fourfu-hero-ctas {display:flex;align-items:center;gap:25px;flex-wrap:wrap;margin-top:30px;}
+.fourfu-hero-primary {display:inline-flex;align-items:center;gap:11px;padding:15px 21px;border:1px solid #ff6a2b;border-radius:4px;color:#090909!important;background:linear-gradient(110deg,#ff6a20,#ff9a42);font-size:10px;font-weight:1000;letter-spacing:.12em;text-decoration:none;box-shadow:0 10px 35px rgba(255,85,20,.18);transition:transform .25s,box-shadow .25s;}
+.fourfu-hero-primary:hover {transform:translateY(-3px);box-shadow:0 15px 40px rgba(255,85,20,.3);}
+.fourfu-hero-live-note {display:inline-flex;align-items:center;gap:9px;color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:.14em;}
+.fourfu-hero-live-note i,.fourfu-dashboard-pulse {width:7px;height:7px;border-radius:50%;background:#ff4d3c;box-shadow:0 0 0 5px rgba(255,77,60,.1),0 0 15px #ff4d3c;}
+.fourfu-hero-art {position:relative;flex:0 1 470px;min-width:300px;height:410px;display:grid;place-items:center;}
+.fourfu-hero-orbit {position:absolute;left:50%;top:50%;border:1px solid rgba(255,116,49,.2);border-radius:50%;transform:translate(-50%,-50%) rotate(-24deg);}
+.fourfu-orbit-one {width:390px;height:250px;box-shadow:0 0 70px rgba(255,73,10,.07),inset 0 0 55px rgba(255,73,10,.035);border-style:dashed;animation:fourfuOrbit 34s linear infinite;}
+.fourfu-orbit-two {width:300px;height:300px;border-color:rgba(255,255,255,.08);border-top-color:rgba(255,105,42,.65);animation:fourfuOrbit 24s linear infinite reverse;}
+.fourfu-hero-emblem {position:relative;width:190px;height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border:1px solid rgba(255,125,62,.38);border-radius:50%;background:radial-gradient(circle,rgba(255,94,28,.19),rgba(13,10,8,.9) 68%);box-shadow:0 0 90px rgba(255,75,12,.12),inset 0 0 40px rgba(255,100,34,.1);}
+.fourfu-hero-emblem::before,.fourfu-hero-emblem::after {content:"";position:absolute;inset:-13px;border:1px solid rgba(255,119,55,.12);border-radius:50%;}
+.fourfu-hero-emblem::after {inset:-26px;border-color:rgba(255,255,255,.05);}
+.fourfu-hero-emblem i {font-size:65px;color:#ff8a3e;filter:drop-shadow(0 0 24px rgba(255,105,38,.45));}
+.fourfu-hero-emblem span {font-family:"Bebas Neue";font-size:21px;letter-spacing:.3em;color:rgba(255,255,255,.8);margin-left:.3em;}
+.fourfu-hero-coordinate,.fourfu-hero-index {position:absolute;color:rgba(255,255,255,.34);font-size:8px;line-height:1.8;font-weight:800;letter-spacing:.19em;}
+.fourfu-hero-coordinate {right:0;top:18px;text-align:right;}
+.fourfu-hero-index {left:0;bottom:20px;}
+.fourfu-hero-index b {color:#ff6a2a;margin:0 5px;}
+.fourfu-hero-bottom {position:absolute;bottom:0;left:max(7.5vw,32px);right:max(7.5vw,32px);height:42px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,.07);color:rgba(255,255,255,.29);font-size:8px;font-weight:900;letter-spacing:.2em;}
+.fourfu-tourney-dashboard {width:min(1320px,calc(100% - 64px));min-height:104px;margin:32px auto 0;padding:19px 24px;display:flex;align-items:center;justify-content:space-between;gap:25px;border:1px solid rgba(255,255,255,.075);border-radius:8px;background:linear-gradient(105deg,rgba(255,255,255,.035),rgba(255,255,255,.012));box-shadow:0 15px 45px rgba(0,0,0,.18);}
+.fourfu-dashboard-label {display:flex;align-items:center;gap:12px;color:#ff965c;font-size:10px;font-weight:900;letter-spacing:.18em;white-space:nowrap;}
+.fourfu-dashboard-label small {display:block;margin-left:8px;color:rgba(255,255,255,.3);font-size:8px;letter-spacing:.1em;}
+.fourfu-dashboard-stats {display:flex;align-items:center;gap:0;}
+.fourfu-dashboard-stats>div {min-width:125px;padding:0 24px;border-left:1px solid rgba(255,255,255,.08);}
+.fourfu-dashboard-stats span {display:block;margin-bottom:5px;color:rgba(255,255,255,.35);font-size:8px;font-weight:900;letter-spacing:.17em;}
+.fourfu-dashboard-stats strong {font-family:"Bebas Neue";font-size:27px;font-weight:400;color:#fff;}
+.fourfu-dashboard-stats>div:first-child strong {color:#ff6240;}
+.fourfu-dashboard-status {display:flex;align-items:center;gap:9px;color:rgba(255,255,255,.38);font-size:8px;font-weight:900;letter-spacing:.12em;white-space:nowrap;}
+.fourfu-dashboard-status i {color:#ff8743;}
+.fourfu-dashboard-status b {width:6px;height:6px;border-radius:50%;background:#62d99b;box-shadow:0 0 12px #62d99b;}
+#tournament-grid {width:min(1320px,calc(100% - 64px));margin:42px auto 110px!important;gap:58px;}
+.fourfu-next-hero,.fourfu-broadcast-hero {border-radius:8px;border-color:rgba(255,112,46,.22);box-shadow:0 35px 90px rgba(0,0,0,.45),0 0 50px rgba(255,80,15,.035);}
+.fourfu-next-hero {min-height:490px;grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr);}
+.fourfu-next-copy {padding:clamp(32px,4.5vw,62px);}
+.fourfu-next-copy h2 {font-size:clamp(43px,5vw,72px);line-height:.91;letter-spacing:-.01em;}
+.fourfu-next-copy>p {max-width:560px;font-size:13px;line-height:1.8;}
+.fourfu-next-visual {min-height:490px;}
+.fourfu-next-visual img {min-height:490px;object-fit:cover;}
+.fourfu-next-placeholder {min-height:490px;display:grid;place-items:center;background:radial-gradient(circle,rgba(255,87,24,.22),transparent 43%),linear-gradient(145deg,#1b100b,#080808);}
+.fourfu-next-placeholder i {color:rgba(255,137,72,.55);font-size:100px;filter:drop-shadow(0 0 35px rgba(255,87,24,.3));}
+.fourfu-section-heading {margin-bottom:19px;}
+.fourfu-section-heading>div>span {color:#ff8b4b;font-size:9px;letter-spacing:.24em;}
+.fourfu-section-heading h2 {font-family:"Bebas Neue";font-size:clamp(32px,3vw,43px);font-weight:400;letter-spacing:.025em;}
+.fourfu-event-list {border-radius:8px;border-color:rgba(255,255,255,.075);background:linear-gradient(130deg,rgba(255,255,255,.035),rgba(255,255,255,.012));}
+.fourfu-event-row {grid-template-columns:200px minmax(0,1fr) 150px;min-height:142px;padding:18px 21px;border-bottom-color:rgba(255,255,255,.055);}
+.fourfu-event-thumb {border-radius:5px;aspect-ratio:16/9;}
+.fourfu-event-main h3 {font-size:clamp(16px,1.4vw,20px);}
+.fourfu-event-right a {border-radius:3px;font-size:9px;font-weight:900;letter-spacing:.1em;}
+.fourfu-loading-state,.fourfu-empty-state {min-height:300px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:radial-gradient(ellipse at center,rgba(255,83,22,.09),transparent 55%),#0b0b0c;}
+.fourfu-loading-state span,.fourfu-empty-state p {letter-spacing:.12em;}
+@keyframes fourfuOrbit {to{transform:translate(-50%,-50%) rotate(336deg);}}
+@media(max-width:1000px) {
+ .fourfu-tourney-hero {min-height:510px;padding-top:125px;}
+ .fourfu-hero-art {flex-basis:340px;transform:scale(.85);margin-right:-25px;}
+ .fourfu-tourney-dashboard {flex-wrap:wrap;}
+ .fourfu-dashboard-label {flex:1 1 100%;}
+ .fourfu-dashboard-stats>div:first-child {border-left:0;padding-left:0;}
+}
+@media(max-width:700px) {
+ .fourfu-tourney-hero {min-height:620px;padding:125px 23px 62px;display:block;}
+ .fourfu-hero-copy h1 {font-size:clamp(75px,18vw,112px);margin-top:24px;}
+ .fourfu-hero-copy>p {font-size:12px;max-width:440px;}
+ .fourfu-hero-art {position:absolute;right:-95px;bottom:5px;width:300px;height:270px;min-width:0;opacity:.5;transform:scale(.82);pointer-events:none;}
+ .fourfu-orbit-one {width:280px;height:190px;}
+ .fourfu-orbit-two {width:210px;height:210px;}
+ .fourfu-hero-emblem {width:135px;height:135px;}
+ .fourfu-hero-emblem i {font-size:44px;}
+ .fourfu-hero-bottom {left:23px;right:23px;font-size:7px;letter-spacing:.12em;}
+ .fourfu-hero-bottom span:last-child {display:none;}
+ .fourfu-tourney-dashboard {width:calc(100% - 28px);margin-top:18px;padding:16px;gap:16px;}
+ .fourfu-dashboard-label {font-size:9px;flex-wrap:wrap;}
+ .fourfu-dashboard-label small {flex-basis:100%;margin-left:19px;}
+ .fourfu-dashboard-stats {width:100%;justify-content:space-between;}
+ .fourfu-dashboard-stats>div {min-width:0;flex:1;padding:0 12px;}
+ .fourfu-dashboard-stats>div:first-child {padding-left:0;}
+ .fourfu-dashboard-stats strong {font-size:24px;}
+ .fourfu-dashboard-status {font-size:7px;}
+ #tournament-grid {width:calc(100% - 28px);margin:26px auto 70px!important;gap:36px;}
+ .fourfu-next-hero {grid-template-columns:1fr;}
+ .fourfu-next-copy {padding:27px 22px;}
+ .fourfu-next-copy h2 {font-size:clamp(39px,10vw,55px);}
+ .fourfu-next-visual,.fourfu-next-visual img,.fourfu-next-placeholder {min-height:260px;max-height:350px;}
+ .fourfu-event-row {grid-template-columns:112px minmax(0,1fr);gap:12px;padding:12px;}
+ .fourfu-event-thumb {width:112px;min-height:74px;}
+ .fourfu-event-right {grid-column:2;align-items:center;flex-direction:row;flex-wrap:wrap;}
+}
+@media(prefers-reduced-motion:reduce) {.fourfu-hero-orbit,.fourfu-hero-primary{animation:none;transition:none;}}
