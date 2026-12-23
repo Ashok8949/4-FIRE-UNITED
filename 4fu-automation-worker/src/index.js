@@ -2688,6 +2688,18 @@ button:disabled{opacity:.55;cursor:wait}
 <header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
 <main>
 <nav class="workspace-nav" aria-label="Dashboard sections" style="position:fixed;top:94px;left:14px;bottom:16px;width:198px;z-index:60;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;">
+ <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">4FU ADMIN PAGES</div>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/dashboard.html'">⌂ DASHBOARD</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/players.html'">♟ PLAYERS</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/tournaments.html'">🏆 TOURNAMENTS</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/gallery.html'">▧ GALLERY</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/clips.html'">▶ CLIPS</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/announcements.html'">✉ ANNOUNCEMENTS</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/messages.html'">✉ MESSAGES</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/applications.html'">☷ APPLICATIONS</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/automation.html'">⚙ AUTOMATION</button>
+ <button type="button" onclick="location.href='https://fire-united.web.app/admin/settings.html'">⚙ SETTINGS</button>
+ <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">COMMAND CENTER</div>
  <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
  <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
@@ -2839,17 +2851,6 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 </main>
 <script>
-/* Keep the Command Center section navigation outside <main> so no page layout or scroll container can move it. */
-const commandCenterNav=document.querySelector(".workspace-nav");
-if(commandCenterNav){
-  document.body.appendChild(commandCenterNav);
-  Object.assign(commandCenterNav.style,{
-    position:"fixed",top:"94px",left:"14px",bottom:"16px",width:"198px",
-    height:"auto",maxHeight:"calc(100vh - 110px)",zIndex:"100",
-    overflowY:"auto",overflowX:"hidden",display:"flex",
-    flexDirection:"column",alignItems:"stretch",flexWrap:"nowrap"
-  });
-}
 let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
 const el=id=>document.getElementById(id);
 function openReelEditor(){
