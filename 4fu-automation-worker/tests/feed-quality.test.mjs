@@ -22,10 +22,10 @@ class FixedDate extends Date {
 }
 const context = vm.createContext({ Date: FixedDate, console, URL });
 new vm.Script(
-  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs };",
+  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources };",
   { filename: "src/index.js" }
 ).runInContext(context);
-const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs } = context.__test;
+const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources } = context.__test;
 function assertFreshness(actual, keep, reason) {
   assert.equal(actual.keep, keep);
   assert.equal(actual.reason, reason);
@@ -165,4 +165,48 @@ test("Google News retries use a slower exponential backoff and honor Retry-After
   assert.ok(feedRetryDelayMs(2, "", true) >= 2400);
   assert.ok(feedRetryDelayMs(2, "8", true) >= 8000);
   assert.ok(feedRetryDelayMs(1, "", false) < feedRetryDelayMs(1, "", true));
+});
+
+
+test("Google News polling selects at most two eligible feeds per cycle", () => {
+  const sources = [1, 2, 3, 4, 5, 6].map(id => ({
+    id,
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+" + id
+  }));
+  const selected = selectGoogleNewsSources(sources, [], FIXED_NOW, 2);
+  assert.deepEqual(selected.map(source => source.id), [1, 2]);
+});
+
+test("Google News polling skips feeds still in cooldown and rotates to the next eligible feeds", () => {
+  const sources = [1, 2, 3, 4, 5, 6].map(id => ({
+    id,
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+" + id
+  }));
+  const states = [
+    { source_id: 1, last_attempt_at: isoDaysAgo(0), cooldown_until: new Date(FIXED_NOW + 60 * 60000).toISOString() },
+    { source_id: 2, last_attempt_at: isoDaysAgo(0), cooldown_until: new Date(FIXED_NOW + 60 * 60000).toISOString() }
+  ];
+  const selected = selectGoogleNewsSources(sources, states, FIXED_NOW, 2);
+  assert.deepEqual(selected.map(source => source.id), [3, 4]);
+});
+
+test("Google News polling prioritizes the least recently attempted eligible feeds", () => {
+  const sources = [1, 2, 3].map(id => ({
+    id,
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+" + id
+  }));
+  const states = [
+    { source_id: 1, last_attempt_at: isoDaysAgo(1), cooldown_until: isoDaysAgo(0) },
+    { source_id: 2, last_attempt_at: isoDaysAgo(3), cooldown_until: isoDaysAgo(0) }
+  ];
+  const selected = selectGoogleNewsSources(sources, states, FIXED_NOW, 2);
+  assert.deepEqual(selected.map(source => source.id), [2, 1]);
+});
+
+test("Google News polling ignores non-Google sources", () => {
+  const sources = [
+    { id: 1, source_url: "https://news.google.com/rss/search?q=Free+Fire" },
+    { id: 2, source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc" }
+  ];
+  assert.deepEqual(selectGoogleNewsSources(sources, [], FIXED_NOW, 2).map(source => source.id), [1]);
 });
