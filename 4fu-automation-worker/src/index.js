@@ -1090,9 +1090,9 @@ async function syncTournamentLifecycle(env) {
           Boolean(eventStart) &&
           Number(assessment.confidence) >= 85 &&
           assessment.risk === "low" &&
-          assessment.recommendation === "eligible_for_draft" &&
+          assessment.recommendation !== "reject" &&
           ["official", "established_media"].includes(String(assessment.source_reliability?.tier || "")) &&
-          !["unknown", "announced"].includes(String(assessment.event_status || "unknown"))
+          !["unknown"].includes(String(assessment.event_status || "unknown"))
         )
       ) ? "approved" : String(row.approval_status || ""),
       updated_at: new Date().toISOString()
@@ -3638,6 +3638,9 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     if (request.method === "GET" && url.pathname === "/api/tournaments") {
       try {
         await ensureTournamentTables(env);
+        // Materialize freshly AI-assessed tournament discoveries on read as well
+        // as on cron, so the public center does not wait for the next 15-minute run.
+        await syncTournamentLifecycle(env);
         const requested = Number(url.searchParams.get("limit") || 100);
         const limit = Math.max(1, Math.min(200, Number.isFinite(requested) ? Math.floor(requested) : 100));
         const region = String(url.searchParams.get("region") || "").trim().slice(0, 80);
