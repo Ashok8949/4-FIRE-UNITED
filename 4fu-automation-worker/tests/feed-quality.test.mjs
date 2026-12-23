@@ -8,7 +8,9 @@ import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workerPath = path.resolve(here, "../src/index.js");
 const source = await readFile(workerPath, "utf8");
-const executable = source.replace("export default {", "globalThis.__worker = {");
+const executable = source
+  .replace(/^import\s+\{[^}]+\}\s+from\s+["'][^"']+["'];\s*\r?\n/gm, "")
+  .replace("export default {", "globalThis.__worker = {");
 if (executable === source) throw new Error("Could not locate Worker module export");
 
 const FIXED_NOW = Date.UTC(2026, 11, 13, 12, 0, 0);
