@@ -16,6 +16,7 @@
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css?v=1783829699314">
 
     <link rel="stylesheet" href="CSS/dashboard.css?v=1783829699314">
+<link rel="stylesheet" href="CSS/admin-theme.css?v=4fu20261223">
 
     <style>
         body {
@@ -95,7 +96,8 @@
                 </a>
             </li>
 
-            <li>
+            <li><a href="automation.html"><i class="fa-solid fa-robot"></i> Automation</a></li>
+<li>
                 <a href="settings.html">
                     <i class="fa-solid fa-gear"></i>
                     Settings
@@ -607,26 +609,7 @@
 
 
 
-        <!-- 4FU AUTOMATION: connected to the existing Cloudflare Worker -->
-        <section class="dashboard-section" id="fourFuAutomationPanel" style="margin:24px 0;padding:22px;border:1px solid rgba(255,123,0,.35);border-radius:14px;background:#111827;color:#eee">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
-                <div><h2 style="margin:0 0 6px;color:#ff8a24"><i class="fa-solid fa-robot"></i> 4FU AUTOMATION</h2><p style="margin:0;color:#aab2c0">News discovery and source controls · connected to the existing automation database</p></div>
-                <span id="fourFuWorkerState" style="font-size:12px;color:#f4b36b">NOT CONNECTED</span>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin:18px 0">
-                <button type="button" id="fourFuConnect" class="join-btn">CONNECT AUTOMATION</button>
-                <button type="button" id="fourFuSeed" class="join-btn" disabled>SEED FREE FIRE SOURCES</button>
-                <button type="button" id="fourFuRefresh" class="join-btn" disabled>REFRESH SOURCES</button>
-            </div>
-            <p id="fourFuAutomationMessage" role="status" style="color:#aab2c0;margin:8px 0 14px">Connect with the Cloudflare Worker admin token. It is kept only in this browser tab.</p>
-            <div id="fourFuSourceList" style="display:grid;gap:8px"></div>
-        </section>
-        <style>
-          #fourFuAutomationPanel .fourfu-source{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;background:#0b1220;border:1px solid #263244;border-radius:10px}
-          #fourFuAutomationPanel .fourfu-source small{display:block;color:#8793a5;margin-top:4px;overflow-wrap:anywhere}
-          #fourFuAutomationPanel button:disabled{opacity:.45;cursor:not-allowed}
-          #fourFuAutomationPanel .fourfu-toggle{border:1px solid #ff8a24;border-radius:8px;background:transparent;color:#ffad66;padding:7px 12px;cursor:pointer}
-        </style>
+
 
     </div>
 
@@ -1001,66 +984,7 @@
 
 
 
-<script id="4FU_AUTOMATION_WORKER_INTEGRATION">
-(() => {
-  const base = "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev";
-  const key = "4fu_worker_admin_token";
-  const $ = id => document.getElementById(id);
-  const connect = $("fourFuConnect"), seed = $("fourFuSeed"), refresh = $("fourFuRefresh");
-  const message = $("fourFuAutomationMessage"), list = $("fourFuSourceList"), state = $("fourFuWorkerState");
-  if (!connect || !seed || !refresh || !message || !list || !state) return;
-  let token = sessionStorage.getItem(key) || "";
-  const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  async function api(path, options={}) {
-    const response = await fetch(base + path, {...options, mode:"cors", headers:{...(options.body?{"Content-Type":"application/json"}:{}), ...(token?{Authorization:"Bearer "+token}:{}), ...(options.headers||{})}});
-    const data = await response.json().catch(()=>({ok:false,error:"Invalid server response"}));
-    if (!response.ok || data.ok === false) throw new Error(data.error || ("HTTP "+response.status));
-    return data;
-  }
-  async function loadSources() {
-    message.textContent = "Loading registered sources…";
-    const data = await api("/api/sources");
-    const sources = data.sources || [];
-    list.innerHTML = sources.length ? sources.map(source => `
-      <div class="fourfu-source">
-        <div><strong>${safe(source.source_name)}</strong><small>${safe(source.region)} · ${safe(source.source_type)} · ${safe(source.source_url)}</small><small>Last checked: ${safe(source.last_checked_at || "Not checked yet")}</small></div>
-        <button class="fourfu-toggle" type="button" data-source-id="${Number(source.id)}" data-enabled="${Number(source.enabled)===1}">${Number(source.enabled)===1 ? "ENABLED · TURN OFF" : "DISABLED · TURN ON"}</button>
-      </div>`).join("") : "<p>No sources registered yet. Seed the default Free Fire feeds to start.</p>";
-    list.querySelectorAll("[data-source-id]").forEach(button => button.addEventListener("click", async () => {
-      const id = Number(button.dataset.sourceId), enabled = button.dataset.enabled !== "true";
-      button.disabled = true;
-      try { await api("/api/sources/"+id+"/status",{method:"POST",body:JSON.stringify({enabled})}); await loadSources(); }
-      catch(error){ message.textContent = error.message; button.disabled=false; }
-    }));
-    message.textContent = sources.length + " source(s) loaded from the automation database.";
-  }
-  async function connectWorker() {
-    if (!token) token = window.prompt("Enter the Cloudflare Worker ADMIN_API_TOKEN (not your Firebase password):") || "";
-    if (!token) return;
-    try {
-      await api("/api/admin/session",{method:"POST"});
-      sessionStorage.setItem(key,token);
-      state.textContent = "CONNECTED";
-      state.style.color = "#69d99a";
-      seed.disabled = refresh.disabled = false;
-      await loadSources();
-    } catch(error) {
-      token = ""; sessionStorage.removeItem(key);
-      state.textContent = "CONNECTION FAILED";
-      message.textContent = error.message + " Check the Worker token and preview deployment.";
-    }
-  }
-  connect.addEventListener("click",connectWorker);
-  refresh.addEventListener("click",()=>loadSources().catch(error=>message.textContent=error.message));
-  seed.addEventListener("click",async()=>{
-    seed.disabled=true; message.textContent="Registering default Free Fire feeds…";
-    try { const result=await api("/api/sources/seed",{method:"POST",body:"{}"}); message.textContent=result.message+" Added: "+result.added; await loadSources(); }
-    catch(error){message.textContent=error.message;}
-    finally{seed.disabled=false;}
-  });
-  if(token) connectWorker();
-})();
-</script>
+
 
     <audio id="notificationSound" preload="auto">
         <source src="sounds/notification.mp3" type="audio/mpeg">
