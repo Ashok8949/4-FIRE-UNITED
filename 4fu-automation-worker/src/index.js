@@ -2839,6 +2839,17 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 </main>
 <script>
+/* Keep the Command Center section navigation outside <main> so no page layout or scroll container can move it. */
+const commandCenterNav=document.querySelector(".workspace-nav");
+if(commandCenterNav){
+  document.body.appendChild(commandCenterNav);
+  Object.assign(commandCenterNav.style,{
+    position:"fixed",top:"94px",left:"14px",bottom:"16px",width:"198px",
+    height:"auto",maxHeight:"calc(100vh - 110px)",zIndex:"100",
+    overflowY:"auto",overflowX:"hidden",display:"flex",
+    flexDirection:"column",alignItems:"stretch",flexWrap:"nowrap"
+  });
+}
 let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
 const el=id=>document.getElementById(id);
 function openReelEditor(){
