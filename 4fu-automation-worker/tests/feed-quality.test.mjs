@@ -25,7 +25,7 @@ new vm.Script(
   executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs };",
   { filename: "src/index.js" }
 ).runInContext(context);
-const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate } = context.__test;
+const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs } = context.__test;
 function assertFreshness(actual, keep, reason) {
   assert.equal(actual.keep, keep);
   assert.equal(actual.reason, reason);
