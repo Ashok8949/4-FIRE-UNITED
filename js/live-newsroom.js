@@ -3,12 +3,13 @@
   const API = "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev/api/public/news?limit=30";
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const dateLabel = value => { const d=new Date(value); return Number.isNaN(d.getTime())?"Recently":d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}); };
-  let timer=null, active=0, ring=null, cards=[], controls=null, paused=false, dragStartX=0, dragMoved=false;
+  let timer=null, active=0, ring=null, cards=[], controls=null, paused=false, rotationAngle=0, dragLastX=0, dragging=false;
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function setRotation(){ if(!ring||!cards.length)return; const step=360/cards.length; ring.style.transform="rotateY("+(-active*step)+"deg)"; cards.forEach((card,index)=>{card.classList.toggle("is-front",index===active);}); if(controls)controls.querySelector(".fourfu-news-count").textContent=String(active+1).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0"); }
+  function setRotation(){if(!ring||!cards.length)return;const step=360/cards.length;ring.style.transform="rotateY("+rotationAngle+"deg)";active=((Math.round(-rotationAngle/step)%cards.length)+cards.length)%cards.length;cards.forEach((card,index)=>card.classList.toggle("is-front",index===active));if(controls)controls.querySelector(".fourfu-news-count").textContent=String(active+1).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0");}
+  function rotateByCards(dir){if(!cards.length)return;rotationAngle-=dir*(360/cards.length);setRotation();restart();}
   function sizeRing(){if(!ring||!cards.length)return;const mobile=window.innerWidth<650;const width=mobile?260:320;const gap=mobile?34:54;const radius=Math.max(width+gap,(width+gap)/(2*Math.tan(Math.PI/cards.length)));ring.style.setProperty("--ring-radius",radius+"px");cards.forEach(card=>card.style.setProperty("--radius",radius+"px"));}
-  function move(dir){if(!cards.length)return;active=(active+dir+cards.length)%cards.length;setRotation();restart();}
-  function restart(){clearInterval(timer);if(!reduced&&!paused&&cards.length>1)timer=setInterval(()=>move(1),4200);}
+  function move(dir){rotateByCards(dir);}
+  function restart(){clearInterval(timer);if(!reduced&&!paused&&cards.length>1)timer=setInterval(()=>rotateByCards(1),4200);}
   function render(items,grid){
     grid.innerHTML='<div class="fourfu-news-ring"></div>';
     ring=grid.querySelector(".fourfu-news-ring");cards=[];
@@ -20,7 +21,7 @@
       card.innerHTML='<div class="fourfu-live-news-meta"><span>'+escapeHtml(item.region||"Global")+'</span><span>'+dateLabel(item.publishedAt)+'</span></div><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.summary||"Open the original report for details.")+'</p><div class="fourfu-live-news-footer"><small>'+escapeHtml(item.sourceName||"Verified source")+'</small>'+(href!=="#"?'<a href="'+href+'" target="_blank" rel="noopener noreferrer">READ SOURCE <i class="fa-solid fa-arrow-up-right-from-square"></i></a>':"")+'</div>';
       ring.appendChild(card);cards.push(card);
     });
-    active=0;sizeRing();setRotation();
+    active=0;rotationAngle=0;sizeRing();setRotation();
     controls=grid.parentElement.querySelector(".fourfu-news-controls");
     if(!controls){controls=document.createElement("div");controls.className="fourfu-news-controls";controls.innerHTML='<button type="button" aria-label="Previous news"><i class="fa-solid fa-chevron-left"></i></button><span class="fourfu-news-count" aria-live="polite"></span><button type="button" aria-label="Next news"><i class="fa-solid fa-chevron-right"></i></button>';grid.insertAdjacentElement("afterend",controls);controls.addEventListener("click",e=>{const btn=e.target.closest("button");if(btn)move(btn===controls.firstElementChild?-1:1);});}
     grid.onmouseenter=()=>{paused=true;clearInterval(timer);};
@@ -28,11 +29,14 @@
     grid.addEventListener("focusin",()=>{paused=true;clearInterval(timer);});
     grid.addEventListener("focusout",()=>{paused=false;restart();});
     let sx=0;grid.ontouchstart=e=>{sx=e.changedTouches[0].clientX;};grid.ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>35)move(dx<0?1:-1);};
-    grid.onpointerdown=e=>{if(e.pointerType!=="mouse")return;dragStartX=e.clientX;dragMoved=false;grid.setPointerCapture?.(e.pointerId);paused=true;clearInterval(timer);grid.style.cursor="grabbing";};
-    grid.onpointerup=e=>{if(e.pointerType!=="mouse")return;const dx=e.clientX-dragStartX;if(Math.abs(dx)>12){move(dx<0?1:-1);dragMoved=true;}grid.style.cursor="grab";paused=false;restart();};
-    grid.onpointercancel=()=>{grid.style.cursor="grab";paused=false;restart();};
+    grid.onpointerdown=e=>{if(e.pointerType!=="mouse"||e.button!==0)return;dragging=true;dragLastX=e.clientX;grid.setPointerCapture?.(e.pointerId);paused=true;clearInterval(timer);grid.style.cursor="grabbing";};
+    grid.onpointermove=e=>{if(!dragging||e.pointerType!=="mouse")return;const dx=e.clientX-dragLastX;dragLastX=e.clientX;rotationAngle+=dx*0.42;setRotation();};
+    const finishDrag=()=>{if(!dragging)return;dragging=false;grid.style.cursor="grab";paused=false;restart();};
+    grid.onpointerup=finishDrag;
+    grid.onpointercancel=finishDrag;
+    grid.onlostpointercapture=finishDrag;
     grid.style.cursor="grab";
-    grid.onwheel=e=>{if(Math.abs(e.deltaY)>8){e.preventDefault();move(e.deltaY>0?1:-1);} };
+    grid.onwheel=e=>{if(Math.abs(e.deltaY)>3){e.preventDefault();paused=true;clearInterval(timer);rotationAngle-=Math.sign(e.deltaY)*Math.min(18,Math.abs(e.deltaY)*0.12);setRotation();restart();} };
     restart();
   }
   async function loadLiveNews(){
