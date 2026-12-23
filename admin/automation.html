@@ -69,8 +69,10 @@ async function loadPipeline(){
   const d=s.status||{};
   ["discoveredItems","pendingApprovals","aiDrafts","scheduledPosts","publishedPosts","failedPosts"].forEach(k=>$(k).textContent=Number(d[k]||0).toLocaleString());
   const rows=a.activity||[];
-  activityEl.innerHTML=rows.length?rows.map(x=>'<div style="padding:9px 0;border-bottom:1px solid rgba(160,184,215,.09)"><strong style="font-size:11px">'+safe(String(x.event_type||"activity").replaceAll("."," · "))+'</strong><small style="display:block;color:#91a0b5;margin-top:3px">'+safe(x.message||"")+' · '+safe(x.created_at||"")+'</small></div>').join(""):'No activity recorded yet.';
-  statusEl.textContent="Pipeline status refreshed · Enabled sources: "+Number(d.enabledSources||0)+" · Last run: "+safe(d.lastRun?.status||"Not run yet")+" · "+safe(d.lastRun?.finished_at||"");
+  const failures=rows.filter(x=>String(x.event_type||"")==="source.poll.failed").map(x=>{let m={};try{m=JSON.parse(x.metadata||"{}")}catch{}return {name:m.sourceName||"Unknown source",error:m.error||x.message||"Unknown feed error"}});
+  activityEl.innerHTML=rows.length?rows.map(x=>{let m={};try{m=JSON.parse(x.metadata||"{}")}catch{};const failed=String(x.event_type||"")==="source.poll.failed";const detail=failed?((m.sourceName||"Unknown source")+" — "+(m.error||"No error detail")):(m.details||"");return '<div style="padding:9px 0;border-bottom:1px solid rgba(160,184,215,.09)"><strong style="font-size:11px;color:'+(failed?'#ff9b80':'#e8eef8')+'">'+safe(String(x.event_type||"activity").replaceAll("."," · "))+'</strong><small style="display:block;color:#91a0b5;margin-top:3px">'+safe(x.message||"")+' · '+safe(x.created_at||"")+'</small>'+(detail?'<small style="display:block;color:'+(failed?'#ffb39e':'#91a0b5')+';margin-top:4px;overflow-wrap:anywhere">'+safe(detail)+'</small>':'')+'</div>'}).join(""):'No activity recorded yet.';
+  const failureText=failures.length?" · Feed failures: "+failures.map(x=>x.name+": "+x.error).join(" | "):" · No feed errors in latest activity";
+  statusEl.textContent="Pipeline status refreshed · Enabled sources: "+Number(d.enabledSources||0)+" · Last run: "+safe(d.lastRun?.status||"Not run yet")+" · "+safe(d.lastRun?.finished_at||"")+failureText;
  }catch(e){statusEl.textContent="Pipeline status error: "+e.message;activityEl.textContent="Unable to load activity."}
 }
 async function runPipeline(){
