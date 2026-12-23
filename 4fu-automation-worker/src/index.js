@@ -108,9 +108,18 @@ const tagValue = (xml, tag) => {
   return match ? escapeHtml(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim()) : "";
 };
 
+async function getActivityMetadataColumn(env) {
+  const info = await env.DB.prepare("PRAGMA table_info(activity_logs)").all();
+  const columns = new Set((info.results || []).map(column => String(column.name || "")));
+  if (columns.has("metadata_json")) return "metadata_json";
+  if (columns.has("metadata")) return "metadata";
+  throw new Error("activity_logs has no supported metadata column");
+}
+
 async function writeLog(env, eventType, message, metadata = {}) {
+  const metadataColumn = await getActivityMetadataColumn(env);
   await env.DB.prepare(
-    "INSERT INTO activity_logs (event_type, message, metadata_json) VALUES (?, ?, ?)"
+    `INSERT INTO activity_logs (event_type, message, ${metadataColumn}) VALUES (?, ?, ?)`
   ).bind(eventType, message, JSON.stringify(metadata)).run();
 }
 
@@ -3887,8 +3896,9 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       try {
         const requested = Number(url.searchParams.get("limit") || 30);
         const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 30));
+        const metadataColumn = await getActivityMetadataColumn(env);
         const result = await env.DB.prepare(
-          "SELECT id, event_type, message, metadata_json AS metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
+          `SELECT id, event_type, message, ${metadataColumn} AS metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?`
         ).bind(limit).all();
         return json({ ok: true, activity: result.results || [] });
       } catch (error) {
