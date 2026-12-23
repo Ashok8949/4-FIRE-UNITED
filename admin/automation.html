@@ -84,7 +84,7 @@ async function runPipeline(){
   const r=response.result||response;
   const runStatus=String(r.status||"completed").toLowerCase();
   let summary=r.details||r.message||"Worker returned a response.";
-  if(runStatus==="skipped"||r.reason==="already_running")summary="Skipped: another pipeline run already holds the lock. Wait for it to finish before retrying.";
+  if(runStatus==="skipped"||r.reason==="already_running"){summary=r.details||r.message||"Another pipeline run currently holds the lock.";if(r.lock?.expiresAt)summary+=" Lock expires at "+r.lock.expiresAt+".";if(Number.isFinite(Number(r.lock?.retryAfterSeconds)))summary+=" Retry in about "+Math.max(0,Number(r.lock.retryAfterSeconds))+" seconds."; }
   await Promise.all([loadPipeline({updateMessage:false}),load()]);
   const counts=[];
   if(r.discovery){counts.push("Sources checked: "+Number(r.discovery.checked??0));counts.push("New discoveries: "+Number(r.discovery.inserted??0));}
