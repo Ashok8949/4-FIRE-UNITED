@@ -1971,7 +1971,10 @@ async function dispatchTelegramAlerts(env, options = {}) {
   return { ok: true, considered: rows.results?.length || 0, sent, failed, skipped };
 }
 const CRON_LOCK_NAME = "automation-pipeline";
-const CRON_LOCK_TTL_MS = 20 * 60 * 1000;
+// Keep the recovery window short if a Worker invocation is terminated, while
+// renewing the lease during healthy long-running executions.
+const CRON_LOCK_TTL_MS = 2 * 60 * 1000;
+const CRON_LOCK_HEARTBEAT_MS = 30 * 1000;
 
 async function acquireCronLock(env) {
   const now = new Date();
@@ -2005,6 +2008,16 @@ async function acquireCronLock(env) {
   }
 
   return ownerToken;
+}
+
+async function renewCronLock(env, ownerToken) {
+  const now = new Date();
+  const updatedAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + CRON_LOCK_TTL_MS).toISOString();
+  const result = await env.DB.prepare(
+    "UPDATE automation_locks SET expires_at = ?, updated_at = ? WHERE lock_name = ? AND owner_token = ?"
+  ).bind(expiresAt, updatedAt, CRON_LOCK_NAME, ownerToken).run();
+  return result?.meta?.changes === 1;
 }
 
 async function releaseCronLock(env, ownerToken) {
@@ -2271,9 +2284,29 @@ async function runAutomationPipeline(env, options = {}) {
     };
   }
 
+  let heartbeatBusy = false;
+  let lockLost = false;
+  const heartbeat = setInterval(async () => {
+    if (heartbeatBusy || lockLost) return;
+    heartbeatBusy = true;
+    try {
+      const renewed = await renewCronLock(env, ownerToken);
+      if (!renewed) {
+        lockLost = true;
+        console.error("Automation pipeline lock ownership was lost.");
+      }
+    } catch (error) {
+      // A transient D1 error should not immediately terminate a healthy run.
+      console.error("Cron lock heartbeat failed:", String(error?.message || error).slice(0, 200));
+    } finally {
+      heartbeatBusy = false;
+    }
+  }, CRON_LOCK_HEARTBEAT_MS);
+
   try {
     return await runAutomationPipelineUnlocked(env, options);
   } finally {
+    clearInterval(heartbeat);
     try {
       await releaseCronLock(env, ownerToken);
     } catch (error) {
