@@ -7,7 +7,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = await readFile(path.resolve(here, "../src/index.js"), "utf8");
-const executable = source.replace("export default {", "globalThis.__worker = {").replace(/^import\\s.*;\\s*$/gm, "");
+const executable = source.replace("export default {", "globalThis.__worker = {").replace(/^import\s.*;\s*$/gm, "");
 if (executable === source) throw new Error("Could not locate Worker module export");
 const context = vm.createContext({ URL, console, TextEncoder, crypto: globalThis.crypto });
 new vm.Script(executable + "\nglobalThis.__test = { telegramConfiguration, buildTelegramAlertMessage, dispatchTelegramAlerts };").runInContext(context);
