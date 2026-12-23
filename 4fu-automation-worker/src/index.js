@@ -2485,7 +2485,7 @@ export default {
       }
     }
 
-    if (request.method === "GET" && url.pathname === "/admin/approvals") {
+    if (request.method === "GET" && ["/admin", "/admin/", "/admin/dashboard", "/admin/dashboard/", "/admin/approvals"].includes(url.pathname)) {
       const html = `<!doctype html>
 <html lang="en">
 <head>
