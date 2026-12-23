@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="CSS/responsive.css?v=1783829699314">
     <link rel="stylesheet" href="CSS/animations.css?v=1783829699314">
     <link rel="stylesheet" href="CSS/tournaments_BROADCAST.css?v=3">
-<link rel="stylesheet" href="CSS/tournaments_BROADCAST_RESULTS_FIXED.css?v=4">
+<link rel="stylesheet" href="CSS/tournaments_BROADCAST_RESULTS_FIXED.css?v=5">
     
     <style id="mobile-navbar-fix">
         .mobile-player-login {
@@ -845,26 +845,40 @@
 
     </header>
 
-<!-- Page Banner -->
+<!-- 4FU TOURNAMENT CENTER — PREMIUM PAGE HERO -->
+<section class="fourfu-tourney-hero">
+  <div class="fourfu-hero-gridlines" aria-hidden="true"></div>
+  <div class="fourfu-hero-copy">
+    <div class="fourfu-eyebrow"><span class="fourfu-eyebrow-line"></span> 4 FIRE UNITED <span>COMPETITIVE INTELLIGENCE</span></div>
+    <h1>THE <em>ARENA</em><br>AWAITS.</h1>
+    <p>One destination for the biggest Free Fire competitions. Track upcoming battles, follow live broadcasts and revisit the moments that defined the game.</p>
+    <div class="fourfu-hero-ctas">
+      <a href="#tournament-grid" class="fourfu-hero-primary"><i class="fa-solid fa-crosshairs"></i> EXPLORE EVENTS</a>
+      <span class="fourfu-hero-live-note"><i></i> LIVE TOURNAMENT TRACKING</span>
+    </div>
+  </div>
+  <div class="fourfu-hero-art" aria-hidden="true">
+    <div class="fourfu-hero-orbit fourfu-orbit-one"></div>
+    <div class="fourfu-hero-orbit fourfu-orbit-two"></div>
+    <div class="fourfu-hero-emblem"><i class="fa-solid fa-trophy"></i><span>4FU</span></div>
+    <div class="fourfu-hero-coordinate">INDIA / GLOBAL<br>ESPORTS DIVISION</div>
+    <div class="fourfu-hero-index">01 <b>/</b> TOURNAMENTS</div>
+  </div>
+  <div class="fourfu-hero-bottom"><span>COMPETE WITH THE BEST</span><span>SCOUT · COMPETE · CONQUER</span></div>
+</section>
 
-<header class="team-header">
-
-    <h1>TOURNAMENTS</h1>
-
-    <p>
-
-        Compete • Win • Dominate
-
-    </p>
-
-</header>
+<section class="fourfu-tourney-dashboard" aria-label="Tournament overview">
+  <div class="fourfu-dashboard-label"><span class="fourfu-dashboard-pulse"></span> EVENT RADAR <small>LIVE DATA FROM 4FU INTELLIGENCE</small></div>
+  <div class="fourfu-dashboard-stats">
+    <div><span>LIVE NOW</span><strong data-tourney-live-count>—</strong></div>
+    <div><span>UPCOMING</span><strong data-tourney-upcoming-count>—</strong></div>
+    <div><span>COMPLETED</span><strong data-tourney-ended-count>—</strong></div>
+  </div>
+  <div class="fourfu-dashboard-status"><i class="fa-solid fa-satellite-dish"></i><span>MONITORING EVENT FEEDS</span><b></b></div>
+</section>
 
 <!-- Tournament Cards -->
-
-<section class="tournament-grid"
-id="tournament-grid">
-
-</section>
+<section class="tournament-grid" id="tournament-grid"></section>
 
 <!-- Footer -->
 
@@ -921,7 +935,7 @@ id="tournament-grid">
 <script src="js/firebase.js?v=1783829699314"></script>
 <script src="js/settings-loader.js?v=1783829699314"></script>
 
-<script src="js/tournaments.js?v=1783829699314"></script>
+<script src="js/tournaments.js?v=5"></script>
 
 </body>
 
