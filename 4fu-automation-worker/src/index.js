@@ -624,7 +624,7 @@ async function pollSources(env) {
       const message = String(error?.message || error).slice(0, 500);
       errors.push({ source: source.source_name, error: message });
       if (isGoogleNewsFeedUrl(source.source_url)) {
-        const statusMatch = message.match(/HTTP (\\d{3})/);
+        const statusMatch = message.match(/HTTP (\d{3})/);
         const httpStatus = statusMatch ? Number(statusMatch[1]) : 0;
         const cooldownMinutes = httpStatus >= 500 || httpStatus === 429 ? 60 : 30;
         const cooldownUntil = new Date(Date.now() + cooldownMinutes * 60 * 1000).toISOString();
