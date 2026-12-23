@@ -7,29 +7,6 @@
   "observability": {
     "enabled": true
   },
-  "previews": {
-    "vars": {
-      "TELEGRAM_CHAT_IDS": "6176431029",
-      "TELEGRAM_ENABLED": "false",
-      "TELEGRAM_LIVE_SEND": "false",
-      "PREVIEW_CRON_TEST_ENABLED": "true",
-      "PREVIEW_CRON_LOCK_ENABLED": "true"
-    },
-    "ai": {
-      "binding": "AI"
-    },
-    "d1_databases": [
-      {
-        "binding": "DB",
-        "database_name": "4fu-automation-pr6-preview-db",
-        "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832"
-      }
-    ],
-    "queues": {
-      "producers": [{ "binding": "MANUAL_AUTOMATION_QUEUE", "queue": "4fu-preview-manual-automation" }],
-      "consumers": [{ "queue": "4fu-preview-manual-automation", "max_batch_size": 1, "max_batch_timeout": 5, "max_retries": 3, "max_concurrency": 1 }]
-    }
-  },
   "triggers": {
     "crons": [
       "*/15 * * * *"
@@ -45,5 +22,44 @@
       "database_id": "6679da95-fc3c-464f-b0d7-2c94e6cab93a",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "env": {
+    "previews": {
+      "name": "4fu-preview-automation-worker",
+      "vars": {
+        "TELEGRAM_CHAT_IDS": "6176431029",
+        "TELEGRAM_ENABLED": "false",
+        "TELEGRAM_LIVE_SEND": "false",
+        "PREVIEW_CRON_TEST_ENABLED": "true",
+        "PREVIEW_CRON_LOCK_ENABLED": "true"
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "4fu-automation-pr6-preview-db",
+          "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "MANUAL_AUTOMATION_QUEUE",
+            "queue": "4fu-preview-manual-automation"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "4fu-preview-manual-automation",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "max_concurrency": 1
+          }
+        ]
+      }
+    }
+  }
 }
