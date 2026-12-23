@@ -3478,7 +3478,13 @@ setInterval(()=>{
       url.pathname === "/api/public/news" ||
       url.pathname === "/api/tournaments"
     );
-    if (url.pathname.startsWith("/api/") && !isPublicReadOnlyApi && !(await requireAdmin(request, env))) {
+    // Preview-only manual cron test: explicitly gated by hostname and deployment flag.
+    const isAllowedPreviewCronTest =
+      request.method === "POST" &&
+      url.pathname === "/api/preview/cron-test" &&
+      url.hostname === "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" &&
+      env.PREVIEW_CRON_TEST_ENABLED === "true";
+    if (url.pathname.startsWith("/api/") && !isPublicReadOnlyApi && !isAllowedPreviewCronTest && !(await requireAdmin(request, env))) {
       return json({ ok: false, error: "Unauthorized" }, 401);
     }
 if (request.method === "GET" && url.pathname === "/api/meta/insights") {
