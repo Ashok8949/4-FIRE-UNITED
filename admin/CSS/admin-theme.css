@@ -41,3 +41,27 @@ tr:hover td{background:rgba(255,255,255,.025)}
 .cc-live{background:#102b27!important;border-color:rgba(82,218,163,.2)!important}
 @media(max-width:900px){.sidebar{width:224px!important;min-width:224px;padding:18px 12px!important}.sidebar .logo{justify-content:flex-start;margin:0 4px 22px!important}.sidebar .logo h2{font-size:22px!important}.sidebar ul li a{font-size:12px!important;justify-content:flex-start;padding:11px 10px!important}.sidebar ul li a i{font-size:15px!important;width:19px!important;margin:0!important}.main{margin-left:224px!important;width:calc(100% - 224px);padding:22px 18px 40px!important}.topbar{margin:-22px -18px 24px!important;padding:15px 18px!important}}
 @media(max-width:600px){.sidebar{width:64px!important;min-width:64px}.main{margin-left:64px!important;width:calc(100% - 64px);padding:16px 12px 30px!important}.topbar{margin:-16px -12px 20px!important;padding:13px 12px!important}.topbar h1{font-size:28px!important}.admin>span{display:none}.dashboard-section{padding:16px!important}.cards,.action-grid{grid-template-columns:1fr 1fr!important}}
+
+/* === 4FU ADMIN CONSISTENCY PASS · shared across every admin screen === */
+:root{--fu-radius:17px}
+body{font-family:Poppins,sans-serif!important;animation:fuPageIn .38s ease both}
+@keyframes fuPageIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.main{min-height:100vh}
+.main>*:not(.topbar){max-width:1500px}
+.topbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px;min-height:76px}
+.topbar h1{margin:0!important}
+.sidebar{scrollbar-width:thin;scrollbar-color:#34445a transparent}
+.sidebar ul li a{min-height:43px}
+.sidebar ul li a span{min-width:0}
+.dashboard-section,.table-box,.edit-box,.player-card,.gallery-card,.card,.action-card,.message-card,.application-card,.settings-card,.challenge-item,.auto-hero,.source-row{transition:border-color .22s ease,box-shadow .22s ease,transform .22s ease}
+.dashboard-section:hover,.table-box:hover,.edit-box:hover,.settings-card:hover{border-color:rgba(255,145,65,.22)!important}
+.manager-heading,.clips-heading,.announcement-heading,.messages-heading,.applications-heading,.settings-heading{margin-top:4px}
+.manager-heading p,.clips-heading p,.announcement-heading p,.messages-heading p,.applications-heading p{color:var(--fu-muted)!important;opacity:1!important}
+.add-btn,.join-btn,.edit-btn,.delete-btn,.back-btn,.auto-btn,.source-toggle,.save-btn,.send-push-btn{min-height:40px}
+button:disabled{opacity:.48!important;cursor:not-allowed!important;transform:none!important}
+table{width:100%;max-width:100%}
+.table-responsive,.table-container,.table-wrapper{max-width:100%;overflow-x:auto}
+img{max-width:100%}
+@media(max-width:900px){.main{padding:22px 18px 40px!important}.topbar{gap:10px;flex-wrap:wrap}}
+@media(max-width:600px){.topbar{align-items:flex-start!important}.topbar h1{font-size:29px!important}.admin{margin-left:auto}.admin img{display:none}.main>*:not(.topbar){max-width:100%}.settings-grid{grid-template-columns:1fr!important}.clips-content,.announcement-content,.messages-content,.applications-content,.settings-page{padding:16px!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
