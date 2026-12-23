@@ -1799,7 +1799,7 @@ function validatePublicMediaUrl(value) {
 
 async function publishInstagramPost(env, scheduledPostId) {
   const row = await env.DB.prepare(
-    `SELECT s.id, s.draft_id, s.scheduled_at, s.status, d.platform, d.title,
+    `SELECT s.id, s.draft_id, s.scheduled_at, s.status, s.attempt_count, d.platform, d.title,
             d.caption, d.hashtags, d.media_url, d.media_type, d.status AS draft_status,
             p.account_id, p.token_ciphertext, p.token_iv
      FROM scheduled_posts s
@@ -1831,6 +1831,7 @@ async function publishInstagramPost(env, scheduledPostId) {
     scheduledPostId, draftId: row.draft_id, stage: "processing_started", at: claimedAt
   });
 
+  let publishRequestStarted = false;
   try {
     const accessToken = await decryptMetaToken(row.token_ciphertext, row.token_iv, env.TOKEN_ENCRYPTION_KEY);
     await writeLog(env, "platform.instagram.upload_started", "Instagram media upload request started.", {
@@ -1898,6 +1899,9 @@ async function publishInstagramPost(env, scheduledPostId) {
       creation_id: String(containerData.id),
       access_token: accessToken
     });
+    // Once this request starts, a network failure can be ambiguous: Meta may
+    // have published even if the response never reaches us. Never auto-retry it.
+    publishRequestStarted = true;
     const publishResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media_publish", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1922,13 +1926,28 @@ async function publishInstagramPost(env, scheduledPostId) {
     return { published: true, scheduledPostId, externalPostId: String(publishData.id), mediaType };
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
+    const attempt = Number(row.attempt_count || 0) + 1;
+    // Failures before /media_publish are safe to retry: no public post could
+    // have been created. After that request begins, require manual inspection
+    // because a lost response may hide a successful publication.
+    const safeToRetry = !publishRequestStarted && attempt < 3;
+    if (safeToRetry) {
+      const delayMinutes = attempt === 1 ? 5 : 15;
+      await env.DB.prepare(
+        "UPDATE scheduled_posts SET status = 'scheduled', scheduled_at = datetime('now', ?), error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing'"
+      ).bind("+" + delayMinutes + " minutes", message, JSON.stringify({ error: message, automaticRetry: true, attempt, delayMinutes }), scheduledPostId).run();
+      await writeLog(env, "platform.instagram.retry_scheduled", "A pre-publication Instagram failure was safely queued for automatic retry.", {
+        scheduledPostId, draftId: row.draft_id, error: message, attempt, delayMinutes
+      });
+      return { error: "Instagram publishing attempt failed; safe retry scheduled", diagnostic: message, status: 503, retryScheduled: true, attempt, delayMinutes };
+    }
     await env.DB.prepare(
       "UPDATE scheduled_posts SET status = 'failed', error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing'"
-    ).bind(message, JSON.stringify({ error: message }), scheduledPostId).run();
-    await writeLog(env, "platform.instagram.publish_failed", "Instagram publishing attempt failed.", {
-      scheduledPostId, draftId: row.draft_id, error: message
+    ).bind(message, JSON.stringify({ error: message, manualReviewRequired: publishRequestStarted, attempt }), scheduledPostId).run();
+    await writeLog(env, "platform.instagram.publish_failed", "Instagram publishing attempt failed; manual review is required when publication may have reached Meta.", {
+      scheduledPostId, draftId: row.draft_id, error: message, manualReviewRequired: publishRequestStarted, attempt
     });
-    return { error: "Instagram publishing failed", diagnostic: message, status: 502 };
+    return { error: "Instagram publishing failed", diagnostic: message, status: 502, manualReviewRequired: publishRequestStarted };
   }
 }
 
