@@ -7,7 +7,7 @@
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function setRotation(){if(!ring||!cards.length)return;const step=360/cards.length;ring.style.transform="rotateY("+rotationAngle+"deg)";active=((Math.round(-rotationAngle/step)%cards.length)+cards.length)%cards.length;cards.forEach((card,index)=>card.classList.toggle("is-front",index===active));if(controls)controls.querySelector(".fourfu-news-count").textContent=String(active+1).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0");}
   function rotateByCards(dir){if(!cards.length)return;rotationAngle-=dir*(360/cards.length);setRotation();restart();}
-  function sizeRing(){if(!ring||!cards.length)return;const mobile=window.innerWidth<650;const width=mobile?260:320;const gap=mobile?34:54;const radius=Math.max(width+gap,(width+gap)/(2*Math.tan(Math.PI/cards.length)));ring.style.setProperty("--ring-radius",radius+"px");cards.forEach(card=>card.style.setProperty("--radius",radius+"px"));}
+  function sizeRing(){if(!ring||!cards.length)return;const mobile=window.innerWidth<650;const width=mobile?260:320;const gap=mobile?34:54;const radius=Math.max(width+gap,(width+gap)/(2*Math.sin(Math.PI/cards.length)));ring.style.setProperty("--ring-radius",radius+"px");cards.forEach(card=>card.style.setProperty("--radius",radius+"px"));}
   function move(dir){rotateByCards(dir);}
   function restart(){clearInterval(timer);if(!reduced&&!paused&&cards.length>1)timer=setInterval(()=>rotateByCards(1),4200);}
   function render(items,grid){
