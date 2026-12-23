@@ -12,7 +12,7 @@
     ["challenge-registrations.html","Challenges","fa-fire"],
     ["notifications.html","Notifications","fa-bell"],
     ["automation.html","Automation","fa-robot"],
-    ["ai-studio.html","AI Studio","fa-wand-magic-sparkles"],
+    ["https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel","AI Studio","fa-wand-magic-sparkles"],
     ["settings.html","Settings","fa-gear"]
   ];
   const current = (location.pathname.split("/").pop() || "dashboard.html").toLowerCase();
