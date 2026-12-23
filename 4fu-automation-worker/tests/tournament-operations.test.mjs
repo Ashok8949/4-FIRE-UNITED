@@ -7,7 +7,7 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = await readFile(path.resolve(here, "../src/index.js"), "utf8");
-const executable = source.replace("export default {", "globalThis.__worker = {");
+const executable = source.replace("export default {", "globalThis.__worker = {").replace(/^import\\s.*;\\s*$/gm, "");
 if (executable === source) throw new Error("Could not locate Worker module export");
 const FIXED_NOW = Date.UTC(2026, 11, 13, 12, 0, 0);
 class FixedDate extends Date {
