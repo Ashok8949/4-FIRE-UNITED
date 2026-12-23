@@ -62,7 +62,7 @@ message.textContent="Admin page loaded. Connect the preview Worker to manage sou
 const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,options={}){const r=await fetch(base+path,{...options,mode:"cors",headers:{...(options.body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});const data=await r.json().catch(()=>({ok:false,error:"Invalid server response"}));if(!r.ok||data.ok===false)throw Error(data.error||("HTTP "+r.status));return data}
 async function load(){message.textContent="Loading source registry…";const data=await api("/api/sources");const sources=data.sources||[];count.textContent=sources.length+" SOURCES";list.innerHTML=sources.length?sources.map(s=>'<article class="source-row"><div><strong>'+safe(s.source_name)+'</strong><small>'+safe(s.region)+' · '+safe(s.source_type)+'</small><small>'+safe(s.source_url)+'</small><small>Last checked: '+safe(s.last_checked_at||"Not checked yet")+'</small></div><button class="source-toggle" data-id="'+Number(s.id)+'" data-enabled="'+(Number(s.enabled)===1)+'">'+(Number(s.enabled)===1?"ENABLED · TURN OFF":"DISABLED · TURN ON")+'</button></article>').join(""):'<div class="source-empty">No sources registered. Use Seed Free Fire Sources to add the configured feeds.</div>';list.querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{await api("/api/sources/"+Number(b.dataset.id)+"/status",{method:"POST",body:JSON.stringify({enabled:b.dataset.enabled!=="true"})});await load()}catch(e){message.textContent=e.message;b.disabled=false}}));message.textContent="Connected · "+sources.length+" source(s) loaded from the preview database."}
-async function loadPipeline(){
+async function loadPipeline({updateMessage=true}={}){
  const statusEl=$("pipelineMessage"),activityEl=$("pipelineActivity");
  try{
   const [s,a]=await Promise.all([api("/api/status"),api("/api/activity?limit=8")]);
@@ -72,19 +72,30 @@ async function loadPipeline(){
   const failures=rows.filter(x=>String(x.event_type||"")==="source.poll.failed").map(x=>{let m={};try{m=JSON.parse(x.metadata||"{}")}catch{}return {name:m.sourceName||"Unknown source",error:m.error||x.message||"Unknown feed error"}});
   activityEl.innerHTML=rows.length?rows.map(x=>{let m={};try{m=JSON.parse(x.metadata||"{}")}catch{};const failed=String(x.event_type||"")==="source.poll.failed";const detail=failed?((m.sourceName||"Unknown source")+" — "+(m.error||"No error detail")):(m.details||"");return '<div style="padding:9px 0;border-bottom:1px solid rgba(160,184,215,.09)"><strong style="font-size:11px;color:'+(failed?'#ff9b80':'#e8eef8')+'">'+safe(String(x.event_type||"activity").replaceAll("."," · "))+'</strong><small style="display:block;color:#91a0b5;margin-top:3px">'+safe(x.message||"")+' · '+safe(x.created_at||"")+'</small>'+(detail?'<small style="display:block;color:'+(failed?'#ffb39e':'#91a0b5')+';margin-top:4px;overflow-wrap:anywhere">'+safe(detail)+'</small>':'')+'</div>'}).join(""):'No activity recorded yet.';
   const failureText=failures.length?" · Feed failures: "+failures.map(x=>x.name+": "+x.error).join(" | "):" · No feed errors in latest activity";
-  statusEl.textContent="Pipeline status refreshed · Enabled sources: "+Number(d.enabledSources||0)+" · Last run: "+safe(d.lastRun?.status||"Not run yet")+" · "+safe(d.lastRun?.finished_at||"")+failureText;
+  if(updateMessage)statusEl.textContent="Pipeline status refreshed · Enabled sources: "+Number(d.enabledSources||0)+" · Last run: "+safe(d.lastRun?.status||"Not run yet")+" · "+safe(d.lastRun?.finished_at||"")+failureText;
  }catch(e){statusEl.textContent="Pipeline status error: "+e.message;activityEl.textContent="Unable to load activity."}
 }
 async function runPipeline(){
- const b=$("runPipeline");b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> RUNNING…';
- $("pipelineMessage").textContent="Preview cycle started. Checking feeds, queuing discoveries and processing AI jobs…";
+ const b=$("runPipeline"),statusEl=$("pipelineMessage");
+ b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> RUNNING…';
+ statusEl.textContent="Manual preview run requested. Waiting for the Worker response…";
  try{
-  const d=await api("/api/preview/cron-test",{method:"POST",body:"{}"});
-  const r=d.result||d;
-  $("pipelineMessage").textContent=(r.status||"completed").toUpperCase()+" · "+(r.details||"Automation cycle finished.")+" Live publishing was not triggered.";
-  await Promise.all([loadPipeline(),load()]);
- }catch(e){$("pipelineMessage").textContent="Automation run failed: "+e.message}
- finally{b.disabled=false;b.innerHTML='<i class="fa-solid fa-play"></i> RUN AUTOMATION NOW'}
+  const response=await api("/api/preview/cron-test",{method:"POST",body:"{}"});
+  const r=response.result||response;
+  const runStatus=String(r.status||"completed").toLowerCase();
+  let summary=r.details||r.message||"Worker returned a response.";
+  if(runStatus==="skipped"||r.reason==="already_running")summary="Skipped: another pipeline run already holds the lock. Wait for it to finish before retrying.";
+  await Promise.all([loadPipeline({updateMessage:false}),load()]);
+  const counts=[];
+  if(r.discovery){counts.push("Sources checked: "+Number(r.discovery.checked??0));counts.push("New discoveries: "+Number(r.discovery.inserted??0));}
+  if(r.verification)counts.push("Verified: "+Number(r.verification.verified??r.verification.processed??0));
+  if(r.drafts)counts.push("AI drafts: "+Number(r.drafts.created??r.drafts.generated??0));
+  statusEl.textContent="MANUAL RUN · "+runStatus.toUpperCase()+" · "+summary+(counts.length?" · "+counts.join(" · "):"")+" Live publishing was not triggered.";
+ }catch(e){
+  statusEl.textContent="MANUAL RUN FAILED · "+e.message+" · Check the Worker endpoint, preview flag and admin token.";
+ }finally{
+  b.disabled=false;b.innerHTML='<i class="fa-solid fa-play"></i> RUN AUTOMATION NOW';
+ }
 }
 
 async function connectNow(){if(!token)token=prompt("Enter Cloudflare Worker ADMIN_API_TOKEN (not Firebase password):")||"";if(!token)return;try{await api("/api/admin/session",{method:"POST"});sessionStorage.setItem(key,token);state.querySelector("span").textContent="CONNECTED";state.style.color="#9ce8c7";seed.disabled=refresh.disabled=$("runPipeline").disabled=false;await Promise.all([load(),loadPipeline()])}catch(e){token="";sessionStorage.removeItem(key);state.querySelector("span").textContent="CONNECTION FAILED";message.textContent=e.message+" · Check Worker deployment and token."}}
