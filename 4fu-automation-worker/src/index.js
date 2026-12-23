@@ -400,6 +400,31 @@ async function findDuplicateNews(env, title, knownItems) {
   return null;
 }
 
+async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetch(sourceUrl, {
+        headers: { "user-agent": "4FU-Automation/1.1 (+https://4fireunited.com)", "accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.ok) return response;
+      const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
+      const retryAfter = Number(response.headers.get("retry-after") || 0);
+      const error = new Error("Feed returned HTTP " + response.status + (retryable ? " (transient)" : " (non-retryable)"));
+      error.status = response.status;
+      if (!retryable || attempt === attempts) throw error;
+      await new Promise(resolve => setTimeout(resolve, Math.min(4000, retryAfter > 0 ? retryAfter * 1000 : 500 * attempt)));
+    } catch (error) {
+      lastError = error;
+      const retryable = !error.status || error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
+      if (!retryable || attempt === attempts) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+    }
+  }
+  throw lastError || new Error("Feed request failed after retries");
+}
+
 async function pollSources(env) {
   const sources = await env.DB.prepare(
     "SELECT id, source_name, source_type, region, source_url FROM source_registry WHERE enabled = 1"
@@ -425,11 +450,7 @@ async function pollSources(env) {
         throw new Error("Unsupported source_type: " + source.source_type);
       }
 
-      const response = await fetch(source.source_url, {
-        headers: { "user-agent": "4FU-Automation/1.0 (+https://4fireunited.com)" },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error("Feed returned HTTP " + response.status);
+      const response = await fetchFeedWithRetry(source.source_url, 3);
 
       const xml = await response.text();
       const items = parseFeed(xml).slice(0, 20);
