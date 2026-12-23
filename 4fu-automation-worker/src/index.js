@@ -410,16 +410,26 @@ async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
       });
       if (response.ok) return response;
       const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
-      const retryAfter = Number(response.headers.get("retry-after") || 0);
       const error = new Error("Feed returned HTTP " + response.status + (retryable ? " (transient)" : " (non-retryable)"));
       error.status = response.status;
+      error.retryAfterMs = Math.min(
+        4000,
+        Math.max(0, Number(response.headers.get("retry-after") || 0) * 1000)
+      );
       if (!retryable || attempt === attempts) throw error;
-      await new Promise(resolve => setTimeout(resolve, Math.min(4000, retryAfter > 0 ? retryAfter * 1000 : 500 * attempt)));
+      lastError = error;
+      await new Promise(resolve => setTimeout(
+        resolve,
+        error.retryAfterMs || Math.min(3000, 500 * (2 ** (attempt - 1)))
+      ));
     } catch (error) {
       lastError = error;
       const retryable = !error.status || error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
       if (!retryable || attempt === attempts) throw error;
-      await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+      await new Promise(resolve => setTimeout(
+        resolve,
+        Math.min(3000, 500 * (2 ** (attempt - 1)))
+      ));
     }
   }
   throw lastError || new Error("Feed request failed after retries");
@@ -1979,6 +1989,7 @@ async function acquireCronLock(env) {
     ON CONFLICT(lock_name) DO UPDATE SET
       owner_token = excluded.owner_token,
       expires_at = excluded.expires_at,
+      created_at = excluded.created_at,
       updated_at = excluded.updated_at
     WHERE automation_locks.expires_at <= excluded.created_at
   `).bind(
@@ -2098,6 +2109,20 @@ async function runAutomationPipelineUnlocked(env, {
     return { ok: false, error: "D1 binding is not configured." };
   }
 
+  const runName = allowTelegram ? "source-discovery" : "preview-manual-test";
+  const staleBefore = new Date(Date.now() - 25 * 60 * 1000).toISOString();
+
+  // A Worker can be terminated before its finally block runs. Mark old
+  // unfinished records as interrupted when a later execution takes ownership.
+  await env.DB.prepare(
+    "UPDATE automation_runs SET status = 'failed', finished_at = ?, details = 'Execution lease expired before a completion record was written; recovered by a later pipeline run.' WHERE job_name IN ('source-discovery', 'preview-manual-test') AND status = 'running' AND started_at < ?"
+  ).bind(startedAt, staleBefore).run();
+
+  const runInsert = await env.DB.prepare(
+    "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, 'running', ?, ?, ?)"
+  ).bind(runName, startedAt, startedAt, "Pipeline execution started.").run();
+  const runId = runInsert?.meta?.last_row_id;
+
   let status = "success";
   let details = "Scheduled heartbeat completed.";
   let result = {};
@@ -2167,15 +2192,16 @@ async function runAutomationPipelineUnlocked(env, {
     console.error("4FU automation pipeline failed:", error);
   }
 
-  await env.DB.prepare(
-    "INSERT INTO automation_runs (job_name, status, started_at, finished_at, details) VALUES (?, ?, ?, ?, ?)"
-  ).bind(
-    allowTelegram ? "source-discovery" : "preview-manual-test",
-    status,
-    startedAt,
-    new Date().toISOString(),
-    details
-  ).run();
+  const finishedAt = new Date().toISOString();
+  if (runId !== undefined && runId !== null) {
+    await env.DB.prepare(
+      "UPDATE automation_runs SET status = ?, finished_at = ?, details = ? WHERE id = ?"
+    ).bind(status, finishedAt, details, runId).run();
+  } else {
+    await env.DB.prepare(
+      "UPDATE automation_runs SET status = ?, finished_at = ?, details = ? WHERE job_name = ? AND started_at = ? AND status = 'running'"
+    ).bind(status, finishedAt, details, runName, startedAt).run();
+  }
 
   await writeLog(
     env,
