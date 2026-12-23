@@ -4850,13 +4850,14 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           draftId, admin
         });
 
-        // On approval, attach the signed on-demand branded Instagram image URL.
-        // This prepares the media pipeline but does not schedule or publish anything.
+        // Approval is the only manual content action: prepare media and put
+        // the Instagram post into the durable scheduler automatically.
         let mediaPreparation = { status: "not_applicable" };
+        let autoSchedule = { status: "not_applicable" };
         if (decision === "approved") {
           try {
             const approvedDraft = await env.DB.prepare(
-              "SELECT platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+              "SELECT id, approval_id, platform, status, media_url, media_type FROM ai_content_drafts WHERE id = ? LIMIT 1"
             ).bind(draftId).first();
             if (approvedDraft?.platform === "Instagram") {
               if (!env.TOKEN_ENCRYPTION_KEY) {
@@ -4870,12 +4871,38 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                   "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
                 ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
                 mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
-                  ? { status: "prepared", mediaType: "IMAGE" }
+                  ? { status: "prepared", mediaType: "IMAGE", mediaUrl: mediaUrl.toString() }
                   : { status: "failed", reason: "draft_changed_before_media_attach" };
               }
             }
+            if (approvedDraft?.platform === "Instagram" && mediaPreparation.status === "prepared") {
+              const existing = await env.DB.prepare(
+                "SELECT id, status, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+              ).bind(draftId).first();
+              if (existing) {
+                autoSchedule = { status: "already_queued", scheduledPostId: existing.id, scheduledAt: existing.scheduled_at };
+              } else {
+                const latest = await env.DB.prepare(
+                  "SELECT MAX(scheduled_at) AS latest_at FROM scheduled_posts WHERE platform = 'Instagram' AND status IN ('scheduled','publishing')"
+                ).first();
+                const nowMs = Date.now();
+                const latestMs = latest?.latest_at ? Date.parse(latest.latest_at) : NaN;
+                const scheduledMs = Math.max(nowMs + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
+                const scheduledAt = new Date(scheduledMs).toISOString();
+                const created = await env.DB.prepare(
+                  "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
+                ).bind(approvedDraft.approval_id, draftId, scheduledAt).run();
+                autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+              }
+              await writeLog(env, "post.auto_scheduled", "Approved Instagram draft was automatically added to the publishing schedule.", {
+                draftId, ...autoSchedule, schedulePolicy: "at least 1 hour after approval; 4 hours between queued Instagram posts"
+              });
+            } else if (approvedDraft?.platform === "Instagram") {
+              autoSchedule = { status: "blocked", reason: "media_not_ready" };
+            }
           } catch (mediaError) {
             mediaPreparation = { status: "failed", reason: String(mediaError?.message || mediaError).slice(0, 180) };
+            autoSchedule = { status: "failed", reason: "media_or_schedule_preparation_failed" };
           }
           await writeLog(env, "ai.draft.auto_media", "Automatic Instagram media preparation was attempted after draft approval.", {
             draftId, ...mediaPreparation
@@ -4887,10 +4914,11 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           draftId,
           status: decision,
           mediaPreparation,
+          autoSchedule,
           message: decision === "approved"
-            ? (mediaPreparation.status === "prepared"
-              ? "Draft approved and branded Instagram media URL prepared. Choose a schedule time; Preview cron will publish when due."
-              : "Draft approved. Choose a schedule time; media preparation may be retried if needed. Nothing was published.")
+            ? (autoSchedule.status === "scheduled" || autoSchedule.status === "already_queued"
+              ? "Approved. Instagram media is prepared and the post is automatically queued. The scheduler will publish it at the assigned time when live publishing is enabled."
+              : "Approved, but automatic scheduling needs attention: " + (autoSchedule.reason || mediaPreparation.reason || autoSchedule.status) + ".")
             : "Draft rejected."
         });
       } catch (error) {
