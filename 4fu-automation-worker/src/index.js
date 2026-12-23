@@ -465,6 +465,23 @@ async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
   throw lastError || new Error("Feed request failed after retries");
 }
 
+function selectGoogleNewsSources(sources, states, now = Date.now(), limit = 2) {
+  const stateById = new Map((states || []).map(state => [Number(state.source_id), state]));
+  return (sources || [])
+    .filter(source => isGoogleNewsFeedUrl(source.source_url))
+    .filter(source => {
+      const state = stateById.get(Number(source.id));
+      const cooldownUntil = Date.parse(state?.cooldown_until || "");
+      return !Number.isFinite(cooldownUntil) || cooldownUntil <= now;
+    })
+    .sort((a, b) => {
+      const aAttempt = Date.parse(stateById.get(Number(a.id))?.last_attempt_at || "") || 0;
+      const bAttempt = Date.parse(stateById.get(Number(b.id))?.last_attempt_at || "") || 0;
+      return aAttempt - bAttempt || Number(a.id) - Number(b.id);
+    })
+    .slice(0, Math.max(0, Math.min(6, Number(limit) || 0)));
+}
+
 async function pollSources(env) {
   const sources = await env.DB.prepare(
     "SELECT id, source_name, source_type, region, source_url FROM source_registry WHERE enabled = 1"
@@ -478,19 +495,33 @@ async function pollSources(env) {
   let undatedSkipped = 0;
   let upcomingTournamentKept = 0;
   const errors = [];
+  // Google News is rate-limited separately: only two queries per pipeline run,
+  // with a persistent per-source cooldown after failures.
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS source_poll_state (source_id INTEGER PRIMARY KEY, last_attempt_at TEXT, cooldown_until TEXT, last_status TEXT, last_error TEXT)"
+  ).run();
+  const stateResult = await env.DB.prepare(
+    "SELECT source_id, last_attempt_at, cooldown_until, last_status FROM source_poll_state"
+  ).all();
+  const allSources = sources.results || [];
+  const googleSources = allSources.filter(source => isGoogleNewsFeedUrl(source.source_url));
+  const selectedGoogle = selectGoogleNewsSources(googleSources, stateResult.results || [], Date.now(), 2);
+  const selectedGoogleIds = new Set(selectedGoogle.map(source => Number(source.id)));
   const recentResult = await env.DB.prepare(
     "SELECT id, title FROM discovered_items ORDER BY id DESC LIMIT 400"
   ).all();
   const knownItems = (recentResult.results || []).filter(item => item.title);
 
-  for (const source of sources.results || []) {
+  for (const source of allSources) {
+    if (isGoogleNewsFeedUrl(source.source_url) && !selectedGoogleIds.has(Number(source.id))) continue;
     checked++;
+    const attemptAt = new Date().toISOString();
     try {
       if (!["youtube_rss", "rss", "atom"].includes(source.source_type)) {
         throw new Error("Unsupported source_type: " + source.source_type);
       }
 
-      const response = await fetchFeedWithRetry(source.source_url, 3);
+      const response = await fetchFeedWithRetry(source.source_url, isGoogleNewsFeedUrl(source.source_url) ? 1 : 3);
 
       const xml = await response.text();
       const items = parseFeed(xml).slice(0, 20);
@@ -582,9 +613,25 @@ async function pollSources(env) {
       await env.DB.prepare(
         "UPDATE source_registry SET last_checked_at = ? WHERE id = ?"
       ).bind(new Date().toISOString(), source.id).run();
+      if (isGoogleNewsFeedUrl(source.source_url)) {
+        const successAt = new Date();
+        const cooldownUntil = new Date(successAt.getTime() + 12 * 60 * 1000).toISOString();
+        await env.DB.prepare(
+          "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'success', NULL) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'success', last_error = NULL"
+        ).bind(source.id, attemptAt, cooldownUntil).run();
+      }
     } catch (error) {
       const message = String(error?.message || error).slice(0, 500);
       errors.push({ source: source.source_name, error: message });
+      if (isGoogleNewsFeedUrl(source.source_url)) {
+        const statusMatch = message.match(/HTTP (\\d{3})/);
+        const httpStatus = statusMatch ? Number(statusMatch[1]) : 0;
+        const cooldownMinutes = httpStatus >= 500 || httpStatus === 429 ? 60 : 30;
+        const cooldownUntil = new Date(Date.now() + cooldownMinutes * 60 * 1000).toISOString();
+        await env.DB.prepare(
+          "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'failed', ?) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'failed', last_error = excluded.last_error"
+        ).bind(source.id, attemptAt, cooldownUntil, message).run();
+      }
       await writeLog(
         env,
         "source.poll.failed",
