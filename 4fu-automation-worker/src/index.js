@@ -2929,42 +2929,27 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
 
 </section>
-<section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
+<section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
-  <div class="reel-lab-head"><div><div class="section-kicker">4FU · CINEMATIC REEL LAB</div><h2>Professional Reel Editor</h2><p class="muted">Create a polished 9:16 highlight reel from real footage with cinematic grading, subtle camera movement, branded frame accents and processed music. Rendering stays local; nothing publishes automatically.</p></div><span class="reel-format-badge">9:16 · 1080P</span></div>
-  <div class="reel-form-grid">
-   <div class="reel-field reel-title-field"><label class="draft-label" for="reelTitle">REEL TITLE</label><input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. CLUTCH KING"></div>
-   <div class="reel-field"><label class="draft-label" for="reelClipFiles">LOCAL VIDEO CLIPS · MP4 / MOV / WEBM</label><input id="reelClipFiles" type="file" accept="video/*" multiple style="width:100%;margin:8px 0"><input id="reelClipFolder" type="file" accept="video/*" multiple webkitdirectory directory style="display:none"><button class="secondary" type="button" onclick="importReelClipFolder()">📂 IMPORT EXPORTED AI CLIPS FOLDER</button><small id="reelClipImportInfo" style="display:block;margin-top:7px">Export clips from YouTube Create into one folder, then import that folder here. 1–5 video files are selected automatically by filename order. Files stay local.</small></div>
-   <div class="reel-field"><label class="draft-label" for="reelMusicFile">BACKGROUND MUSIC · MP3 / WAV / M4A</label><input id="reelMusicFile" type="file" accept="audio/*" style="width:100%;margin:8px 0"><small>Optional: add your own licensed track. If left empty, 4FU creates an original electronic backing track automatically. Original clip audio is muted.</small></div>
-  </div>
-  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(80,170,255,.32);border-radius:14px;background:rgba(40,120,220,.055)">
-   <div class="section-kicker">REAL WEBSITE CAPTURE · USER-AUTHORIZED</div>
-   <p class="muted" style="margin:8px 0">4FU can record the actual website tab you choose and add the recording directly to Reel Lab. Browser permission and tab selection are required; recording never starts secretly.</p>
-   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="secondary" type="button" onclick="openWebsiteForReelCapture()">↗ OPEN 4FU WEBSITE</button>
-    <button class="primary" type="button" id="startWebsiteCaptureButton" onclick="startWebsiteReelCapture()">● RECORD WEBSITE TAB</button>
-    <button class="secondary" type="button" id="stopWebsiteCaptureButton" onclick="stopWebsiteReelCapture()" disabled>■ STOP + ADD CLIP</button>
+  <div class="reel-lab-head"><div><div class="section-kicker">4FU · QUICK REEL MAKER</div><h2>Make a professional Reel</h2><p class="muted">Bas apne Free Fire gameplay clips select karo. 4FU unhe vertical Reel mein join karega, cinematic colour grade aur music add karega. Video isi PC par render hoga; kuch publish nahi hoga.</p></div><span class="reel-format-badge">9:16 · 1080 × 1920</span></div>
+  <div class="card" style="padding:18px;margin-top:14px">
+   <div class="section-kicker">STEP 1 · REEL NAME</div>
+   <input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. ASHOK 1V4 CLUTCH" style="width:100%;margin:8px 0 16px">
+   <div class="section-kicker">STEP 2 · SELECT GAMEPLAY VIDEOS</div>
+   <input id="reelClipFiles" type="file" accept="video/mp4,video/quicktime,video/webm,.mkv" multiple style="width:100%;margin:10px 0">
+   <div id="reelClipImportInfo" class="muted">Select 1–5 gameplay clips. Tip: select clips in the order you want them to appear.</div>
+   <div class="section-kicker" style="margin-top:18px">STEP 3 · MUSIC (OPTIONAL)</div>
+   <input id="reelMusicFile" type="file" accept="audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" style="width:100%;margin:8px 0">
+   <div class="muted">Apna licensed music choose karo, ya blank chhodo—4FU original electronic background music add karega. Original gameplay audio mute rahega.</div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px">
+    <button class="primary" id="queueReelButton" type="button" onclick="renderFreeLocalReel()">⚡ CREATE MY REEL</button>
    </div>
-   <div id="websiteCaptureStatus" class="muted" style="margin-top:9px">Open the website, return here, then record and select its browser tab in the share picker.</div>
-  </div>
-  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.35);border-radius:14px;background:rgba(255,110,30,.045)">
-   <div class="section-kicker">FREE LOCAL RENDER ENGINE · FFMPEG.WASM</div>
-   <p class="muted" style="margin:8px 0">Record the real 4FU website tab, then render a vertical MP4 locally. If you do not upload music, 4FU creates an original electronic backing track in your browser. Website tab selection still requires your permission.</p>
-   <button class="primary" id="autoReelButton" onclick="startOneClickReel()">⚡ AUTO-CREATE 4FU REEL</button>
-   <button class="secondary" id="queueReelButton" onclick="renderFreeLocalReel()" style="margin-left:8px">RENDER SELECTED CLIPS</button>
-   <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:10px">Click AUTO-CREATE to record the real 4FU website. Choose its tab in the browser permission picker, then press STOP + ADD CLIP. An original soundtrack is generated automatically.</div>
+   <div id="reelRenderMessage" class="reel-render-message muted" style="margin-top:12px">Ready. Select your clips, then press CREATE MY REEL.</div>
    <progress id="reelRenderProgress" value="0" max="100" style="width:100%;height:10px;margin-top:10px;display:none"></progress>
-   <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
    <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
+   <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
   </div>
-  <div class="reel-field" style="margin-top:14px;padding:16px;border:1px solid rgba(255,138,50,.25);border-radius:14px">
-    <label class="draft-label" for="reelAiTopic">FREE AI SCENE PROMPT LAB · YOUTUBE CREATE</label>
-    <input id="reelAiTopic" maxlength="500" placeholder="e.g. 4FU Ashok clutch 1v4 in Free Fire ranked match..." style="width:100%;margin:8px 0">
-    <button class="secondary" id="generateAiReelButton" onclick="generateFreeReelPrompts()">✦ BUILD CINEMATIC AI SCENE PROMPTS</button>
-    <a class="secondary" href="https://www.youtube.com/create" target="_blank" rel="noopener" style="display:inline-flex;text-decoration:none;margin:8px">OPEN YOUTUBE CREATE ↗</a>
-    <div id="reelAiMessage" class="muted" style="margin-top:8px">Generate scene prompts here, create clips in YouTube Create, export them and select the files above.</div>
-    <div id="reelAiPromptCards" class="cards" style="margin-top:12px"></div>
-  </div>
+  <div class="muted" style="font-size:12px;margin:12px 2px">Private local render · No upload · No Instagram publishing. First render downloads the free FFmpeg engine and may take a few minutes. Keep this page open until the export is ready.</div>
  </section>
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
@@ -3512,7 +3497,7 @@ async function renderFreeLocalReel(){
   inputs.forEach((name,i)=>{
    // Restrained time-based crop drift adds a gentle camera move without inventing gameplay.
    const drift=i%2===0?"0.5+0.10*sin(t*0.65)":"0.5-0.10*sin(t*0.65)";
-   filters.push("["+i+":v]scale=792:1408:force_original_aspect_ratio=increase,crop=720:1280:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=24,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
+   filters.push("["+i+":v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=24,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
   });
   filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,drawbox=x=0:y=0:w=iw:h=7:color=0xFF6A24@0.95:t=fill,drawbox=x=0:y=ih-7:w=iw:h=7:color=0xFF6A24@0.95:t=fill,fade=t=in:st=0:d=0.45[vout]");
   const musicIndex=inputs.length;
