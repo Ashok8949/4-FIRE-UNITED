@@ -2449,7 +2449,7 @@ async function scanFourFuWebsite(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS" && request.headers.get("origin") === FOURFU_ADMIN_ORIGIN) {
       return new Response(null, { status: 204, headers: {
@@ -3039,9 +3039,13 @@ async function runUnifiedContentCycle(){
  try{
   const result=await api("/api/preview/cron-test","POST",{});
   const d=result.result||result;
-  status.textContent=(d.ok===false?"Cycle finished with issues · ":"Cycle completed · ")+
-   (d.details||("Sources checked: "+(d.discovery?.checked??"—")+" · New items: "+(d.discovery?.inserted??"—")))+
-   " · Nothing was published.";
+  if(d.status==="started"){
+   status.textContent="Cycle started in background · Refresh activity to follow progress · Nothing was published.";
+  }else{
+   status.textContent=(d.ok===false?"Cycle finished with issues · ":"Cycle completed · ")+
+    (d.details||("Sources checked: "+(d.discovery?.checked??"—")+" · New items: "+(d.discovery?.inserted??"—")))+
+    " · Nothing was published.";
+  }
   await load();
  }catch(error){
   status.textContent="Content cycle error: "+error.message;
@@ -3719,22 +3723,29 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     return json({ ok: false, error: "Preview test endpoint disabled." }, 404);
   }
 
-  try {
-    const result = await runAutomationPipeline(env, {
-      cron: "manual-preview-test",
-      scheduledTime: new Date().toISOString(),
-      allowTelegram: false
-    });
+  if (!ctx || typeof ctx.waitUntil !== "function") {
+    return json({ ok: false, error: "Background execution is unavailable in this runtime." }, 503);
+  }
 
-    return json(result, result.ok ? 200 : 500);
-  } catch (error) {
+  const task = runAutomationPipeline(env, {
+    cron: "manual-preview-test",
+    scheduledTime: new Date().toISOString(),
+    allowTelegram: false
+  }).catch(error => {
     console.error(
-      "Preview Cron test failed:",
+      "Preview Cron background test failed:",
       String(error?.message || error).slice(0, 250)
     );
+  });
 
-    return json({ ok: false, error: "Preview Cron test failed." }, 500);
-  }
+  // Keep the pipeline independent from the HTTP connection. The admin browser
+  // can return immediately; the run record and activity log report completion.
+  ctx.waitUntil(task);
+  return json({
+    ok: true,
+    status: "started",
+    details: "Preview automation started in the background. Refresh the dashboard activity to follow progress."
+  }, 202);
 }
 
     if (request.method === "GET" && url.pathname === "/api/status") {
