@@ -661,8 +661,8 @@ function fourfuNextHero(record) {
 
         <p>
           ${fourfuEscape(
-            y?.title ||
-            "The next tournament broadcast will appear here."
+            t.summary ||
+            "Tournament announcement verified by the 4FU esports intelligence feed."
           )}
         </p>
 
@@ -740,6 +740,12 @@ function fourfuNextHero(record) {
               `
               : ""
           }
+          ${t.sourceUrl ? `
+            <a href="${fourfuEscape(t.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="fourfu-secondary-action">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i>
+              OFFICIAL SOURCE
+            </a>
+          ` : ""}
 
         </div>
 
