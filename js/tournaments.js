@@ -289,6 +289,10 @@ async function fourfuLoadData() {
         const key = normalize(title);
         if (!title || existingTitles.has(key)) continue;
         const start = event.event_start_date || "";
+        // Never label an undated discovery as UPCOMING: it creates a fake
+        // countdown and can leave old/seasonal events in the hero indefinitely.
+        const parsedStart = start ? new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(String(start)) ? String(start) + "T23:59:59" : start) : null;
+        if (!parsedStart || !Number.isFinite(parsedStart.getTime())) continue;
         const status = String(event.event_status || "").toLowerCase();
         const effectiveStatus = status === "ongoing"
           ? "LIVE"
