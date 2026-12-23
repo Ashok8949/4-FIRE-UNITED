@@ -9,7 +9,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const workerPath = path.resolve(here, "../src/index.js");
 const source = await readFile(workerPath, "utf8");
 const executable = source
-  .replace(/^import\b[^\r\n]*\r?\n/gm, "")
+  .split(/\r?\n/)
+  .filter(line => !line.replace(/^\uFEFF/, "").trimStart().startsWith("import "))
+  .join("\n")
   .replace("export default {", "globalThis.__worker = {");
 if (executable === source) throw new Error("Could not locate Worker module export");
 
