@@ -232,117 +232,116 @@ async function fourfuYouTube(liveLink) {
   return data;
 }
 
+const FOURFU_TOURNAMENT_CACHE_KEY = "4fu_tournament_center_v2";
+const FOURFU_TOURNAMENT_CACHE_TTL = 5 * 60 * 1000;
+const fourfuYouTubeCache = new Map();
+
+function fourfuReadCache() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOURFU_TOURNAMENT_CACHE_KEY) || "null");
+    return saved && Array.isArray(saved.records) ? saved : null;
+  } catch { return null; }
+}
+
+function fourfuWriteCache(records) {
+  try {
+    localStorage.setItem(FOURFU_TOURNAMENT_CACHE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      records
+    }));
+  } catch { /* Storage may be disabled or full. */ }
+}
+
 async function fourfuLoadData() {
-  const snapshot =
-    await db
-      .collection("tournaments")
-      .get();
+  // Fetch Firestore and the verified automation feed at the same time.
+  const [firestoreResult, automationResult] = await Promise.allSettled([
+    db.collection("tournaments").get(),
+    fetch(
+      FOURFU_AUTOMATION_WORKER + "/api/tournaments?limit=100&region=India",
+      { headers: { accept: "application/json" }, cache: "default" }
+    ).then(async response => {
+      if (!response.ok) throw new Error("Tournament feed " + response.status);
+      return response.json();
+    })
+  ]);
 
   const records = [];
-
-  for (const doc of snapshot.docs) {
-    const tournament =
-      doc.data() || {};
-
-    let youtube = null;
-
-    if (
-      tournament.liveLink &&
-      fourfuVideoId(tournament.liveLink)
-    ) {
-      try {
-        youtube =
-          await fourfuYouTube(
-            tournament.liveLink
-          );
-      } catch (error) {
-        console.warn(
-          "4FU YouTube lookup:",
-          doc.id,
-          error
-        );
-      }
+  if (firestoreResult.status === "fulfilled") {
+    const docs = firestoreResult.value.docs || [];
+    for (const doc of docs) {
+      records.push({ id: doc.id, tournament: doc.data() || {}, youtube: null });
     }
-
-    records.push({
-      id: doc.id,
-      tournament,
-      youtube,
-    });
+  } else {
+    console.warn("4FU Firestore tournament feed unavailable:", firestoreResult.reason);
   }
 
-  // Merge AI-verified public tournaments from the automation database.
-  // Keep Firestore as the primary source and avoid showing the same event twice.
-  try {
-    const response = await fetch(
-      FOURFU_AUTOMATION_WORKER + "/api/tournaments?limit=100&region=India",
-      { headers: { accept: "application/json" }, cache: "no-store" }
-    );
-    if (response.ok) {
-      const payload = await response.json();
-      const automatic = Array.isArray(payload.tournaments) ? payload.tournaments : [];
-      const normalize = value => String(value || "").toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ").trim();
-      const existingTitles = new Set(records.map(record => normalize(record.tournament?.title)));
-      for (const event of automatic) {
-        const title = String(event.title || "").trim();
-        const key = normalize(title);
-        if (!title || existingTitles.has(key)) continue;
-        const start = event.event_start_date || "";
-        // Never label an undated discovery as UPCOMING: it creates a fake
-        // countdown and can leave old/seasonal events in the hero indefinitely.
-        const parsedStart = start ? new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(String(start)) ? String(start) + "T23:59:59" : start) : null;
-        if (!parsedStart || !Number.isFinite(parsedStart.getTime())) continue;
-        const status = String(event.event_status || "").toLowerCase();
-        const effectiveStatus = status === "ongoing"
-          ? "LIVE"
-          : ["completed", "results_published"].includes(status)
-            ? "ENDED"
-            : "UPCOMING";
-        const sourceUrl = String(event.source_url || "");
-        const summary = String(event.description || event.summary || "").trim();
-        const image = String(event.image_url || event.thumbnail_url || event.image || "");
-        const prize = String(event.prize_pool || event.prize || "").trim();
-        const mode = String(event.mode || event.format || "").trim();
-        const registration = String(event.registration_url || event.registration_link || "");
-        const stream = String(event.live_url || event.stream_url || "");
-        const eventEnd = event.event_end_date || "";
-        records.push({
-          id: "automation-" + event.id,
-          tournament: {
-            title,
-            game: event.game || "Free Fire",
-            mode: mode || "Esports",
-            date: start,
-            time: event.event_time || "",
-            prize: prize || "Not announced",
-            status: effectiveStatus,
-            registration,
-            liveLink: stream,
-            sourceUrl,
-            sourceLabel: "AI-verified discovery",
-            region: event.region || "Global",
-            summary,
-            endDate: eventEnd,
-            thumbnail: image
-          },
-          youtube: {
-            scheduledStartTime: start ? start + "T00:00:00Z" : null,
-            watchUrl: stream || sourceUrl || null,
-            title,
-            thumbnail: image || null
-          }
-        });
-        existingTitles.add(key);
-      }
-    } else {
-      console.warn("4FU automated tournament feed returned", response.status);
+  // Merge verified events before any optional YouTube enrichment.
+  if (automationResult.status === "fulfilled") {
+    const automatic = Array.isArray(automationResult.value.tournaments)
+      ? automationResult.value.tournaments : [];
+    const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const existingTitles = new Set(records.map(record => normalize(record.tournament?.title)));
+    for (const event of automatic) {
+      const title = String(event.title || "").trim();
+      const key = normalize(title);
+      if (!title || existingTitles.has(key)) continue;
+      const start = event.event_start_date || "";
+      const parsedStart = start
+        ? new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(String(start)) ? String(start) + "T23:59:59" : start)
+        : null;
+      if (!parsedStart || !Number.isFinite(parsedStart.getTime())) continue;
+      const status = String(event.event_status || "").toLowerCase();
+      const effectiveStatus = status === "ongoing" ? "LIVE"
+        : ["completed", "results_published"].includes(status) ? "ENDED" : "UPCOMING";
+      const sourceUrl = String(event.source_url || "");
+      const summary = String(event.description || event.summary || "").trim();
+      const image = String(event.image_url || event.thumbnail_url || event.image || "");
+      records.push({
+        id: "automation-" + event.id,
+        tournament: {
+          title, game: event.game || "Free Fire",
+          mode: event.mode || event.format || "Esports",
+          date: start, time: event.event_time || "",
+          prize: event.prize_pool || event.prize || "Not announced",
+          status: effectiveStatus,
+          registration: event.registration_url || event.registration_link || "",
+          liveLink: event.live_url || event.stream_url || "",
+          sourceUrl, sourceLabel: "AI-verified discovery",
+          region: event.region || "Global", summary,
+          endDate: event.event_end_date || "", thumbnail: image
+        },
+        youtube: {
+          scheduledStartTime: start ? start + "T00:00:00Z" : null,
+          watchUrl: event.live_url || event.stream_url || sourceUrl || null,
+          title, thumbnail: image || null
+        }
+      });
+      existingTitles.add(key);
     }
-  } catch (error) {
-    // The original Firestore Tournament Center remains available if automation is offline.
-    console.warn("4FU automated tournament feed unavailable:", error);
+  } else {
+    console.warn("4FU automated tournament feed unavailable:", automationResult.reason);
   }
 
+  // Enrich YouTube-linked Firestore events concurrently; a slow video lookup
+  // no longer blocks every tournament behind it.
+  const youtubeJobs = records.map(async record => {
+    const link = record.tournament?.liveLink;
+    if (!link || !fourfuVideoId(link)) return;
+    const videoId = fourfuVideoId(link);
+    const cached = fourfuYouTubeCache.get(videoId);
+    if (cached && Date.now() - cached.at < FOURFU_YOUTUBE_REFRESH_MS) {
+      record.youtube = cached.data;
+      return;
+    }
+    try {
+      const data = await fourfuYouTube(link);
+      record.youtube = data;
+      fourfuYouTubeCache.set(videoId, { at: Date.now(), data });
+    } catch (error) {
+      console.warn("4FU YouTube lookup:", record.id, error);
+    }
+  });
+  await Promise.allSettled(youtubeJobs);
   return records;
 }
 
@@ -1174,6 +1173,7 @@ async function fourfuRefresh() {
 
     fourfuTournamentRecords =
       fresh;
+    fourfuWriteCache(fresh);
 
     if (structuralChanged) {
       fourfuRender(fresh);
@@ -1213,15 +1213,24 @@ async function fourfuLoad() {
 
   if (!grid) return;
 
-  grid.innerHTML = `
-    <section class="fourfu-loading-state">
-      <div class="fourfu-loading-ring"></div>
-      <span>CONNECTING TO 4FU LIVE CENTER</span>
-      <strong>Loading tournament broadcast data...</strong>
-    </section>
-  `;
+  const cached = fourfuReadCache();
+  if (cached?.records?.length) {
+    fourfuTournamentRecords = cached.records;
+    fourfuLastSignature = fourfuSignature(cached.records);
+    fourfuRender(cached.records);
+    grid.classList.add("fourfu-data-refreshing");
+  } else {
+    grid.innerHTML = `
+      <section class="fourfu-loading-state">
+        <div class="fourfu-loading-ring"></div>
+        <span>CONNECTING TO 4FU LIVE CENTER</span>
+        <strong>Loading tournament broadcast data...</strong>
+      </section>
+    `;
+  }
 
   await fourfuRefresh();
+  grid.classList.remove("fourfu-data-refreshing");
 
   clearInterval(
     window.__4FU_TOURNAMENT_REFRESH
