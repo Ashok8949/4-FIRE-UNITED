@@ -545,9 +545,12 @@ async function pollSources(env) {
     } catch (error) {
       const message = String(error?.message || error).slice(0, 500);
       errors.push({ source: source.source_name, error: message });
-      await writeLog(env, "source.poll.failed", "Source polling failed.", {
-        sourceId: source.id, sourceName: source.source_name, error: message,
-      });
+      await writeLog(
+        env,
+        "source.poll.failed",
+        "Source polling failed: " + String(source.source_name || ("Source #" + source.id)) + " — " + message,
+        { sourceId: source.id, sourceName: source.source_name, error: message, failedAt: new Date().toISOString() }
+      );
     }
   }
 
