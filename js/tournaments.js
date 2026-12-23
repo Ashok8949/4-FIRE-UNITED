@@ -330,48 +330,44 @@ async function fourfuLoadData() {
   return records;
 }
 
+function fourfuEventDate(record) {
+  const t = record?.tournament || {};
+  const value = record?.youtube?.scheduledStartTime || t.date || "";
+  if (!value) return null;
+  const raw = String(value).trim();
+  // Date-only event records are treated as running through the local event day.
+  const parsed = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+    ? new Date(raw + "T23:59:59")
+    : new Date(raw);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
 function fourfuEffectiveStatus(record) {
   if (record?.youtube?.success) {
-    return record.youtube.status;
+    const liveStatus = String(record.youtube.status || "").toUpperCase();
+    if (liveStatus.includes("LIVE")) return "LIVE";
+    if (liveStatus.includes("COMPLETE") || liveStatus.includes("ENDED")) return "ENDED";
   }
 
-  const raw =
-    String(
-      record?.tournament?.status ||
-      ""
-    ).toUpperCase();
+  const raw = String(record?.tournament?.status || "").toUpperCase();
+  if (raw.includes("CANCEL")) return "CANCELLED";
+  if (raw.includes("POSTPON")) return "POSTPONED";
+  if (raw.includes("LIVE") || raw.includes("ONGOING") || raw.includes("RUNNING")) return "LIVE";
+  if (raw.includes("END") || raw.includes("COMPLETE") || raw.includes("RESULT")) return "ENDED";
 
-  if (
-    raw.includes("LIVE") ||
-    raw.includes("ONGOING") ||
-    raw.includes("RUNNING")
-  ) {
-    return "LIVE";
-  }
-
-  if (
-    raw.includes("END") ||
-    raw.includes("COMPLETE") ||
-    raw.includes("COMPLETED")
-  ) {
-    return "ENDED";
-  }
-
+  const eventDate = fourfuEventDate(record);
+  if (eventDate && eventDate.getTime() < Date.now()) return "ENDED";
   return "UPCOMING";
 }
 
 function fourfuSort(records) {
   return [...records].sort((a, b) => {
-    const order = {
-      LIVE: 0,
-      UPCOMING: 1,
-      ENDED: 2,
-    };
-
-    return (
-      (order[fourfuEffectiveStatus(a)] ?? 9) -
-      (order[fourfuEffectiveStatus(b)] ?? 9)
-    );
+    const order = { LIVE: 0, UPCOMING: 1, ENDED: 2, POSTPONED: 3, CANCELLED: 4 };
+    const statusDiff = (order[fourfuEffectiveStatus(a)] ?? 9) - (order[fourfuEffectiveStatus(b)] ?? 9);
+    if (statusDiff) return statusDiff;
+    const da = fourfuEventDate(a)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const db = fourfuEventDate(b)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    return fourfuEffectiveStatus(a) === "ENDED" ? db - da : da - db;
   });
 }
 
@@ -938,15 +934,13 @@ function fourfuRender(records) {
   const upcoming =
     sorted.filter(
       (record) =>
-        fourfuEffectiveStatus(record) ===
-        "UPCOMING"
+        fourfuEffectiveStatus(record) === "UPCOMING"
     );
 
   const ended =
     sorted.filter(
       (record) =>
-        fourfuEffectiveStatus(record) ===
-        "ENDED"
+        ["ENDED", "POSTPONED", "CANCELLED"].includes(fourfuEffectiveStatus(record))
     );
 
   const main =
