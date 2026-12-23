@@ -12,6 +12,7 @@
     ["challenge-registrations.html","Challenges","fa-fire"],
     ["notifications.html","Notifications","fa-bell"],
     ["automation.html","Automation","fa-robot"],
+    ["automation.html#ai-studio","AI Studio","fa-wand-magic-sparkles"],
     ["settings.html","Settings","fa-gear"]
   ];
   const current = (location.pathname.split("/").pop() || "dashboard.html").toLowerCase();
