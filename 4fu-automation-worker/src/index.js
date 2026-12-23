@@ -661,6 +661,12 @@ async function pollSources(env) {
         await env.DB.prepare(
           "INSERT INTO source_poll_state (source_id, last_attempt_at, cooldown_until, last_status, last_error) VALUES (?, ?, ?, 'failed', ?) ON CONFLICT(source_id) DO UPDATE SET last_attempt_at = excluded.last_attempt_at, cooldown_until = excluded.cooldown_until, last_status = 'failed', last_error = excluded.last_error"
         ).bind(source.id, attemptAt, cooldownUntil, message).run();
+        await writeLog(
+          env,
+          "source.poll.cooldown_applied",
+          "Google News source placed on a " + cooldownMinutes + "-minute cooldown after a transient or upstream feed error.",
+          { sourceId: source.id, sourceName: source.source_name, httpStatus, cooldownMinutes, cooldownUntil }
+        );
       }
       await writeLog(
         env,
