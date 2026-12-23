@@ -299,26 +299,38 @@ async function fourfuLoadData() {
           : ["completed", "results_published"].includes(status)
             ? "ENDED"
             : "UPCOMING";
+        const sourceUrl = String(event.source_url || "");
+        const summary = String(event.description || event.summary || "").trim();
+        const image = String(event.image_url || event.thumbnail_url || event.image || "");
+        const prize = String(event.prize_pool || event.prize || "").trim();
+        const mode = String(event.mode || event.format || "").trim();
+        const registration = String(event.registration_url || event.registration_link || "");
+        const stream = String(event.live_url || event.stream_url || "");
+        const eventEnd = event.event_end_date || "";
         records.push({
           id: "automation-" + event.id,
           tournament: {
             title,
-            game: "Free Fire",
-            mode: "Esports",
+            game: event.game || "Free Fire",
+            mode: mode || "Esports",
             date: start,
-            time: "",
-            prize: "—",
+            time: event.event_time || "",
+            prize: prize || "Not announced",
             status: effectiveStatus,
-            registration: "",
-            liveLink: "",
-            sourceUrl: event.source_url || "",
+            registration,
+            liveLink: stream,
+            sourceUrl,
             sourceLabel: "AI-verified discovery",
-            region: event.region || "Global"
+            region: event.region || "Global",
+            summary,
+            endDate: eventEnd,
+            thumbnail: image
           },
           youtube: {
             scheduledStartTime: start ? start + "T00:00:00Z" : null,
-            watchUrl: event.source_url || null,
-            title
+            watchUrl: stream || sourceUrl || null,
+            title,
+            thumbnail: image || null
           }
         });
         existingTitles.add(key);
@@ -736,10 +748,10 @@ function fourfuNextHero(record) {
       <div class="fourfu-next-visual">
 
         ${
-          y?.thumbnail
+          (y?.thumbnail || t.thumbnail)
             ? `
               <img
-                src="${fourfuEscape(y.thumbnail)}"
+                src="${fourfuEscape(y?.thumbnail || t.thumbnail)}"
                 alt="${fourfuEscape(title)}"
               >
             `
