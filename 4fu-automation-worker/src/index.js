@@ -3341,6 +3341,13 @@ function renderScheduledPosts(){
   const title=p.title||("Draft #"+Number(p.draft_id));
   const safeUrl=value=>{try{const u=new URL(String(value||""));return u.protocol==="https:"?u.href:""}catch{return ""}};
   const source=safeUrl(p.source_url),media=safeUrl(p.media_url);
+  let platformMeta={};try{platformMeta=JSON.parse(p.platform_response||"{}")}catch{}
+  const manualReview=Boolean(platformMeta.manualReviewRequired);
+  const autoRetry=Boolean(platformMeta.automaticRetry);
+  const recovery=platformMeta.recovery==="stale_publishing_claim";
+  const retryInfo=manualReview
+   ?'<div class="meta" style="margin-top:10px;padding:10px;border:1px solid #b86c45;border-radius:8px;color:#ffbd91"><b>⚠ MANUAL REVIEW REQUIRED</b><br>Meta publishing outcome is uncertain. Check Instagram before taking any action. Automatic retry is blocked to prevent duplicates.'+(recovery?'<br><b>Recovery:</b> Worker claim was stale and safely moved to review.':"")+'</div>'
+   :autoRetry?'<div class="meta" style="margin-top:10px;padding:10px;border:1px solid #567d9f;border-radius:8px;color:#a9d9ff"><b>↻ AUTOMATIC RETRY QUEUED</b><br>Attempt '+Number(platformMeta.attempt||0)+' · Retry after '+Number(platformMeta.delayMinutes||0)+' minutes. Worker will retry when due.</div>':"";
   const error=p.error_message?'<div class="meta" style="color:#ff8585;margin-top:10px"><b>Last error:</b> '+esc(p.error_message)+'</div>':"";
   const external=p.external_post_id?'<div class="meta" style="margin-top:8px"><b>Instagram post ID:</b> '+esc(p.external_post_id)+'</div>':"";
   const response=p.platform_response?'<details class="meta" style="margin-top:9px"><summary>Platform response details</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(p.platform_response)+'</pre></details>':"";
@@ -3357,8 +3364,8 @@ function renderScheduledPosts(){
    (p.caption?'<div class="meta" style="margin-top:12px"><b>Caption</b><p style="white-space:pre-wrap;line-height:1.6">'+esc(p.caption)+'</p></div>':"")+
    (p.hashtags?'<div class="meta" style="margin-top:8px"><b>Hashtags:</b><br>'+esc(p.hashtags)+'</div>':"")+
    (links?'<div class="meta" style="margin-top:10px">'+links+'</div>':"")+
-   external+error+response+
-   (status==="failed" && String(p.platform||"").toLowerCase()==="instagram" && !p.external_post_id?'<div class="actions"><button class="primary" data-retry-post="'+Number(p.scheduled_post_id)+'">RETRY FAILED POST ↻</button></div>':"")+'</article>';
+   external+retryInfo+error+response+
+   (status==="failed" && String(p.platform||"").toLowerCase()==="instagram" && !p.external_post_id && !manualReview?'<div class="actions"><button class="primary" data-retry-post="'+Number(p.scheduled_post_id)+'">RETRY FAILED POST ↻</button></div>':"")+'</article>';
  }).join("");
 }
 async function retryScheduledPost(id){
