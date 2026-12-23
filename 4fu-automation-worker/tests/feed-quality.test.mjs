@@ -18,7 +18,7 @@ class FixedDate extends Date {
 }
 const context = vm.createContext({ Date: FixedDate, console });
 new vm.Script(
-  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate };",
+  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs };",
   { filename: "src/index.js" }
 ).runInContext(context);
 const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate } = context.__test;
@@ -148,4 +148,17 @@ test("named official competition announcements remain tournament leads", () => {
 test("hashtag cleanup preserves readable words while removing hashtag-only signals", () => {
   assert.equal(cleanDiscoveryText("FFWS India 2027 #FFWS2027").includes("FFWS India 2027"), true);
   assert.equal(cleanDiscoveryText("#FFWS2027 🇮🇳").trim(), "");
+});
+
+
+test("Google News feed URLs are detected without matching unrelated hosts", () => {
+  assert.equal(isGoogleNewsFeedUrl("https://news.google.com/rss/search?q=Free+Fire"), true);
+  assert.equal(isGoogleNewsFeedUrl("https://www.google.com/search?q=Free+Fire"), false);
+  assert.equal(isGoogleNewsFeedUrl("not a url"), false);
+});
+
+test("Google News retries use a slower exponential backoff and honor Retry-After", () => {
+  assert.ok(feedRetryDelayMs(2, "", true) >= 2400);
+  assert.ok(feedRetryDelayMs(2, "8", true) >= 8000);
+  assert.ok(feedRetryDelayMs(1, "", false) < feedRetryDelayMs(1, "", true));
 });
