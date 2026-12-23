@@ -1832,6 +1832,7 @@ async function publishInstagramPost(env, scheduledPostId) {
   });
 
   let publishRequestStarted = false;
+  let creationId = null;
   try {
     const accessToken = await decryptMetaToken(row.token_ciphertext, row.token_iv, env.TOKEN_ENCRYPTION_KEY);
     await writeLog(env, "platform.instagram.upload_started", "Instagram media upload request started.", {
@@ -1859,8 +1860,12 @@ async function publishInstagramPost(env, scheduledPostId) {
     if (!createResponse.ok || !containerData.id) {
       throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
     }
+    creationId = String(containerData.id);
+    await env.DB.prepare(
+      "UPDATE scheduled_posts SET platform_response = ? WHERE id = ? AND status = 'publishing'"
+    ).bind(JSON.stringify({ stage: "media_processing", creationId, mediaType }), scheduledPostId).run();
     await writeLog(env, "platform.instagram.media_container_created", "Instagram media container created; waiting for Meta processing.", {
-      scheduledPostId, draftId: row.draft_id, stage: "media_processing"
+      scheduledPostId, draftId: row.draft_id, stage: "media_processing", creationId
     });
 
     // Meta processes IMAGE containers asynchronously too. Never call media_publish
@@ -1902,6 +1907,12 @@ async function publishInstagramPost(env, scheduledPostId) {
     // Once this request starts, a network failure can be ambiguous: Meta may
     // have published even if the response never reaches us. Never auto-retry it.
     publishRequestStarted = true;
+    await env.DB.prepare(
+      "UPDATE scheduled_posts SET platform_response = ? WHERE id = ? AND status = 'publishing'"
+    ).bind(JSON.stringify({ stage: "publish_request_started", creationId, publishRequestStarted: true, mediaType }), scheduledPostId).run();
+    await writeLog(env, "platform.instagram.publish_request_started", "Meta media_publish request started; recovery will require manual outcome verification.", {
+      scheduledPostId, draftId: row.draft_id, stage: "publish_request_started", creationId
+    });
     const publishResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media_publish", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1918,7 +1929,7 @@ async function publishInstagramPost(env, scheduledPostId) {
     const publishedAt = new Date().toISOString();
     await env.DB.prepare(
       "UPDATE scheduled_posts SET status = 'published', published_at = ?, external_post_id = ?, platform_response = ?, error_message = NULL, locked_at = NULL WHERE id = ? AND status = 'publishing'"
-    ).bind(publishedAt, String(publishData.id), JSON.stringify({ creationId: containerData.id }), scheduledPostId).run();
+    ).bind(publishedAt, String(publishData.id), JSON.stringify({ stage: "published", creationId: containerData.id }), scheduledPostId).run();
     await writeLog(env, "platform.instagram.published", "An approved Instagram post was published through the official API.", {
       scheduledPostId, draftId: row.draft_id, externalPostId: String(publishData.id), mediaType,
       stage: "published", at: publishedAt
@@ -1943,7 +1954,7 @@ async function publishInstagramPost(env, scheduledPostId) {
     }
     await env.DB.prepare(
       "UPDATE scheduled_posts SET status = 'failed', error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing'"
-    ).bind(message, JSON.stringify({ error: message, manualReviewRequired: publishRequestStarted, attempt }), scheduledPostId).run();
+    ).bind(message, JSON.stringify({ stage: publishRequestStarted ? "publish_outcome_unknown" : "pre_publish_failed", error: message, creationId, publishRequestStarted, manualReviewRequired: publishRequestStarted, attempt }), scheduledPostId).run();
     await writeLog(env, "platform.instagram.publish_failed", "Instagram publishing attempt failed; manual review is required when publication may have reached Meta.", {
       scheduledPostId, draftId: row.draft_id, error: message, manualReviewRequired: publishRequestStarted, attempt
     });
@@ -1959,12 +1970,13 @@ async function recoverStuckInstagramPublishes(env, options = {}) {
   const staleMinutes = Math.max(5, Math.min(60, Number(options.staleMinutes) || 10));
   const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000).toISOString();
   const stale = await env.DB.prepare(
-    "SELECT id, draft_id, locked_at FROM scheduled_posts WHERE status = 'publishing' AND lower(platform) = 'instagram' AND locked_at IS NOT NULL AND locked_at <= ? ORDER BY locked_at ASC LIMIT 20"
+    "SELECT id, draft_id, locked_at, platform_response FROM scheduled_posts WHERE status = 'publishing' AND lower(platform) = 'instagram' AND locked_at IS NOT NULL AND locked_at <= ? ORDER BY locked_at ASC LIMIT 20"
   ).bind(cutoff).all();
   let recovered = 0;
   for (const row of stale.results || []) {
     const diagnostic = "Publishing worker stopped while this post was in progress. Meta publication state is unknown; inspect Instagram before any retry.";
-    const response = JSON.stringify({ manualReviewRequired: true, recovery: "stale_publishing_claim", lockedAt: row.locked_at, recoveredAt: new Date().toISOString() });
+    let previous = {}; try { previous = JSON.parse(row.platform_response || "{}"); } catch {}
+    const response = JSON.stringify({ ...previous, stage: previous.publishRequestStarted ? "publish_outcome_unknown" : (previous.stage || "worker_stopped"), manualReviewRequired: true, recovery: "stale_publishing_claim", lockedAt: row.locked_at, recoveredAt: new Date().toISOString() });
     const result = await env.DB.prepare(
       "UPDATE scheduled_posts SET status = 'failed', error_message = ?, platform_response = ?, locked_at = NULL WHERE id = ? AND status = 'publishing' AND locked_at = ?"
     ).bind(diagnostic, response, row.id, row.locked_at).run();
