@@ -64,7 +64,7 @@ const OFFICIAL_SOURCES = [
     source_type: "rss",
     region: "India and Global",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+MAX+tournament&hl=en&gl=US&ceid=US:en",
-  },,
+  },
   {
     source_name: "Google News — Free Fire tournament calendar",
     source_type: "rss",
