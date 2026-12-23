@@ -5214,7 +5214,22 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     if (request.method === "POST" && url.pathname === "/api/discover") {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       const startedAt = new Date().toISOString();
+      const lockEnabled = env.PREVIEW_CRON_LOCK_ENABLED === "true";
+      let ownerToken = null;
       try {
+        // Share the pipeline lock so manual dashboard discovery cannot race
+        // cron/queue runs and bypass Google News per-run limits and cooldowns.
+        if (lockEnabled) {
+          ownerToken = await acquireCronLock(env);
+          if (!ownerToken) {
+            return json({
+              ok: true,
+              status: "skipped",
+              reason: "automation_already_running",
+              details: "Another automation run is active. Manual discovery was not started."
+            }, 409);
+          }
+        }
         const result = await pollSources(env);
         const finishedAt = new Date().toISOString();
         const runStatus = result.errors?.length ? "partial" : "success";
@@ -5238,6 +5253,11 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         } catch {}
         console.error("4FU discovery failed:", error);
         return json({ ok: false, error: "Discovery failed" }, 500);
+      } finally {
+        if (ownerToken) {
+          try { await releaseCronLock(env, ownerToken); }
+          catch (error) { console.error("Manual discovery lock release failed:", String(error?.message || error).slice(0, 200)); }
+        }
       }
     }
 
