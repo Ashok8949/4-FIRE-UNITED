@@ -20,7 +20,7 @@
   nav.className = "sidebar";
   nav.setAttribute("aria-label","Admin navigation");
   nav.innerHTML = '<div class="logo"><img src="../images/logo/logo.png" alt="4FU"><h2>4 FIRE UNITED</h2></div><ul>' +
-    items.map(([href,label,icon]) => '<li'+(current===href?' class="active"':'')+'><a href="'+href+'"'+(current===href?' aria-current="page"':'')+'><i class="fa-solid '+icon+'"></i><span>'+label+'</span></a></li>').join("") +
+    items.map(([href,label,icon]) => { const [target,anchor] = href.split("#"); const active = current===target && (!anchor || location.hash==="#"+anchor); return '<li'+(active?' class="active"':'')+'><a href="'+href+'"'+(active?' aria-current="page"':'')+'><i class="fa-solid '+icon+'"></i><span>'+label+'</span></a></li>'; }).join("") +
     '</ul>';
   const old = document.querySelector(".sidebar");
   if (old) old.replaceWith(nav);
