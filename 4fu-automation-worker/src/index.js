@@ -3642,7 +3642,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const limit = Math.max(1, Math.min(200, Number.isFinite(requested) ? Math.floor(requested) : 100));
         const region = String(url.searchParams.get("region") || "").trim().slice(0, 80);
         const result = await env.DB.prepare(
-          "SELECT * FROM tournament_events WHERE approval_status = 'approved' AND recommendation != 'reject' AND (? = '' OR region = ? OR (? = 'India' AND region IN ('Global','India and Global'))) ORDER BY CASE WHEN event_start_date IS NULL THEN 1 ELSE 0 END, event_start_date ASC, id DESC LIMIT ?"
+          "SELECT te.*, d.description, d.published_at, sr.source_name FROM tournament_events te LEFT JOIN discovered_items d ON d.id = te.item_id LEFT JOIN source_registry sr ON sr.id = d.source_id WHERE te.approval_status = 'approved' AND te.recommendation != 'reject' AND (? = '' OR te.region = ? OR (? = 'India' AND te.region IN ('Global','India and Global'))) ORDER BY CASE WHEN te.event_start_date IS NULL THEN 1 ELSE 0 END, te.event_start_date ASC, te.id DESC LIMIT ?"
         ).bind(region, region, region, limit).all();
         return json({ ok: true, tournaments: result.results || [] }, 200, { "access-control-allow-origin": "*" });
       } catch (error) {
