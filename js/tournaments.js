@@ -333,7 +333,14 @@ async function fourfuLoadData() {
       return;
     }
     try {
-      const data = await fourfuYouTube(link);
+      // Keep slow optional YouTube enrichment from holding the whole page.
+      let timeoutId;
+      const data = await Promise.race([
+        fourfuYouTube(link),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error("YouTube lookup timed out")), 2800);
+        })
+      ]).finally(() => clearTimeout(timeoutId));
       record.youtube = data;
       fourfuYouTubeCache.set(videoId, { at: Date.now(), data });
     } catch (error) {
