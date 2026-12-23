@@ -1,12 +1,17 @@
 import { Resvg } from "@cf-wasm/resvg/workerd";
 import { PhotonImage } from "@cf-wasm/photon/workerd";
 
+const FOURFU_ADMIN_ORIGIN = "https://fire-united.web.app";
 const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "access-control-allow-origin": FOURFU_ADMIN_ORIGIN,
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type",
+      "vary": "Origin",
       ...extraHeaders,
     },
   });
@@ -721,7 +726,8 @@ async function verifyAdminSession(request,env){
 async function requireAdmin(request,env){
  const expected=env.ADMIN_API_TOKEN||"",supplied=request.headers.get("authorization")||"";
  if(expected&&supplied==="Bearer "+expected)return true;
- if(!["GET","HEAD","OPTIONS"].includes(request.method.toUpperCase())&&(request.headers.get("origin")||"")!==new URL(request.url).origin)return false;
+ const origin=request.headers.get("origin")||"";
+ if(!["GET","HEAD","OPTIONS"].includes(request.method.toUpperCase())&&origin!==new URL(request.url).origin&&origin!==FOURFU_ADMIN_ORIGIN)return false;
  return verifyAdminSession(request,env);
 }
 
@@ -2335,6 +2341,15 @@ async function scanFourFuWebsite(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "OPTIONS" && request.headers.get("origin") === FOURFU_ADMIN_ORIGIN) {
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": FOURFU_ADMIN_ORIGIN,
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type",
+        "access-control-max-age": "600",
+        "vary": "Origin"
+      }});
+    }
     // Serve FFmpeg's small ESM class-worker files from this origin. Browsers
     // block constructing a Worker directly from the jsDelivr cross-origin URL.
     const ffmpegAsset = url.pathname.match(/^\/__ffmpeg\/(worker|const|errors)\.js$/);
