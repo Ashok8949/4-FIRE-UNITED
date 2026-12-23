@@ -286,7 +286,7 @@ async function fourfuLoadData() {
       if (!title || existingTitles.has(key)) continue;
       const start = event.event_start_date || "";
       const parsedStart = start
-        ? new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(String(start)) ? String(start) + "T23:59:59" : start)
+        ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(start)) ? String(start) + "T23:59:59" : start)
         : null;
       if (!parsedStart || !Number.isFinite(parsedStart.getTime())) continue;
       const status = String(event.event_status || "").toLowerCase();
@@ -350,7 +350,7 @@ function fourfuEventDate(record) {
   if (!value) return null;
   const raw = String(value).trim();
   // Date-only event records are treated as running through the local event day.
-  const parsed = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw)
     ? new Date(raw + "T23:59:59")
     : new Date(raw);
   return Number.isFinite(parsed.getTime()) ? parsed : null;
