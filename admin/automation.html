@@ -56,7 +56,7 @@ body{visibility:visible}.automation-wrap{max-width:1180px;margin:0 auto}.auto-he
 <script src="js/auth-guard.js"></script>
 <script>
 (() => {
-const base="https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev",key="4fu_worker_admin_token";
+const base="https://4fu-preview-automation-worker.4fu-freefire.workers.dev",key="4fu_worker_admin_token";
 const $=id=>document.getElementById(id),connect=$("connectWorker"),seed=$("seedSources"),refresh=$("refreshSources"),message=$("automationMessage"),list=$("sourceList"),state=$("workerState"),count=$("sourceCount");
 let token=sessionStorage.getItem(key)||"";
 state.querySelector("span").textContent="CHECKING LOGIN";
