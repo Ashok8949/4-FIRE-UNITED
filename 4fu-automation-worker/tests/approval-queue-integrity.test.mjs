@@ -11,7 +11,7 @@ const original = await readFile(workerPath, "utf8");
 const executable = original.replace(
   "export default {",
   "globalThis.__worker = {"
-);
+).replace(/^import\\s.*;\\s*$/gm, "");
 if (executable === original) throw new Error("Could not locate Worker module export");
 const context = vm.createContext({ console, Date });
 new vm.Script(
