@@ -428,7 +428,7 @@ async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
       if (!retryable || attempt === attempts) throw error;
       await new Promise(resolve => setTimeout(
         resolve,
-        Math.min(3000, 500 * (2 ** (attempt - 1)))
+        error.retryAfterMs || Math.min(3000, 500 * (2 ** (attempt - 1)))
       ));
     }
   }
