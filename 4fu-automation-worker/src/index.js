@@ -2662,6 +2662,20 @@ button:disabled{opacity:.55;cursor:wait}
 .reel-form-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:12px}.reel-field{min-width:0;padding:13px;border:1px solid rgba(255,255,255,.075);border-radius:10px;background:rgba(7,11,19,.48)}.reel-title-field{grid-column:1/-1}.reel-field .draft-label{display:block;margin:0 0 8px;font-size:10px;letter-spacing:.7px}.reel-field .draft-label span{color:#8994a8;font-weight:600}.reel-field input,.reel-field textarea{display:block;width:100%;min-width:0;max-width:100%;flex:none;background:#090e18;border:1px solid #30394c;border-radius:8px;color:#f4f6fb;padding:11px 12px;font:inherit;font-size:12px;outline:none}.reel-field textarea{resize:vertical;min-height:72px;line-height:1.5}.reel-field input:focus,.reel-field textarea:focus{border-color:#ff925c;box-shadow:0 0 0 3px rgba(255,128,72,.09)}.reel-field small{display:block;margin-top:7px;color:#8490a5;font-size:10px}.reel-field-spacer{height:12px}
 .reel-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px}.reel-actions button{min-height:40px}.reel-safe-note{margin-left:auto;color:#70dcae;font-size:9px;font-weight:850;letter-spacing:.8px}.reel-render-message{margin-top:11px;padding:9px 11px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(255,255,255,.025);font-size:11px}.reel-history{margin-top:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:11px}.reel-history summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;color:#e9edf7;font-size:10px;font-weight:900;letter-spacing:.8px}.reel-history summary::-webkit-details-marker{display:none}.reel-history summary:after{content:'＋';color:#ff9a65;font-size:16px}.reel-history[open] summary:after{content:'−'}.reel-history summary span:last-child{margin-left:auto;color:#8591a5;font-size:10px;font-weight:600;letter-spacing:0}.reel-history #reelRenderCards{margin-top:12px}.reel-history .draft-card{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){.reel-lab{padding:14px}.reel-lab-head{flex-direction:column;gap:9px}.reel-form-grid{grid-template-columns:1fr}.reel-title-field{grid-column:auto}.reel-safe-note{width:100%;margin:2px 0 0}.reel-actions button{flex:1 1 100%}}
+
+/* Persistent left navigation: keep every Command Center section accessible while content scrolls */
+@media(min-width:801px){
+  main{margin:24px 24px 60px 270px;max-width:1380px}
+  .workspace-nav{
+    position:fixed;top:94px;left:18px;bottom:18px;width:224px;max-height:calc(100vh - 112px);
+    overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;
+    flex-wrap:nowrap;gap:7px;padding:12px;margin:0;border-radius:14px;
+    scrollbar-width:thin;overscroll-behavior:contain
+  }
+  .workspace-nav button{width:100%;flex:0 0 auto;text-align:left;white-space:normal}
+  .workspace-nav .nav-spacer{display:none}
+  .workspace-nav .live-pill{margin-top:auto;text-align:center;flex:0 0 auto}
+}
 </style>
 </head>
 <body>
