@@ -110,7 +110,7 @@ const tagValue = (xml, tag) => {
 
 async function writeLog(env, eventType, message, metadata = {}) {
   await env.DB.prepare(
-    "INSERT INTO activity_logs (event_type, message, metadata) VALUES (?, ?, ?)"
+    "INSERT INTO activity_logs (event_type, message, metadata_json) VALUES (?, ?, ?)"
   ).bind(eventType, message, JSON.stringify(metadata)).run();
 }
 
@@ -3823,7 +3823,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const requested = Number(url.searchParams.get("limit") || 30);
         const limit = Math.max(1, Math.min(100, Number.isFinite(requested) ? Math.floor(requested) : 30));
         const result = await env.DB.prepare(
-          "SELECT id, event_type, message, metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
+          "SELECT id, event_type, message, metadata_json AS metadata, created_at FROM activity_logs ORDER BY id DESC LIMIT ?"
         ).bind(limit).all();
         return json({ ok: true, activity: result.results || [] });
       } catch (error) {
