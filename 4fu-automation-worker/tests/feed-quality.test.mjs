@@ -22,10 +22,10 @@ class FixedDate extends Date {
 }
 const context = vm.createContext({ Date: FixedDate, console, URL });
 new vm.Script(
-  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources };",
+  executable + "\nglobalThis.__test = { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources, classifySourceReliability, OFFICIAL_SOURCES };",
   { filename: "src/index.js" }
 ).runInContext(context);
-const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources } = context.__test;
+const { feedFreshness, isNewsworthyFeedItem, isTournamentLead, cleanDiscoveryText, newsTitleSimilarity, hasFutureEventDate, isGoogleNewsFeedUrl, feedRetryDelayMs, selectGoogleNewsSources, classifySourceReliability, OFFICIAL_SOURCES } = context.__test;
 function assertFreshness(actual, keep, reason) {
   assert.equal(actual.keep, keep);
   assert.equal(actual.reason, reason);
@@ -209,4 +209,17 @@ test("Google News polling ignores non-Google sources", () => {
     { id: 2, source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc" }
   ];
   assert.deepEqual(selectGoogleNewsSources(sources, [], FIXED_NOW, 2).map(source => source.id), [1]);
+});
+
+
+test("new alternative RSS sources are registered without Google News dependency", () => {
+  const urls = OFFICIAL_SOURCES.map(source => source.source_url);
+  assert.ok(urls.includes("https://gamingonphone.com/feed/"));
+  assert.ok(urls.includes("https://www.freefiremania.com.br/feed.rss"));
+});
+
+test("alternative publishers receive explicit provenance tiers", () => {
+  assert.equal(classifySourceReliability("GamingOnPhone", "https://gamingonphone.com/feed/").tier, "established_media");
+  assert.equal(classifySourceReliability("Free Fire Mania", "https://www.freefiremania.com.br/feed.rss").tier, "specialist_media");
+  assert.equal(classifySourceReliability("Unknown", "https://example.com/feed/").tier, "unverified");
 });
