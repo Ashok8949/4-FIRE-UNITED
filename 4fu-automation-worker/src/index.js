@@ -3639,7 +3639,7 @@ setInterval(()=>{
     const isAllowedPreviewCronTest =
       request.method === "POST" &&
       url.pathname === "/api/preview/cron-test" &&
-      url.hostname === "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" &&
+      url.hostname === "4fu-preview-automation-worker.4fu-freefire.workers.dev" &&
       env.PREVIEW_CRON_TEST_ENABLED === "true";
     if (url.pathname.startsWith("/api/") && !isPublicReadOnlyApi && !isAllowedPreviewCronTest && !(await requireAdmin(request, env))) {
       return json({ ok: false, error: "Unauthorized" }, 401);
@@ -3713,7 +3713,7 @@ if (request.method === "GET" && url.pathname === "/api/meta/insights") {
 
 if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
   if (
-    url.hostname !== "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" ||
+    url.hostname !== "4fu-preview-automation-worker.4fu-freefire.workers.dev" ||
     env.PREVIEW_CRON_TEST_ENABLED !== "true"
   ) {
     return json({ ok: false, error: "Preview test endpoint disabled." }, 404);
