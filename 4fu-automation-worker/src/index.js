@@ -436,11 +436,19 @@ async function fetchFeedWithRetry(sourceUrl, attempts = 3) {
           "accept-language": "en-IN,en;q=0.9,en-US;q=0.8",
           ...(googleNews ? { "referer": "https://news.google.com/" } : {}),
         },
+        ...(googleNews ? { cf: { cacheTtl: 300, cacheEverything: true } } : {}),
         signal: AbortSignal.timeout(15000),
       });
       if (response.ok) return response;
       const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
-      const error = new Error("Feed returned HTTP " + response.status + (retryable ? " (transient)" : " (non-retryable)"));
+      const diagnosticHeaders = ["server", "cf-ray", "retry-after", "content-type", "via"]
+        .map(name => name + "=" + (response.headers.get(name) || ""))
+        .join("; ");
+      const error = new Error(
+        "Feed returned HTTP " + response.status +
+        (retryable ? " (transient)" : " (non-retryable)") +
+        (googleNews ? "; Google News response headers: " + diagnosticHeaders : "")
+      );
       error.status = response.status;
       error.retryAfterMs = feedRetryDelayMs(attempt, response.headers.get("retry-after"), googleNews);
       if (!retryable || attempt === attempts) throw error;
