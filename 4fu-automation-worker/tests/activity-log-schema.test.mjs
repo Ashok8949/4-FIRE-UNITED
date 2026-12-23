@@ -22,6 +22,9 @@ test("activity log writes use the canonical metadata_json column", async () => {
   let capturedValues = [];
   const DB = {
     prepare(sql) {
+      if (sql === "PRAGMA table_info(activity_logs)") {
+        return { all: async () => ({ results: [{ name: "metadata_json" }] }) };
+      }
       capturedSql = sql;
       return {
         bind(...values) {
