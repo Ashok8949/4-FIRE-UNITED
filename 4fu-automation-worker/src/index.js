@@ -1942,7 +1942,7 @@ async function dispatchDueScheduledPosts(env, options = {}) {
   const limit = Math.max(1, Math.min(5, Number.isFinite(requested) ? Math.floor(requested) : 3));
   const now = new Date().toISOString();
   const due = await env.DB.prepare(
-    "SELECT id, platform, scheduled_at, status FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at ASC LIMIT ?"
+    "SELECT id, platform, scheduled_at, status FROM scheduled_posts WHERE status = 'scheduled' AND lower(platform) = 'instagram' AND scheduled_at <= ? ORDER BY scheduled_at ASC LIMIT ?"
   ).bind(now, limit).all();
   const rows = due.results || [];
   if (!liveEnabled) {
