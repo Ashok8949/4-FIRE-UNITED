@@ -48,6 +48,18 @@ const OFFICIAL_SOURCES = [
     source_url: "https://in.ign.com/garena-free-fire.xml",
   },
   {
+    source_name: "GamingOnPhone Mobile Gaming News",
+    source_type: "rss",
+    region: "India and Global",
+    source_url: "https://gamingonphone.com/feed/",
+  },
+  {
+    source_name: "Free Fire Mania Specialist News",
+    source_type: "rss",
+    region: "Global",
+    source_url: "https://www.freefiremania.com.br/feed.rss",
+  },
+  {
     source_name: "Google News Ã¢â‚¬â€ Free Fire Esports India",
     source_type: "rss",
     region: "India",
@@ -168,7 +180,7 @@ const OFFICIAL_YOUTUBE_CHANNEL_IDS = new Set([
   "UCuYSf8EuD8cqeEFITmvHXYQ"
 ]);
 const ESTABLISHED_MEDIA_HOSTS = new Set([
-  "talkesport.com", "ign.com", "esports.net", "esportsinsider.com", "dexerto.com"
+  "talkesport.com", "ign.com", "esports.net", "esportsinsider.com", "dexerto.com", "gamingonphone.com"
 ]);
 
 function classifySourceReliability(sourceName = "", feedUrl = "") {
@@ -189,6 +201,9 @@ function classifySourceReliability(sourceName = "", feedUrl = "") {
   }
   if ([...ESTABLISHED_MEDIA_HOSTS].some(domain => host === domain || host.endsWith("." + domain))) {
     return { tier: "established_media", credibility: "established_media", reason: "matched_established_publisher_domain" };
+  }
+  if (host === "freefiremania.com.br" || host.endsWith(".freefiremania.com.br")) {
+    return { tier: "specialist_media", credibility: "specialist_independent_publisher", reason: "matched_specialist_free_fire_publisher_domain" };
   }
   return { tier: "unverified", credibility: "unverified", reason: "source_domain_not_in_trusted_registry" };
 }
@@ -1226,7 +1241,7 @@ async function syncTournamentLifecycle(env) {
           Number(assessment.confidence) >= 85 &&
           assessment.risk === "low" &&
           assessment.recommendation !== "reject" &&
-          ["official", "established_media"].includes(String(assessment.source_reliability?.tier || "")) &&
+          ["official", "established_media", "specialist_media"].includes(String(assessment.source_reliability?.tier || "")) &&
           !["unknown"].includes(String(assessment.event_status || "unknown"))
         )
       ) ? "approved" : String(row.approval_status || ""),
@@ -3861,7 +3876,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           let content = {};
           try { content = JSON.parse(row.approval_content || "{}"); } catch {}
           const ai = content.ai_verification || {};
-          const trusted = ["official", "established_media"].includes(String(ai.source_reliability?.tier || ""));
+          const trusted = ["official", "established_media", "specialist_media"].includes(String(ai.source_reliability?.tier || ""));
           if (!ai.assessed_at || !trusted || Number(ai.confidence) < 85 ||
               ai.risk !== "low" || ai.recommendation !== "eligible_for_draft") continue;
           const published = Date.parse(row.published_at || "");
