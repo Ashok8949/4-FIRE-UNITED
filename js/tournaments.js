@@ -1058,6 +1058,14 @@ function fourfuRender(records) {
 
   grid.innerHTML = html;
 
+  const count = (status) => sorted.filter(record => fourfuEffectiveStatus(record) === status).length;
+  const liveCount = document.querySelector("[data-tourney-live-count]");
+  const upcomingCount = document.querySelector("[data-tourney-upcoming-count]");
+  const endedCount = document.querySelector("[data-tourney-ended-count]");
+  if (liveCount) liveCount.textContent = String(count("LIVE")).padStart(2, "0");
+  if (upcomingCount) upcomingCount.textContent = String(count("UPCOMING")).padStart(2, "0");
+  if (endedCount) endedCount.textContent = String(ended.length).padStart(2, "0");
+
   fourfuUpdateClocks();
 }
 
