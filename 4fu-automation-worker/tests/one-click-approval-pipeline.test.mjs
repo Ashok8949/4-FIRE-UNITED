@@ -12,7 +12,7 @@ test("one source approval reuses an existing Instagram draft and completes its a
   const end = source.indexOf('if (request.method === "POST" && url.pathname === "/api/news/verify/batch")', start);
   assert.ok(start > 0 && end > start, "approval decision route exists");
   const route = source.slice(start, end);
-  assert.match(route, /SELECT id, status FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram'/);
+  assert.match(route, /SELECT id, status FROM ai_content_drafts WHERE approval_id = \? AND platform = 'Instagram'(?: AND language = 'English')?/);
   assert.match(route, /let draftId = existingDraft ? Number\(existingDraft\.id\) : null/);
   assert.match(route, /UPDATE ai_content_drafts SET status = 'approved'/);
   assert.match(route, /existingDraft \? "existing_draft_auto_approved" : "generated_and_auto_approved"/);
