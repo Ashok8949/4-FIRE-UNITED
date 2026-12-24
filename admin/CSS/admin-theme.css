@@ -68,3 +68,22 @@ img{max-width:100%}
 
 /* Keep the navigation pinned to the viewport while only its own list scrolls. */
 html,body{min-height:100%;}body>.sidebar,.sidebar{position:fixed!important;top:0!important;bottom:0!important;height:100vh!important;height:100dvh!important;overflow-y:auto!important;overscroll-behavior:contain!important;}
+
+
+/* 4FU shared page-frame consistency: keep Settings visually aligned with every manager page. */
+.settings-card{
+  background:linear-gradient(145deg,rgba(22,33,50,.96),rgba(14,23,37,.96))!important;
+  border:1px solid var(--fu-line)!important;
+  box-shadow:var(--fu-shadow)!important;
+  border-radius:17px!important;
+}
+.settings-card .card-title{border-bottom-color:var(--fu-line)!important}
+.settings-card .card-title h3{color:var(--fu-text)!important}
+.settings-heading h2{color:#f4f7fc!important;letter-spacing:1px}
+.settings-heading p{color:var(--fu-muted)!important}
+.settings-heading>i{background:rgba(255,118,40,.12)!important;border-color:rgba(255,145,65,.25)!important;color:var(--fu-gold)!important}
+.settings-page{max-width:1500px;margin:0 auto}
+.topbar-right{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}
+.admin-user{display:flex;align-items:center;gap:9px;color:var(--fu-muted);font-size:13px}
+.admin-user>i{color:var(--fu-gold)}
+.logout-btn{background:linear-gradient(110deg,#ff7026,#ff9a43)!important;color:#101522!important;border:0!important;border-radius:10px!important;padding:10px 16px!important;font-weight:700!important}
