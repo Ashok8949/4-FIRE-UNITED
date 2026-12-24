@@ -3182,34 +3182,32 @@ button:disabled{opacity:.55;cursor:wait}
   main{margin-left:218px;padding:0 8px}
   .workspace-nav{width:184px!important;left:10px!important}
 }
+
+/* 4FU approval-first command center */
+.command-header{position:sticky;top:0;z-index:80;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:16px 24px;background:rgba(10,13,22,.95);border-bottom:1px solid #2c3447;backdrop-filter:blur(18px)}
+.header-auth{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}.header-auth input{width:220px;min-width:160px;flex:0 1 220px}.header-auth #message{font-size:10px;color:#8ed7aa;min-width:190px}.env-badge{font-size:10px;font-weight:900;letter-spacing:1px;padding:9px 11px;border:1px solid #44516a;border-radius:9px;color:#aebbd0}
+.workspace-nav .nav-group-label{color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1.5px;padding:8px 10px}.workspace-nav button.active{background:linear-gradient(120deg,#ff7138,#ff9b5e);color:#160d09}
+.studio-hero{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:23px;margin-bottom:18px;border:1px solid #3c3b4e;border-radius:18px;background:radial-gradient(circle at 90% 10%,#ff713822,transparent 34%),linear-gradient(125deg,#171d2c,#111622)}.studio-hero h2{font-size:clamp(23px,3vw,34px);margin:4px 0 8px}.studio-hero p{max-width:760px;line-height:1.65}
+.studio-live-badge{white-space:nowrap;border:1px solid #25674c;background:#10291f;color:#9ce8c7;border-radius:30px;padding:10px 13px;font-size:10px;font-weight:900;letter-spacing:1px}.studio-live-badge i{display:inline-block;width:7px;height:7px;background:#4de39a;border-radius:50%;margin-right:7px;box-shadow:0 0 12px #4de39a;animation:fuPulse 1.8s infinite}
+.workspace-message{padding:12px 14px;margin:12px 0 18px;background:#101a28;border:1px solid #303e54;border-radius:11px;color:#aebbd0;font-size:12px}
+.ops-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.ops-card{padding:16px;border:1px solid #2b374b;border-radius:14px;background:linear-gradient(145deg,#151e2d,#0e1521);transition:transform .2s,border-color .2s}.ops-card:hover{transform:translateY(-3px);border-color:#ff8755}.ops-card small{display:block;color:#8e9cb1;font-size:10px;letter-spacing:1px;font-weight:800}.ops-card strong{display:block;font-size:clamp(22px,3vw,30px);margin:8px 0;color:#f4f7fb}.ops-card span{display:block;color:#91a0b5;font-size:11px;line-height:1.5}
+.ops-safety{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.ops-safety>div{padding:14px;border:1px solid #2b374b;border-radius:12px;background:#101723}.ops-safety b,.ops-safety span{display:block}.ops-safety b{font-size:11px;color:#dce5f2;margin-bottom:6px}.ops-safety span{font-size:11px;color:#9eacc0;line-height:1.5}
+.ops-section{padding:18px;border:1px solid #2b374b;border-radius:15px;background:#101723}.ops-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.ops-section-head h3{margin:0 0 4px}.ops-activity{display:grid;gap:8px}.ops-event{padding:12px 14px;border:1px solid #263247;border-left:3px solid #ff8755;border-radius:10px;background:#0b111b}.ops-event strong{display:block;font-size:11px;color:#e7edf7}.ops-event span{display:block;color:#9ba8bc;font-size:11px;margin-top:4px;line-height:1.5}.ops-footnote{font-size:11px;color:#8290a5;margin-top:14px;line-height:1.6}
+@keyframes fuPulse{50%{opacity:.45;box-shadow:0 0 3px #4de39a}}
+@media(max-width:900px){.ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-safety{grid-template-columns:1fr}}
+@media(max-width:650px){.command-header{padding:14px}.header-auth{width:100%;justify-content:flex-start}.header-auth input{flex:1}.studio-hero{align-items:flex-start;flex-direction:column}.ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.studio-live-badge i,.ops-card{animation:none;transition:none}}
 </style>
 </head>
 <body>
-<header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
+<header class="command-header"><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · APPROVAL COMMAND CENTER</div></div><div class="header-auth"><span class="env-badge">PREVIEW · SAFE MODE</span><input id="token" type="password" autocomplete="current-password" placeholder="Worker admin token" aria-label="Worker admin token"><button class="primary" type="button" onclick="connect()">CONNECT</button><span id="message" role="status" aria-live="polite">Secure admin session required.</span></div></header>
 <main>
-<nav class="workspace-nav" aria-label="Dashboard sections" style="position:fixed;top:94px;left:14px;bottom:16px;width:198px;z-index:60;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;">
- <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">4FU ADMIN PAGES</div>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/dashboard.html'">⌂ DASHBOARD</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/players.html'">♟ PLAYERS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/tournaments.html'">🏆 TOURNAMENTS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/gallery.html'">▧ GALLERY</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/clips.html'">▶ CLIPS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/announcements.html'">✉ ANNOUNCEMENTS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/messages.html'">✉ MESSAGES</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/applications.html'">☷ APPLICATIONS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/automation.html'">⚙ AUTOMATION</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/settings.html'">⚙ SETTINGS</button>
- <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">COMMAND CENTER</div>
- <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
- <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
- <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
- <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
- <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
- <button type="button" class="reel-nav-btn" data-panel="reelEditorPanel" onclick="switchPanel(&quot;reelEditorPanel&quot;,this)">✦ REEL EDITOR</button>
- <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
- <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
- <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
- <button type="button" class="secondary" onclick="logoutAdmin()" style="padding:8px 12px">LOG OUT</button>
+<nav class="workspace-nav" aria-label="4FU workspaces">
+ <div class="nav-group-label">WORKSPACE</div>
+ <button type="button" class="active" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">✓ APPROVAL STUDIO</button>
+ <button type="button" data-panel="opsPanel" onclick="switchPanel('opsPanel',this)">◉ LIVE OPERATIONS</button>
+ <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● CHECKING LIVE STATUS</span>
+ <button type="button" class="secondary" onclick="logoutAdmin()">LOG OUT</button>
 </nav>
 <section id="websiteIntelPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">02 / WEBSITE INTELLIGENCE</div><h2>4FU WEBSITE SCANNER</h2><div class="muted">Scans the public 4FU website, identifies real features and creates evidence-based Reel ideas. Login-only or client-rendered content may not be visible to the scanner.</div></div><span class="badge">fire-united.web.app</span></div>
@@ -3228,7 +3226,7 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="playerIntelStatus" class="muted" role="status" aria-live="polite">Enter a UID and select the player region. No post will be published.</div>
  <div id="playerIntelResults" class="cards" style="margin-top:16px"><div class="empty">No player analyzed yet.</div></div>
 </section>
-<section id="overviewPanel" class="panel workspace-panel active" style="margin-top:0">
+<section id="overviewPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="welcome-card"><div><div class="section-kicker">4FU UNITED · ADMIN COMMAND CENTER</div><h1>Welcome back, Admin.</h1><p class="muted">Your newsroom, AI content and Instagram publishing operations — all in one place.</p><div class="welcome-meta" id="welcomeMeta">Secure workspace · Preview environment</div></div><div class="welcome-mark">4FU<span>●</span></div></div>
  <div class="stats overview-stats"><div class="stat"><small>NEWS IN PIPELINE</small><strong id="homeNews">—</strong><span id="homePending" class="stat-note">Pending review</span></div><div class="stat"><small>AI CONTENT DRAFTS</small><strong id="homeDrafts">—</strong><span id="homeDraftPending" class="stat-note">Needs review</span></div><div class="stat"><small>QUEUED POSTS</small><strong id="homeQueued">—</strong><span class="stat-note">Instagram scheduled</span></div><div class="stat"><small>SUCCESSFULLY PUBLISHED</small><strong id="homePublished">—</strong><span class="stat-note">Instagram posts</span></div></div>
  <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">QUICK ACTIONS</div><h2>Workspace shortcuts</h2><div class="quick-actions"><button class="quick-action" onclick="switchPanel('newsPanel')"><b>01</b><span><strong>Review newsroom</strong><small>Verify and approve Free Fire news</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('studioPanel')"><b>02</b><span><strong>Open AI Studio</strong><small>Review captions and branded media</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('publishingPanel')"><b>03</b><span><strong>Publishing queue</strong><small>Schedule and monitor Instagram posts</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('reportsPanel')"><b>04</b><span><strong>View reports</strong><small>Workflow totals and publishing history</small></span><i>↗</i></button></div></div><div class="panel inner-panel"><div class="section-kicker">SYSTEM OVERVIEW</div><h2>Connection status</h2><div id="systemHealth" class="health-list">Waiting for secure login…</div></div></div>
@@ -3237,12 +3235,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="newsPanel" class="workspace-panel">
 <h2>News Approval Dashboard</h2>
 <div class="muted">Review discoveries, verify news and control AI content drafts.</div>
-<div class="toolbar">
-<input id="token" type="password" placeholder="Enter ADMIN_API_TOKEN">
-<button class="primary" onclick="connect()">CONNECT</button>
-<button class="secondary" onclick="load()">↻ REFRESH</button>
-</div>
-<div id="message">Enter your admin token to load approvals.</div>
+<div class="toolbar"><button class="secondary" onclick="load()">↻ REFRESH STATUS</button></div><div id="newsMessageLegacy" class="muted">Legacy newsroom tools are maintained in the background.</div>
 <div class="stats">
 <div class="stat"><small>TOTAL NEWS</small><strong id="total">—</strong></div>
 <div class="stat"><small>PENDING</small><strong id="pending">—</strong></div>
@@ -3290,8 +3283,8 @@ button:disabled{opacity:.55;cursor:wait}
  </section>
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
-<section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
- <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+<section id="studioPanel" class="panel workspace-panel active approval-workspace" style="margin-top:0;padding:20px">
+ <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · CONTENT APPROVALS</div><h2>Review once. 4FU handles the rest.</h2><p class="muted">Check the source, caption and branded creative. Your routine action is <b>APPROVE &amp; AUTO-QUEUE</b>. Media preparation and scheduling continue automatically; live publishing remains protected by its separate safety switch.</p></div><div class="studio-live-badge"><i></i> LIVE WORKSPACE</div></div><div class="panel-head"><div><h3>Approval inbox</h3><div class="muted">Newest drafts first · live refresh every 20 seconds</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH</button></div>
 
 
  <div class="stats" style="margin-bottom:12px">
@@ -3303,6 +3296,23 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
  <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
 
+</section>
+</section>
+<section id="opsPanel" class="panel workspace-panel ops-workspace" style="margin-top:0;padding:20px">
+ <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · LIVE SYSTEM TELEMETRY</div><h2>Automation command view</h2><p class="muted">Live records from the deployed Preview Worker and Cloudflare D1. No simulated progress and no manual run button.</p></div><div class="studio-live-badge"><i></i> AUTO REFRESH · 20 SEC</div></div>
+ <div class="ops-grid">
+  <article class="ops-card"><small>WORKER</small><strong id="opsWorker">CHECKING</strong><span id="opsWorkerDetail">Waiting for live response</span></article>
+  <article class="ops-card"><small>DATABASE</small><strong id="opsDatabase">—</strong><span>Cloudflare D1 · Preview</span></article>
+  <article class="ops-card"><small>NEWS DISCOVERED</small><strong id="opsDiscovered">—</strong><span>Source ingestion total</span></article>
+  <article class="ops-card"><small>NEEDS APPROVAL</small><strong id="opsPending">—</strong><span>Waiting in review inbox</span></article>
+  <article class="ops-card"><small>AI DRAFTS</small><strong id="opsDrafts">—</strong><span>Generated content assets</span></article>
+  <article class="ops-card"><small>SCHEDULED</small><strong id="opsScheduled">—</strong><span id="opsQueueDetail">Posts awaiting delivery</span></article>
+  <article class="ops-card"><small>PUBLISHED</small><strong id="opsPublished">—</strong><span>Confirmed publish records</span></article>
+  <article class="ops-card"><small>FAILED</small><strong id="opsFailed">—</strong><span>Items requiring attention</span></article>
+ </div>
+ <div class="ops-safety"><div><b>Instagram publishing</b><span id="opsInstagram">Checking protected state…</span></div><div><b>Telegram delivery</b><span id="opsTelegram">Checking protected state…</span></div><div><b>Last pipeline run</b><span id="opsLastRun">No run data loaded yet.</span></div></div>
+ <div class="ops-section"><div class="ops-section-head"><div><h3>Live automation activity</h3><p class="muted">Actual Worker events, newest first.</p></div><button class="secondary" onclick="loadStudioOperations()">↻ REFRESH TELEMETRY</button></div><div id="opsActivity" class="ops-activity"><div class="empty">Waiting for authenticated telemetry…</div></div></div>
+ <div class="ops-footnote">Automatic discovery and processing run on the configured Worker schedule. Opening this page only reads status; it does not trigger a pipeline run or publish content.</div>
 </section>
 <section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
@@ -3341,7 +3351,7 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 </main>
 <script>
-let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
+let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[],studioRefreshTimer=null;
 const el=id=>document.getElementById(id);
 function openReelEditor(){
  switchPanel("reelEditorPanel");
@@ -3351,7 +3361,8 @@ function switchPanel(id,button){
  document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
- if(id==="studioPanel"&&authenticated)loadDrafts();
+ if(id==="studioPanel"&&authenticated){loadDrafts();loadStudioOperations();}
+ if(id==="opsPanel"&&authenticated)loadStudioOperations();
  if(id==="reelEditorPanel"&&authenticated){loadReelRenders();loadApprovedReelDrafts();}
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
@@ -3367,25 +3378,16 @@ async function api(path,method="GET",body){
 async function connect(){
  const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
  el("message").textContent="Creating secure admin session…";
- try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="Secure session active · Token is not stored in browser storage.";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");if(requestedPanel&&document.getElementById(requestedPanel))switchPanel(requestedPanel)}catch(error){el("message").textContent="Login failed: "+error.message}
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated){loadStudioOperations();loadDrafts()}},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
 }
 async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
  if(!authenticated)return;
- el("message").textContent="Loading approvals...";
+ el("message").textContent="SYNCING LIVE WORKSPACE…";
  try{
- const d=await api("/api/approvals");items=d.approvals||[];
- el("total").textContent=items.length;
- el("pending").textContent=items.filter(x=>x.status==="pending").length;
- el("approved").textContent=items.filter(x=>x.status==="approved").length;
- el("rejected").textContent=items.filter(x=>x.status==="rejected").length;
- el("message").textContent="Connected · "+new Date().toLocaleTimeString();
- render();
-  await loadDrafts();
-  await loadScheduledPosts();
-  await refreshDashboard();
-  await loadReports();
- }catch(e){el("message").textContent="Error: "+e.message}
+  await Promise.all([loadDrafts(),loadStudioOperations()]);
+  el("message").textContent="LIVE SESSION · SYNCED "+new Date().toLocaleTimeString();
+ }catch(e){el("message").textContent="WORKSPACE SYNC ERROR · "+e.message}
 }
 function render(){
  const q=el("search").value.toLowerCase(),f=el("filter").value;
@@ -3588,12 +3590,47 @@ async function loadDrafts(){
   el("draftTotal").textContent=drafts.length;
   el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
-  el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
-  renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
+  el("draftScheduled").textContent=drafts.filter(x=>["scheduled","publishing","published"].includes(String(x.scheduled_status||""))).length;
+  renderDrafts();el("draftMessage").textContent="LIVE INBOX · "+drafts.filter(x=>x.status==="draft").length+" awaiting approval · Auto-refresh active.";
+  const recoveryDraft=drafts.find(x=>x.status==="approved"&&!x.scheduled_status);
+  if(recoveryDraft){
+   const recoveryId=Number(recoveryDraft.id),marker="4fu_auto_recovery_"+recoveryId;
+   if(!sessionStorage.getItem(marker)){
+    sessionStorage.setItem(marker,"1");
+    try{
+     const resumed=await api("/api/ai/drafts/"+recoveryId+"/decision","POST",{decision:"approved",admin:"4FU Dashboard"});
+     if(resumed.mediaPreparation?.status==="prepared")await autoRouteApprovedSourceMedia(recoveryId);
+     else el("draftMessage").textContent="Approved draft #"+recoveryId+" · automatic recovery needs attention: "+(resumed.mediaPreparation?.reason||"media preparation pending");
+     await loadDrafts();return;
+    }catch(recoveryError){el("draftMessage").textContent="Approved draft #"+recoveryId+" · recovery error: "+recoveryError.message}
+   }
+  }
   // Source-first policy: generated posters are never converted into Reels.
 
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
+async function loadStudioOperations(){
+ if(!authenticated)return;
+ const host=el("opsActivity");
+ const put=(id,value)=>{const node=el(id);if(node)node.textContent=String(value??"—")};
+ try{
+  const [sr,ar,qr,mr,tr]=await Promise.all([api("/api/status"),api("/api/activity?limit=12"),api("/api/scheduled-posts"),api("/api/meta/status").catch(()=>({})),api("/api/telegram/status").catch(()=>({}))]);
+  const d=sr.status||{},posts=qr.scheduledPosts||[],p=mr.publishing||{},tg=tr.telegram||tr;
+  put("opsWorker","ONLINE");put("opsWorkerDetail","Authenticated · Preview Worker responding");put("opsDatabase",d.database||"CONNECTED");
+  put("opsDiscovered",Number(d.discoveredItems||0).toLocaleString());put("opsPending",Number(d.pendingApprovals||0).toLocaleString());put("opsDrafts",Number(d.aiDrafts||0).toLocaleString());
+  put("opsScheduled",Number(d.scheduledPosts||0).toLocaleString());put("opsQueueDetail",posts.length+" queue records loaded");put("opsPublished",Number(d.publishedPosts||0).toLocaleString());put("opsFailed",Number(d.failedPosts||0).toLocaleString());
+  put("opsInstagram","Live publishing: "+(p.livePublishingEnabled?"ON":"OFF")+(p.ready?" · configured":" · protected / not ready"));
+  put("opsTelegram","Telegram: "+(tg.enabled?"ENABLED":"DISABLED")+" · Live send: "+(tg.liveSendEnabled?"ON":"OFF"));
+  const run=d.lastRun||{};put("opsLastRun",run.status?String(run.job_name||"Pipeline")+" · "+String(run.status).toUpperCase()+" · "+String(run.finished_at||run.started_at||""):"No automation run recorded yet.");
+  put("livePublishingPill","● INSTAGRAM LIVE "+(p.livePublishingEnabled?"ON":"OFF"));
+  const rows=ar.activity||[];
+  host.innerHTML=rows.length?rows.map(x=>'<article class="ops-event"><strong>'+esc(String(x.event_type||"activity").replaceAll("."," · ").replaceAll("_"," ").toUpperCase())+'</strong><span>'+esc(x.message||"")+" · "+esc(fmtTime(x.created_at))+'</span></article>').join(""):'<div class="empty">No activity has been recorded yet.</div>';
+ }catch(e){
+  put("opsWorker","OFFLINE");put("opsWorkerDetail",e.message);
+  if(host)host.innerHTML='<div class="empty">Live telemetry unavailable · '+esc(e.message)+'</div>';
+ }
+}
+
 async function loadDraftsAfterReelConversion(){
  const result=await api("/api/ai/drafts");
  drafts=result.drafts||[];
@@ -4084,21 +4121,21 @@ async function renderFreeLocalReel(){
 }
 function renderDrafts(){
  const host=el("draftCards");
- if(!drafts.length){host.innerHTML='<div class="empty">No AI drafts found. Generate drafts from eligible approved news.</div>';return}
+ if(!drafts.length){host.innerHTML='<div class="empty">No drafts waiting right now. New eligible stories are discovered and drafted automatically.</div>';return}
  host.innerHTML=drafts.map(d=>{
   const id=Number(d.id),status=String(d.status||"draft");
   const controls=status==="draft"?
-   '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
-   status==="approved" && d.scheduled_status?
+   '<div class="actions approval-actions"><button class="approve approval-primary" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE &amp; AUTO-QUEUE</button></div>':
+   status==="approved" && ["scheduled","publishing","published"].includes(String(d.scheduled_status||""))?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ AUTOMATICALLY QUEUED · '+esc(d.scheduled_at||"")+'</div><div class="meta" style="margin-top:8px;color:#8ed7aa">'+(String(d.media_type||"").toUpperCase()==="REELS"?"CINEMATIC 4FU REEL":"BRANDED 4FU FEED POST")+' · No further action required.</div>':
    status==="approved"?
-   '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">This approved item is not yet queued. Resume the automatic media and scheduling workflow with one click.</div><div class="actions"><button class="primary" data-draft-action="resume" data-draft-id="'+id+'">RESUME AUTOMATION</button></div></div>':
+   '<div class="schedule-box"><div class="schedule-title">AUTOMATION STATUS</div><div class="schedule-help">This approved item is being checked for automatic media preparation and queue recovery. No second approval is required.</div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
-   '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
-   '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
-   '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
+   '<div class="draft-label">TITLE</div><div class="draft-content">'+esc(d.title||"—")+'</div>'+
+   '<div class="draft-label">CAPTION</div><div class="draft-content draft-caption">'+esc(d.caption||"—")+'</div>'+
+   '<div class="draft-label">HASHTAGS</div><div class="draft-content">'+esc(d.hashtags||"—")+'</div>'+
    (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+''+
    (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 4:5 · 720 × 900</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:4/5;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a>'+(status==="draft"?'<button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button>':'')+'</div></div>':'')+(shouldRenderDraftAsReel(d)?'<div id="auto-reel-preview-'+id+'" style="display:none;margin-top:14px;padding:12px;border:1px solid #ff8a32;border-radius:12px;background:#090d16"><div class="draft-label">9:16 REEL PREVIEW</div><video controls playsinline preload="metadata" style="display:block;width:min(100%,360px);max-height:640px;background:#000;border-radius:10px;margin-top:8px"></video><div class="meta auto-reel-preview-status" style="margin-top:8px">Preparing local preview…</div><a class="secondary auto-reel-download" style="display:none;margin-top:8px;text-decoration:none" download="4FU-NEWS-REEL.mp4">DOWNLOAD REEL</a></div>':'')+controls+'</article>';
  }).join("");
@@ -4108,7 +4145,7 @@ async function saveDraft(id){
  catch(e){el("draftMessage").textContent="Save failed: "+e.message}
 }
 async function decideDraft(id,decision){
- if(!confirm("Are you sure you want to "+(decision==="approved"?"approve":"reject")+" AI draft #"+id+"?"))return;
+ if(decision!=="approved"&&!confirm("Are you sure you want to reject AI draft #"+id+"?"))return;
  const status=el("draftMessage");
  status.textContent=decision==="approved"?"Approving · preparing branded media and adding it to the automatic queue…":"Rejecting draft…";
  try{
