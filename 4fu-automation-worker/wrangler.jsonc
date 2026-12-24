@@ -31,7 +31,8 @@
         "TELEGRAM_ENABLED": "false",
         "TELEGRAM_LIVE_SEND": "false",
         "PREVIEW_CRON_TEST_ENABLED": "true",
-        "PREVIEW_CRON_LOCK_ENABLED": "true"
+        "PREVIEW_CRON_LOCK_ENABLED": "true",
+        "META_REDIRECT_URI": "https://4fu-preview-automation-worker.4fu-freefire.workers.dev/auth/meta/callback"
       },
       "ai": {
         "binding": "AI"
