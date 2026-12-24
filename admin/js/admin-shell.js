@@ -16,7 +16,6 @@
     ["settings.html","Settings","fa-gear"]
   ];
   const current = (location.pathname.split("/").pop() || "dashboard.html").toLowerCase();
-  const panel = new URLSearchParams(location.search).get("panel") || "studioPanel";
   const nav = document.createElement("aside");
   nav.className = "sidebar";
   nav.setAttribute("aria-label","Admin navigation");
