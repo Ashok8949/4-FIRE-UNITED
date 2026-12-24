@@ -1417,7 +1417,7 @@ async function refreshTournamentResult(env, eventId) {
   return { refreshed: true, verification: result.verification, tournament: updated };
 }
 
-async function generateAiDraft(env, approvalId, platform, language) {
+async function generateAiDraft(env, approvalId, platform, language, options = {}) {
   const item = await env.DB.prepare(
     `SELECT a.id AS approval_id, a.status, a.content AS approval_content,
             d.title, d.description, d.content_url, d.region, d.published_at
@@ -1436,9 +1436,10 @@ async function generateAiDraft(env, approvalId, platform, language) {
   if (!verification) {
     return { error: "Run AI news verification before generating a draft", status: 409 };
   }
-  if (verification.recommendation !== "eligible_for_draft") {
+  const humanReviewedOverride = options.allowHumanReviewed === true && verification.recommendation === "human_review";
+  if (verification.recommendation !== "eligible_for_draft" && !humanReviewedOverride) {
     return {
-      error: "AI verification recommends human review or rejection; draft generation is blocked",
+      error: "AI verification recommends rejection or unresolved review; draft generation is blocked",
       status: 409,
       verification: {
         credibility: verification.credibility || "unclear",
@@ -3321,10 +3322,31 @@ el("cards").addEventListener("click",async e=>{
  const id=Number(b.dataset.id),action=b.dataset.action;
  try{
  b.disabled=true;
- if(action==="verify")await api("/api/news/verify/"+id,"POST",{});
- else await api("/api/approvals/"+id+"/decision","POST",{decision:action,admin:"4FU Dashboard"});
- el("message").textContent="Action completed for news #"+id;
+ let result=null;
+ if(action==="verify") {
+   result=await api("/api/news/verify/"+id,"POST",{});
+ } else {
+   result=await api("/api/approvals/"+id+"/decision","POST",{decision:action,admin:"4FU Dashboard"});
+ }
  await load();
+ if(action==="approved"){
+   const flow=result?.draftGeneration||{};
+   const schedule=flow.autoSchedule||{};
+   const media=flow.mediaPreparation||{};
+   if(schedule.status==="scheduled"||schedule.status==="already_queued"){
+     el("message").textContent="Approved · AI draft generated · 4FU media prepared · Instagram queue "+schedule.status+".";
+   }else if(flow.status==="skipped"){
+     el("message").textContent="Approved, but content automation skipped: "+(flow.reason||"source verification rejected this item")+".";
+   }else if(flow.status==="failed"||media.status==="failed"||schedule.status==="failed"||schedule.status==="blocked"){
+     el("message").textContent="Approved · Automation needs configuration: "+(flow.reason||media.reason||schedule.reason||"check activity logs")+".";
+   }else{
+     el("message").textContent="Approved · Automation result: "+(flow.status||"processing")+".";
+   }
+ }else if(action==="rejected"){
+   el("message").textContent="News #"+id+" rejected.";
+ }else{
+   el("message").textContent="AI verification completed for news #"+id+".";
+ }
  }catch(err){el("message").textContent="Error: "+err.message;b.disabled=false}
 });
 
@@ -4596,16 +4618,28 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
             ).bind(approvalId).first();
             let approvalContent = {};
             try { approvalContent = JSON.parse(approvedItem?.content || "{}"); } catch {}
-            const recommendation = approvalContent.ai_verification?.recommendation || "human_review";
-            if (recommendation !== "eligible_for_draft") {
-              draftGeneration = { status: "skipped", reason: "ai_recommendation_" + recommendation };
+            let verification = approvalContent.ai_verification || null;
+            // The approval click is the single human review action. If AI has not
+            // assessed this item yet, assess it now instead of requiring a separate
+            // VERIFY button or a second manual approval step.
+            if (!verification?.assessed_at) {
+              const assessed = await verifyNewsItem(env, approvalId);
+              if (assessed.error || !assessed.verification) {
+                throw new Error(assessed.error || "automatic_news_verification_failed");
+              }
+              verification = assessed.verification;
+            }
+            const recommendation = verification.recommendation || "human_review";
+            if (recommendation === "reject") {
+              draftGeneration = { status: "skipped", reason: "ai_recommendation_reject" };
             } else {
+              const allowHumanReviewed = recommendation === "human_review";
               const existingDraft = await env.DB.prepare(
                 "SELECT id, status FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram' AND language = 'English' LIMIT 1"
               ).bind(approvalId).first();
               let draftId = existingDraft ? Number(existingDraft.id) : null;
               if (!existingDraft) {
-                const generated = await generateAiDraft(env, approvalId, "Instagram", "English");
+                const generated = await generateAiDraft(env, approvalId, "Instagram", "English", { allowHumanReviewed });
                 if (generated.error || !generated.draft?.id) {
                   draftGeneration = { status: "failed", reason: String(generated.error || "draft_id_missing").slice(0, 180) };
                 } else {
