@@ -4094,7 +4094,7 @@ function renderDrafts(){
   const controls=status==="draft"?
    '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
-   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>'+(String(d.platform||"").toLowerCase()==="instagram"&& !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase())?'<div class="meta" style="margin-top:8px;color:#ffb37d">AUTO REEL · Approved Instagram image will be converted to a 9:16 Reel automatically when AI Studio loads.</div>':''):
+   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>'+(String(d.platform||"").toLowerCase()==="instagram"&&shouldRenderDraftAsReel(d)&& !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase())?'<div class="meta" style="margin-top:8px;color:#ffb37d">AUTO REEL · Video-led story selected for 9:16 video.</div>':'<div class="meta" style="margin-top:8px;color:#8ed7aa">FEED POST · Routine news stays as a branded image post.</div>'):
    status==="approved"?
    '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
@@ -4104,7 +4104,7 @@ function renderDrafts(){
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
    (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+
-   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button></div></div>':'')+controls+'</article>';
+   (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button></div></div>':'')+(shouldRenderDraftAsReel(d)?'<div id="auto-reel-preview-'+id+'" style="display:none;margin-top:14px;padding:12px;border:1px solid #ff8a32;border-radius:12px;background:#090d16"><div class="draft-label">9:16 REEL PREVIEW</div><video controls playsinline preload="metadata" style="display:block;width:min(100%,360px);max-height:640px;background:#000;border-radius:10px;margin-top:8px"></video><div class="meta auto-reel-preview-status" style="margin-top:8px">Preparing local preview…</div><a class="secondary auto-reel-download" style="display:none;margin-top:8px;text-decoration:none" download="4FU-NEWS-REEL.mp4">DOWNLOAD REEL</a></div>':'')+controls+'</article>';
  }).join("");
 }
 async function saveDraft(id){
@@ -4901,9 +4901,24 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                       mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
                         ? { status: "prepared", mediaType: "IMAGE", purpose: "local_reel_source" }
                         : { status: "failed", reason: "draft_changed_before_media_attach" };
-                      autoSchedule = mediaPreparation.status === "prepared"
-                        ? { status: "awaiting_local_reel_render", requiresBrowserRender: true }
-                        : { status: "blocked", reason: "image_source_not_ready" };
+                      if (mediaPreparation.status !== "prepared") {
+                        autoSchedule = { status: "blocked", reason: "image_source_not_ready" };
+                      } else {
+                        const format = chooseInstagramContentFormat([approvalContent.title, approvalContent.description, approvalContent.summary, JSON.stringify(approvalContent.ai_verification?.key_facts || [])].join(" "));
+                        if (format === "REEL") {
+                          autoSchedule = { status: "awaiting_local_reel_render", requiresBrowserRender: true, contentFormat: "REEL" };
+                        } else {
+                          const alreadyQueued = await env.DB.prepare("SELECT id, status, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1").bind(draftId).first();
+                          if (alreadyQueued) autoSchedule = { status: "already_queued", scheduledPostId: alreadyQueued.id, scheduledAt: alreadyQueued.scheduled_at, contentFormat: "POST" };
+                          else {
+                            const latestPost = await env.DB.prepare("SELECT MAX(scheduled_at) AS latest_at FROM scheduled_posts WHERE platform = 'Instagram' AND status IN ('scheduled','publishing')").first();
+                            const latestMs = latestPost?.latest_at ? Date.parse(latestPost.latest_at) : NaN;
+                            const scheduledAt = new Date(Math.max(Date.now() + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0)).toISOString();
+                            const queued = await env.DB.prepare("INSERT OR IGNORE INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')").bind(approvedDraft.approval_id, draftId, scheduledAt).run();
+                            autoSchedule = (queued.meta?.changes ?? 0) === 1 ? { status: "scheduled", scheduledPostId: queued.meta?.last_row_id ?? null, scheduledAt, contentFormat: "POST" } : { status: "failed", reason: "post_schedule_insert_conflict", contentFormat: "POST" };
+                          }
+                        }
+                      }
                     }
                   }
                   draftGeneration = {
@@ -4913,7 +4928,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                     autoSchedule,
                     nextApprovalRequired: false
                   };
-                  await writeLog(env, "approval.one_click_pipeline", "Source approval generated and approved the Instagram draft; the browser must render and upload its Reel before scheduling.", {
+                  await writeLog(env, "approval.one_click_pipeline", "Source approval generated Instagram content; visual-first stories render as Reels and routine news is queued as a feed image post.", {
                     approvalId, draftId, reusedExistingDraft: Boolean(existingDraft), mediaPreparation, autoSchedule
                   });
                 }
