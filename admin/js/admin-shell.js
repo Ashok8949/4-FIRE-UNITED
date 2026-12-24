@@ -14,7 +14,7 @@
     ["automation.html","Automation","fa-robot"],
     ["telegram-deliveries.html","Telegram Delivery","fa-paper-plane"],
     ["reel-studio.html","Reel Studio","fa-film"],
-    ["https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel","AI Studio","fa-wand-magic-sparkles"],
+    ["ai-studio.html","AI Studio","fa-wand-magic-sparkles"],
     ["settings.html","Settings","fa-gear"]
   ];
   const current = (location.pathname.split("/").pop() || "dashboard.html").toLowerCase();
