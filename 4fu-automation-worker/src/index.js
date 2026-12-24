@@ -1911,9 +1911,9 @@ async function generateInstagramImageBytes(env, draft) {
   let seed = 0;
   for (let i = 0; i < seedText.length; i++) seed = (seed * 31 + seedText.charCodeAt(i)) >>> 0;
   const layout = seed % 3;
-  const titleStart = titleLines.length === 1 ? 900 : titleLines.length === 2 ? 850 : 800;
+  const titleStart = titleLines.length === 1 ? 1090 : titleLines.length === 2 ? 1030 : 970;
   const titleSvg = titleLines.map((line, index) =>
-    '<text x="' + (layout === 1 ? 84 : 76) + '" y="' + (titleStart + index * 70) + '" fill="#ffffff" stroke="#080811" stroke-opacity=".72" stroke-width="5" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="' + (titleLines.length === 3 ? 55 : 64) + '" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
+    '<text x="' + (layout === 1 ? 84 : 76) + '" y="' + (titleStart + index * 76) + '" fill="#ffffff" stroke="#080811" stroke-opacity=".72" stroke-width="5" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="' + (titleLines.length === 3 ? 58 : 68) + '" font-weight="900" letter-spacing="1">' + xmlSafe(line) + '</text>'
   ).join("");
   let brandSvg = "";
   let accentSvg = "";
@@ -1922,32 +1922,32 @@ async function generateInstagramImageBytes(env, draft) {
     brandSvg = '<image x="58" y="42" width="112" height="112" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
       '<text x="190" y="91" fill="#ffffff" stroke="#080811" stroke-opacity=".72" stroke-width="4" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="42" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
       '<text x="192" y="132" fill="#ffb184" stroke="#080811" stroke-opacity=".82" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="23" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>';
-    accentSvg = '<path d="M0 735 Q280 685 560 725 T1080 700 V1080 H0Z" fill="#080811" fill-opacity=".66"/><rect x="76" y="770" width="176" height="8" rx="4" fill="url(#accent)"/>';
+    accentSvg = '<path d="M0 1000 Q280 950 560 990 T1080 965 V1350 H0Z" fill="#080811" fill-opacity=".66"/><rect x="76" y="1050" width="176" height="8" rx="4" fill="url(#accent)"/>';
   } else if (layout === 1) {
     // Editorial: transparent right-aligned brand lockup, clean headline lower-left.
     brandSvg = '<image x="850" y="38" width="104" height="104" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
       '<text x="820" y="166" text-anchor="middle" fill="#ffffff" stroke="#080811" stroke-opacity=".75" stroke-width="4" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="37" font-weight="900" letter-spacing="2">4FU UNITED</text>' +
       '<text x="820" y="198" text-anchor="middle" fill="#ffb184" stroke="#080811" stroke-opacity=".85" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="18" font-weight="700" letter-spacing="1">@4FIREUNITEDOFFICIAL</text>';
-    accentSvg = '<path d="M0 744 L1080 700 V1080 H0Z" fill="#080811" fill-opacity=".70"/><rect x="84" y="770" width="150" height="8" rx="4" fill="url(#accent)"/>';
+    accentSvg = '<path d="M0 1008 L1080 960 V1350 H0Z" fill="#080811" fill-opacity=".70"/><rect x="84" y="1050" width="150" height="8" rx="4" fill="url(#accent)"/>';
   } else {
     // Breaking-news: compact floating logo left, identity text right, angled lower gradient.
     brandSvg = '<image x="64" y="46" width="96" height="96" preserveAspectRatio="xMidYMid meet" xlink:href="' + logoDataUri + '"/>' +
       '<text x="178" y="91" fill="#ffffff" stroke="#080811" stroke-opacity=".72" stroke-width="4" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="44" font-weight="900" letter-spacing="3">4FU UNITED</text>' +
       '<text x="180" y="132" fill="#ffb184" stroke="#080811" stroke-opacity=".82" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="23" font-weight="700" letter-spacing="2">@4FIREUNITEDOFFICIAL</text>';
-    accentSvg = '<path d="M0 720 L1080 680 V1080 H0Z" fill="#080811" fill-opacity=".68"/><rect x="76" y="770" width="184" height="8" rx="4" fill="url(#accent)"/>';
+    accentSvg = '<path d="M0 990 L1080 945 V1350 H0Z" fill="#080811" fill-opacity=".68"/><rect x="76" y="770" width="184" height="8" rx="4" fill="url(#accent)"/>';
   }
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="720" viewBox="0 0 1080 1080">' +
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="900" viewBox="0 0 1080 1350">' +
     '<defs><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + palette.accent + '"/><stop offset="1" stop-color="' + palette.frame + '"/></linearGradient></defs>' +
     // A dedicated 4FU gradient stage frames the original source image; no duplicated or cropped background.
     '<defs><linearGradient id="stage" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + palette.deep + '"/><stop offset=".52" stop-color="' + palette.mid + '"/><stop offset="1" stop-color="' + palette.deep + '"/></linearGradient><linearGradient id="frame" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + palette.frame + '"/><stop offset="1" stop-color="' + palette.accent + '"/></linearGradient></defs>' +
     '<rect width="1080" height="1080" fill="url(#stage)"/>' +
-    '<circle cx="90" cy="430" r="250" fill="' + palette.glow + '" fill-opacity=".20"/><circle cx="990" cy="540" r="270" fill="' + palette.accent + '" fill-opacity=".10"/>' +
-    '<rect x="20" y="174" width="1040" height="602" rx="22" fill="url(#frame)" fill-opacity=".9"/>' +
-    '<rect x="26" y="180" width="1028" height="590" rx="17" fill="#0b0b13"/>' +
-    '<image x="28" y="182" width="1024" height="586" preserveAspectRatio="xMidYMid meet" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
+    '<circle cx="90" cy="590" r="300" fill="' + palette.glow + '" fill-opacity=".20"/><circle cx="990" cy="700" r="320" fill="' + palette.accent + '" fill-opacity=".10"/>' +
+    '<rect x="20" y="232" width="1040" height="770" rx="22" fill="url(#frame)" fill-opacity=".9"/>' +
+    '<rect x="26" y="238" width="1028" height="758" rx="17" fill="#0b0b13"/>' +
+    '<image x="28" y="240" width="1024" height="754" preserveAspectRatio="xMidYMid meet" xlink:href="data:' + sourceImage.mime + ';base64,' + sourceImage.base64 + '"/>' +
     brandSvg + accentSvg + titleSvg +
-    '<text x="76" y="1038" fill="#ffffff" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="21" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
-    '<text x="1004" y="1038" text-anchor="end" fill="#ffad78" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
+    '<text x="76" y="1305" fill="#ffffff" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="21" font-weight="700" letter-spacing="3">PLAY BOLD. STAND UNITED.</text>' +
+    '<text x="1004" y="1305" text-anchor="end" fill="#ffad78" stroke="#080811" stroke-opacity=".65" stroke-width="3" paint-order="stroke fill" font-family="Rajdhani, sans-serif" font-size="20" font-weight="800">4FU</text></svg>';
   const renderer = await Resvg.async(svg, { fitTo: { mode: "width", value: 720 }, font: { fontBuffers: [fontBytes], defaultFontFamily: "Rajdhani", sansSerifFamily: "Rajdhani" } });
   let pngBytes;
   try { const rendered = renderer.render(); try { pngBytes = rendered.asPng(); } finally { rendered.free(); } } finally { renderer.free(); }
