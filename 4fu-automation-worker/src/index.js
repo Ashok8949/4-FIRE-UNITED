@@ -2070,10 +2070,11 @@ async function publishInstagramPost(env, scheduledPostId) {
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
     const attempt = Number(row.attempt_count || 0) + 1;
-    // Failures before /media_publish are safe to retry: no public post could
-    // have been created. After that request begins, require manual inspection
+    // For a Meta-resumable Reel, the temporary uploaded container must be reused;
+    // never retry by falling back to the draft's still-image URL. Other pre-publish
+    // failures are safe to retry. After /media_publish begins, require inspection
     // because a lost response may hide a successful publication.
-    const safeToRetry = !publishRequestStarted && attempt < 3;
+    const safeToRetry = !publishRequestStarted && !hasPreuploadedReel && attempt < 3;
     if (safeToRetry) {
       const delayMinutes = attempt === 1 ? 5 : 15;
       await env.DB.prepare(
