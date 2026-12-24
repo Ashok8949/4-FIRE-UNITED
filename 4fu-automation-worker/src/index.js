@@ -2334,12 +2334,12 @@ async function enqueueNewsVerificationJobs(env, scheduledTime = null) {
         available_at = ?,
         queue_sent_at = NULL,
         lease_token = NULL,
-        lease_expires_at = NULL,
+        lease_until = NULL,
         last_error = COALESCE(last_error, 'Queue consumer lease expired before completion.'),
         updated_at = ?
     WHERE status = 'processing'
-      AND lease_expires_at IS NOT NULL
-      AND lease_expires_at <= ?
+      AND lease_until IS NOT NULL
+      AND lease_until <= ?
   `).bind(now, now, staleLeaseCutoff).run();
   const staleDeliveryCutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   await env.DB.prepare(`
@@ -2412,7 +2412,7 @@ async function runAutomationQueueJob(env, message) {
   const leaseToken = crypto.randomUUID();
   const leaseExpiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
   const claimed = await env.DB.prepare(
-    "UPDATE automation_jobs SET status='processing', attempts=attempts+1, lease_token=?, lease_expires_at=?, updated_at=? WHERE job_key=? AND job_type=? AND status IN ('queued','retry') AND available_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)"
+    "UPDATE automation_jobs SET status='processing', attempts=attempts+1, lease_token=?, lease_until=?, updated_at=? WHERE job_key=? AND job_type=? AND status IN ('queued','retry') AND available_at<=? AND (lease_until IS NULL OR lease_until<=?)"
   ).bind(leaseToken, leaseExpiresAt, now, jobKey, jobType, now, now).run();
   if ((claimed.meta?.changes ?? 0) !== 1) {
     return { ok: true, duplicate: true, jobKey, reason: "already_claimed_or_not_due" };
@@ -2458,7 +2458,7 @@ async function runAutomationQueueJob(env, message) {
 
     const completedAt = new Date().toISOString();
     await env.DB.prepare(
-      "UPDATE automation_jobs SET status='completed', lease_token=NULL, lease_expires_at=NULL, last_error=NULL, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
+      "UPDATE automation_jobs SET status='completed', lease_token=NULL, lease_until=NULL, last_error=NULL, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
     ).bind(completedAt, jobKey, leaseToken).run();
     await writeLog(env, "automation.queue.completed", "A durable automation queue job completed.", {
       jobKey, jobType, attempts, result
@@ -2471,7 +2471,7 @@ async function runAutomationQueueJob(env, message) {
     const retryAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
     const updatedAt = new Date().toISOString();
     await env.DB.prepare(
-      "UPDATE automation_jobs SET status=?, available_at=?, queue_sent_at=NULL, lease_token=NULL, lease_expires_at=NULL, last_error=?, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
+      "UPDATE automation_jobs SET status=?, available_at=?, queue_sent_at=NULL, lease_token=NULL, lease_until=NULL, last_error=?, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
     ).bind(dead ? "dead" : "retry", retryAt, messageText, updatedAt, jobKey, leaseToken).run();
     await writeLog(env, dead ? "automation.queue.dead" : "automation.queue.retry", dead
       ? "An automation job reached its retry limit and was moved to the dead-letter state."
