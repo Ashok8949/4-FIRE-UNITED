@@ -3335,6 +3335,12 @@ button:disabled{opacity:.55;cursor:wait}
  <div class="ops-footnote">Automatic discovery and processing run on the configured Worker schedule. Opening this page only reads status; it does not trigger a pipeline run or publish content.</div>
 </section>
 <section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0">
+ <section id="reelNewsInbox" class="panel inner-panel" style="margin:0 0 18px;padding:20px;border:1px solid rgba(255,138,50,.35);background:linear-gradient(145deg,#17120f,#101318)">
+  <div class="panel-head"><div><div class="section-kicker">4FU NEWSROOM · REVIEW QUEUE</div><h2 style="margin:6px 0">News approval inbox</h2><p class="muted">Yahin news review karo. Approve karte hi existing 4FU pipeline AI content, branded media aur queue preparation start karega.</p></div><button class="secondary" type="button" onclick="loadReelNewsInbox()">↻ REFRESH NEWS</button></div>
+  <div class="stats" style="margin:14px 0"><div class="stat"><small>TOTAL NEWS</small><strong id="reelNewsTotal">—</strong></div><div class="stat"><small>WAITING APPROVAL</small><strong id="reelNewsPending">—</strong></div><div class="stat"><small>APPROVED</small><strong id="reelNewsApproved">—</strong></div><div class="stat"><small>REJECTED</small><strong id="reelNewsRejected">—</strong></div></div>
+  <div id="reelNewsStatus" class="muted" style="margin:8px 0">Loading news queue…</div>
+  <div id="reelNewsCards" class="cards"><div class="empty">News queue not loaded yet.</div></div>
+ </section>
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · QUICK REEL MAKER</div><h2>Make a professional Reel</h2><p class="muted">Bas apne Free Fire gameplay clips select karo. 4FU unhe vertical Reel mein join karega, cinematic colour grade aur music add karega. Video isi PC par render hoga; kuch publish nahi hoga.</p></div><span class="reel-format-badge">9:16 · 1080 × 1920</span></div>
   <div class="card" style="padding:18px;margin-top:14px;border-color:rgba(255,138,50,.4)">
@@ -3383,7 +3389,7 @@ function switchPanel(id,button){
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
  if(id==="studioPanel"&&authenticated){loadDrafts();loadStudioOperations();}
  if(id==="opsPanel"&&authenticated)loadStudioOperations();
- if(id==="reelEditorPanel"&&authenticated){loadReelRenders();loadApprovedReelDrafts();}
+ if(id==="reelEditorPanel"&&authenticated){loadReelNewsInbox();loadReelRenders();loadApprovedReelDrafts();}
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
  if(id==="websiteIntelPanel"&&authenticated)loadWebsiteIntel();
@@ -3407,14 +3413,14 @@ async function api(path,method="GET",body){
 async function connect(){
  const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
  el("message").textContent="Creating secure admin session…";
- try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated){loadStudioOperations();loadDrafts()}},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated){loadStudioOperations();loadDrafts();loadReelNewsInbox()}},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
 }
 async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
  if(!authenticated)return;
  el("message").textContent="SYNCING LIVE WORKSPACE…";
  try{
-  await Promise.all([loadDrafts(),loadStudioOperations()]);
+  await Promise.all([loadDrafts(),loadStudioOperations(),loadReelNewsInbox()]);
   el("message").textContent="LIVE SESSION · SYNCED "+new Date().toLocaleTimeString();
  }catch(e){el("message").textContent="WORKSPACE SYNC ERROR · "+e.message}
 }
@@ -3963,6 +3969,61 @@ async function getReelClipDuration(file){
   video.load();
  });
 }
+async function loadReelNewsInbox(){
+ const host=el("reelNewsCards"),status=el("reelNewsStatus");
+ if(!authenticated){if(status)status.textContent="Secure admin login required.";return}
+ if(status)status.textContent="Live news queue sync ho rahi hai…";
+ try{
+  const result=await api("/api/approvals"),rows=result.approvals||[];
+  items=rows;
+  const pending=rows.filter(x=>x.status==="pending").length;
+  const approved=rows.filter(x=>x.status==="approved").length;
+  const rejected=rows.filter(x=>x.status==="rejected").length;
+  el("reelNewsTotal").textContent=rows.length;
+  el("reelNewsPending").textContent=pending;
+  el("reelNewsApproved").textContent=approved;
+  el("reelNewsRejected").textContent=rejected;
+  const visible=rows.filter(x=>x.status==="pending").slice(0,100);
+  host.innerHTML=visible.length?visible.map(a=>{
+   let content={};try{content=typeof a.content==="string"?JSON.parse(a.content||"{}"):(a.content||{})}catch{}
+   const title=content.title||a.title||"Untitled news";
+   const summary=content.summary||content.description||content.content||"";
+   const ai=content.ai_verification||{};
+   return '<article class="draft-card"><div class="top"><span class="status">'+esc(String(a.priority_level||"normal").toUpperCase())+' PRIORITY</span><span class="meta">NEWS #'+Number(a.approval_id)+'</span></div>'+
+    '<h3 style="margin:12px 0 8px">'+esc(title)+'</h3>'+
+    '<div class="meta">'+esc(a.region||"Global")+' · '+esc(a.platform||"News")+' · '+esc(a.created_at||"")+'</div>'+
+    (summary?'<p class="draft-content" style="margin-top:10px">'+esc(String(summary).slice(0,700))+'</p>':'')+
+    (a.content_url?'<p><a href="'+esc(a.content_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
+    (ai.assessed_at?'<div class="meta">AI check: '+esc(ai.recommendation||"review")+' · Confidence '+esc(ai.confidence??"—")+' · Risk '+esc(ai.risk||"—")+'</div>':'<div class="meta">AI verification pending · approval will continue through existing pipeline</div>')+
+    '<div class="actions" style="margin-top:14px"><button class="approve" data-reel-news-decision="approved" data-id="'+Number(a.approval_id)+'">✓ APPROVE &amp; AUTO-PROCESS</button><button class="reject" data-reel-news-decision="rejected" data-id="'+Number(a.approval_id)+'">✕ REJECT</button></div></article>';
+  }).join(""):'<div class="empty">No news waiting for approval. Approved: '+approved+' · Rejected: '+rejected+'.</div>';
+  if(status)status.textContent="LIVE QUEUE · "+pending+" waiting · "+rows.length+" total records · Refreshes every 20 seconds.";
+ }catch(error){if(status)status.textContent="News queue load failed: "+error.message}
+}
+el("reelNewsCards")?.addEventListener("click",async event=>{
+ const button=event.target.closest("button[data-reel-news-decision]");if(!button)return;
+ const id=Number(button.dataset.id),decision=button.dataset.reelNewsDecision;
+ if(!Number.isSafeInteger(id)||id<1)return;
+ if(decision==="rejected"&&!confirm("Reject this news item?"))return;
+ button.disabled=true;
+ const status=el("reelNewsStatus");
+ if(status)status.textContent=decision==="approved"?"Approved · existing 4FU content pipeline start ho rahi hai…":"Rejecting news…";
+ try{
+  const result=await api("/api/approvals/"+id+"/decision","POST",{decision,admin:"4FU Reel Studio"});
+  await loadReelNewsInbox();
+  if(decision==="approved"){
+   const flow=result.draftGeneration||{},schedule=flow.autoSchedule||{},media=flow.mediaPreparation||{};
+   if(flow.draftId&&media.status==="prepared"&&String(flow.status||"").includes("auto_approved")){
+    await autoRouteApprovedSourceMedia(flow.draftId);
+   }
+   if(status)status.textContent=schedule.status==="scheduled"||schedule.status==="already_queued"?
+    "NEWS #"+id+" APPROVED · 4FU content generated and added to queue. Live publishing safety remains OFF.":
+    "NEWS #"+id+" APPROVED · Pipeline: "+(flow.status||"processing")+(flow.reason?" · "+flow.reason:"")+". Check live activity for progress.";
+   await Promise.all([loadDrafts(),loadStudioOperations(),loadScheduledPosts()]);
+  }else if(status)status.textContent="NEWS #"+id+" REJECTED.";
+  await loadReelNewsInbox();
+ }catch(error){if(status)status.textContent="Decision failed: "+error.message;button.disabled=false}
+});
 async function loadApprovedReelDrafts(){
  const select=el("approvedReelDraftSelect"),status=el("approvedDraftReelStatus");
  if(!authenticated){status.textContent="Pehle Command Center mein admin login karo.";return}
