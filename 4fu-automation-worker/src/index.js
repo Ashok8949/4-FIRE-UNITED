@@ -3502,19 +3502,24 @@ async function connectInstagram(){
 async function verifyInstagram(){
  try{
   const result=await api("/api/meta/verify","POST",{});
-  el("metaStatus").textContent=result.message||"Instagram verification complete. Publishing remains disabled.";
+  await loadMetaStatus();
+  if(result.message)el("metaStatus").textContent+=" · "+result.message;
  }catch(e){el("metaStatus").textContent="Instagram verification: "+e.message}
 }
 async function loadMetaStatus(){
  try{
   const result=await api("/api/meta/status");
-  const c=result.config||{},a=result.instagram||{};
+  const c=result.config||{},a=result.instagram||{},p=result.publishing||{},perm=p.permissions||{};
   el("metaStatus").textContent=
    "Meta App ID: "+(c.metaAppIdConfigured?"SET":"MISSING")+
    " · App Secret: "+(c.metaAppSecretConfigured?"SET":"MISSING")+
    " · Login Config: "+(c.metaConfigIdConfigured?"SET":"MISSING")+
    " · Encryption Key: "+(c.tokenEncryptionKeyConfigured?"SET":"MISSING")+
    " · Instagram: "+(a.connected?("@"+(a.username||a.accountId)+" CONNECTED"):"NOT CONNECTED")+
+   " · Publish permission: "+(perm.checked?(perm.instagramContentPublish?"GRANTED":"MISSING"):"NOT CHECKED")+
+   " · Live publishing: "+(p.livePublishingEnabled?"ON":"OFF")+
+   " · "+(p.ready?"PUBLISH READY":"PUBLISH SETUP INCOMPLETE")+
+   (perm.error?" · "+perm.error:"")+
    " · Callback: "+(c.callbackUrl||"INVALID");
  }catch(e){el("metaStatus").textContent="Meta status unavailable: "+e.message}
 }
