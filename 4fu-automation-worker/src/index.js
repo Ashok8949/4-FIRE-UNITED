@@ -1417,9 +1417,26 @@ async function refreshTournamentResult(env, eventId) {
   return { refreshed: true, verification: result.verification, tournament: updated };
 }
 
-function chooseInstagramContentFormat(sourceText = "") {
-  const text = String(sourceText || "").toLowerCase();
-  return /gameplay|highlights?|top plays|montage|trailer|teaser|cinematic|official video|watch the|video reveal|animation|animated|map reveal|character reveal/.test(text) ? "REEL" : "POST";
+function chooseInstagramContentFormat(_sourceText = "", media = {}) {
+  // Only a verified, authorized direct video file may be routed as a Reel.
+  // A YouTube/Instagram page, thumbnail, generated poster or headline is not video media.
+  const direct = String(media?.authorizedVideoUrl || "").trim();
+  return media?.reuseAuthorized === true && /^https:\/\//i.test(direct) &&
+    /\.(?:mp4|mov|m4v)(?:[?#]|$)/i.test(direct) ? "REEL" : "POST";
+}
+function inspectNewsSourceMedia(sourceUrl = "") {
+  let host = "", kind = "article_or_unknown";
+  try {
+    const u = new URL(String(sourceUrl || ""));
+    host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "youtube.com" || host === "youtu.be" || host.endsWith(".youtube.com"))
+      kind = /\/shorts\//i.test(u.pathname) ? "youtube_short_page" : "youtube_video_page";
+    else if (host === "instagram.com" || host.endsWith(".instagram.com"))
+      kind = /\/reel\//i.test(u.pathname) ? "instagram_reel_page" : "instagram_page";
+    else if (/\.(?:mp4|mov|m4v)$/i.test(u.pathname)) kind = "direct_video_candidate";
+  } catch {}
+  return { sourceHost: host, sourceMediaKind: kind, reusableVideoAvailable: false,
+    reason: "No authorized direct video asset is attached; use branded feed creative." };
 }
 
 function curateInstagramHashtags(raw, sourceText = "") {
@@ -3261,17 +3278,11 @@ button:disabled{opacity:.55;cursor:wait}
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · QUICK REEL MAKER</div><h2>Make a professional Reel</h2><p class="muted">Bas apne Free Fire gameplay clips select karo. 4FU unhe vertical Reel mein join karega, cinematic colour grade aur music add karega. Video isi PC par render hoga; kuch publish nahi hoga.</p></div><span class="reel-format-badge">9:16 · 1080 × 1920</span></div>
   <div class="card" style="padding:18px;margin-top:14px;border-color:rgba(255,138,50,.4)">
-   <div class="section-kicker">AUTO REEL · APPROVED NEWS</div>
-   <h3 style="margin:8px 0">Approved post se Reel banao</h3>
-   <p class="muted">AI Studio ke approved draft aur uski generated 4FU image se 12-second vertical Reel. Original soundtrack + slow cinematic motion. Koi paid API nahi; render isi browser/PC par hoga.</p>
-   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-    <select id="approvedReelDraftSelect" style="flex:1;min-width:220px;padding:12px;border-radius:8px;border:1px solid #34394b;background:#101522;color:#fff"><option value="">Load approved drafts…</option></select>
-    <button class="secondary" type="button" onclick="loadApprovedReelDrafts()">↻ LOAD DRAFTS</button>
-   </div>
-   <button class="primary" id="approvedDraftReelButton" type="button" onclick="renderApprovedDraftReel()" style="margin-top:14px">⚡ CREATE REEL FROM APPROVED POST</button>
-   <div id="approvedDraftReelStatus" class="muted" style="margin-top:10px">Select an approved draft with a generated media image.</div>
-  </div>
-  <div class="card" style="padding:18px;margin-top:14px">
+   <div class="section-kicker">SOURCE-FIRST NEWS MEDIA</div>
+   <h3 style="margin:8px 0">Real source video or branded poster</h3>
+   <p class="muted">A Reel is created only from an authorized, directly accessible original video file. YouTube/Instagram page links and poster images are not video files. If footage cannot be reused, the story remains a premium 4FU-branded feed post—never a fake zoom Reel.</p>
+   <div class="status">AUTO ROUTING · ORIGINAL MEDIA REQUIRED · NO POSTER-TO-REEL</div>
+  </div>  <div class="card" style="padding:18px;margin-top:14px">
    <div class="section-kicker">STEP 1 · REEL NAME</div>
    <input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. ASHOK 1V4 CLUTCH" style="width:100%;margin:8px 0 16px">
    <div class="section-kicker">STEP 2 · SELECT GAMEPLAY VIDEOS</div>
@@ -3535,10 +3546,7 @@ async function generateBatch(){
  }
 }
 
-function shouldRenderDraftAsReel(draft) {
- const text=[draft?.title,draft?.caption,draft?.source_url].filter(Boolean).join(" ");
- return /gameplay|highlights?|top plays|montage|trailer|teaser|cinematic|official video|watch the|video reveal|animation|animated|map reveal|character reveal/i.test(text);
-}
+function shouldRenderDraftAsReel(_draft) { return false; }
 async function loadDrafts(){
  if(!authenticated){el("draftMessage").textContent="Connect admin token first.";return}
  el("draftMessage").textContent="Loading AI drafts...";
@@ -3549,41 +3557,8 @@ async function loadDrafts(){
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
   el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
-  // Automatically recover an approved Instagram image that is already queued.
-  // Use case-insensitive matching and an expiring session lock so an interrupted
-  // browser render cannot permanently block the next automatic attempt.
-  const pendingReel=drafts.find(d=>
-   shouldRenderDraftAsReel(d) &&
-   String(d.platform||"").toLowerCase()==="instagram" &&
-   String(d.status||"").toLowerCase()==="approved" &&
-   Boolean(d.media_url) &&
-   !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase()) &&
-   String(d.scheduled_status||"").toLowerCase()==="scheduled"
-  );
-  if(pendingReel&&authenticated){
-   const lockKey="4fu-auto-reel-"+pendingReel.id;
-   const lockValue=sessionStorage.getItem(lockKey)||"";
-   const lockTime=Number(lockValue.split(":")[1]||0);
-   const lockFresh=lockValue.startsWith("started:")&&Date.now()-lockTime<15*60*1000;
-   if(!lockFresh){
-    sessionStorage.setItem(lockKey,"started:"+Date.now());
-    el("draftMessage").textContent="AUTO REEL · Draft #"+pendingReel.id+" · Preparing 9:16 Reel locally. Keep this tab open.";
-    try{
-     await loadApprovedReelDrafts();
-     const selector=el("approvedReelDraftSelect");
-     selector.value=String(pendingReel.id);
-     const converted=await renderApprovedDraftReel();
-     if(converted===false)throw new Error(el("approvedDraftReelStatus").textContent||"Reel conversion failed");
-     sessionStorage.setItem(lockKey,"completed:"+Date.now());
-     await loadDraftsAfterReelConversion();
-    }catch(autoError){
-     sessionStorage.removeItem(lockKey);
-     el("draftMessage").textContent="AUTO REEL FAILED · Draft #"+pendingReel.id+" · "+String(autoError?.message||autoError).slice(0,220);
-    }
-   }else{
-    el("draftMessage").textContent="AUTO REEL · Draft #"+pendingReel.id+" is already rendering in this tab. Keep it open.";
-   }
-  }
+  // Source-first policy: generated posters are never converted into Reels.
+
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
 async function loadDraftsAfterReelConversion(){
@@ -4904,9 +4879,10 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                       if (mediaPreparation.status !== "prepared") {
                         autoSchedule = { status: "blocked", reason: "image_source_not_ready" };
                       } else {
-                        const format = chooseInstagramContentFormat([approvalContent.title, approvalContent.description, approvalContent.summary, JSON.stringify(approvalContent.ai_verification?.key_facts || [])].join(" "));
+                        const sourceMedia = inspectNewsSourceMedia(approvedDraft.source_url || approvalContent.source_url || "");
+                        const format = chooseInstagramContentFormat("", {});
                         if (format === "REEL") {
-                          autoSchedule = { status: "awaiting_local_reel_render", requiresBrowserRender: true, contentFormat: "REEL" };
+                          autoSchedule = { status: "blocked", reason: "authorized_direct_video_asset_required", contentFormat: "REEL" };
                         } else {
                           const alreadyQueued = await env.DB.prepare("SELECT id, status, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1").bind(draftId).first();
                           if (alreadyQueued) autoSchedule = { status: "already_queued", scheduledPostId: alreadyQueued.id, scheduledAt: alreadyQueued.scheduled_at, contentFormat: "POST" };
@@ -4928,8 +4904,8 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                     autoSchedule,
                     nextApprovalRequired: false
                   };
-                  await writeLog(env, "approval.one_click_pipeline", "Source approval generated Instagram content; visual-first stories render as Reels and routine news is queued as a feed image post.", {
-                    approvalId, draftId, reusedExistingDraft: Boolean(existingDraft), mediaPreparation, autoSchedule
+                  await writeLog(env, "approval.one_click_pipeline", "Source approval generated Instagram content; only an authorized direct video asset may become a Reel. Stories without one are queued as branded feed posts.", {
+                    approvalId, draftId, reusedExistingDraft: Boolean(existingDraft), sourceMedia: inspectNewsSourceMedia(approvedDraft.source_url || approvalContent.source_url || ""), mediaPreparation, autoSchedule
                   });
                 }
               }
