@@ -1417,6 +1417,11 @@ async function refreshTournamentResult(env, eventId) {
   return { refreshed: true, verification: result.verification, tournament: updated };
 }
 
+function chooseInstagramContentFormat(sourceText = "") {
+  const text = String(sourceText || "").toLowerCase();
+  return /gameplay|highlights?|top plays|montage|trailer|teaser|cinematic|official video|watch the|video reveal|animation|animated|map reveal|character reveal/.test(text) ? "REEL" : "POST";
+}
+
 function curateInstagramHashtags(raw, sourceText = "") {
   const text = String(sourceText || "").toLowerCase();
   const banned = new Set(["viral", "trending", "reels", "explore", "explorepage", "fyp", "foryou", "instagood", "follow", "like", "love", "photography", "instagram"]);
@@ -1457,6 +1462,7 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
   let approvalContent = {};
   try { approvalContent = JSON.parse(item.approval_content || "{}"); } catch {}
   const verification = approvalContent.ai_verification;
+  const contentFormat = chooseInstagramContentFormat([item.title, item.description, verification?.summary, JSON.stringify(verification?.key_facts || [])].join(" "));
   if (!verification) {
     return { error: "Run AI news verification before generating a draft", status: 409 };
   }
@@ -1563,7 +1569,8 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
       caption,
       hashtags,
       sourceUrl: item.content_url,
-      status: "draft"
+      status: "draft",
+      contentFormat: chooseInstagramContentFormat([item.title, item.description, verification.summary, JSON.stringify(verification.key_facts || [])].join(" "))
     }
   };
 }
@@ -3529,6 +3536,10 @@ async function generateBatch(){
  }
 }
 
+function shouldRenderDraftAsReel(draft) {
+ const text=[draft?.title,draft?.caption,draft?.source_url].filter(Boolean).join(" ");
+ return /gameplay|highlights?|top plays|montage|trailer|teaser|cinematic|official video|watch the|video reveal|animation|animated|map reveal|character reveal/i.test(text);
+}
 async function loadDrafts(){
  if(!authenticated){el("draftMessage").textContent="Connect admin token first.";return}
  el("draftMessage").textContent="Loading AI drafts...";
@@ -3543,6 +3554,7 @@ async function loadDrafts(){
   // Use case-insensitive matching and an expiring session lock so an interrupted
   // browser render cannot permanently block the next automatic attempt.
   const pendingReel=drafts.find(d=>
+   shouldRenderDraftAsReel(d) &&
    String(d.platform||"").toLowerCase()==="instagram" &&
    String(d.status||"").toLowerCase()==="approved" &&
    Boolean(d.media_url) &&
@@ -3884,7 +3896,7 @@ async function loadApprovedReelDrafts(){
  if(!authenticated){status.textContent="Pehle Command Center mein admin login karo.";return}
  status.textContent="Approved drafts load ho rahe hain…";
  try{
-  const result=await api("/api/ai/drafts"),rows=(result.drafts||[]).filter(d=>d.status==="approved"&&d.media_url);
+  const result=await api("/api/ai/drafts"),rows=(result.drafts||[]).filter(d=>String(d.status||"").toLowerCase()==="approved"&&String(d.platform||"").toLowerCase()==="instagram"&&d.media_url);
   select.innerHTML='<option value="">Choose approved post…</option>'+rows.map(d=>'<option value="'+Number(d.id)+'">'+esc((d.title||"Untitled").slice(0,85))+' · #'+Number(d.id)+'</option>').join("");
   window.approvedReelDrafts=rows;
   status.textContent=rows.length+" approved drafts with generated image available. Rendering stays on this PC.";
@@ -3948,20 +3960,34 @@ async function renderApprovedDraftReel(){
   const data=await ff.readFile(output);if(!data?.length)throw new Error("MP4 export empty hai.");
   const blob=new Blob([data.buffer],{type:"video/mp4"});
   if(blob.size>70*1024*1024)throw new Error("Rendered Reel exceeds the 70 MB upload limit. Use a shorter render.");
-  status.textContent="Reel render complete. Uploading MP4 directly to Instagram via Meta resumable upload…";
+  if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
+  freeReelOutputUrl=URL.createObjectURL(blob);
+  const inlinePreview=el("auto-reel-preview-"+Number(draft.id));
+  if(inlinePreview){
+   const video=inlinePreview.querySelector("video"),downloadLink=inlinePreview.querySelector(".auto-reel-download"),previewStatus=inlinePreview.querySelector(".auto-reel-preview-status");
+   video.src=freeReelOutputUrl;video.load();inlinePreview.style.display="block";
+   downloadLink.href=freeReelOutputUrl;downloadLink.style.display="inline-flex";
+   previewStatus.textContent="Preview ready · 12 sec · 9:16 · 1080×1920. Meta upload in progress…";
+  }
+  status.textContent="Reel preview ready. Uploading MP4 directly to Instagram via Meta resumable upload…";
   const uploadResponse=await fetch("/api/ai/drafts/"+Number(draft.id)+"/reel",{
    method:"POST",credentials:"same-origin",headers:{"Content-Type":"video/mp4"},body:blob
   });
   const uploadResult=await uploadResponse.json().catch(()=>({error:"Invalid Reel upload response"}));
   if(!uploadResponse.ok||!uploadResult.ok)throw new Error(uploadResult.error||("Reel upload failed ("+uploadResponse.status+")."));
-  if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
-  freeReelOutputUrl=URL.createObjectURL(blob);
   const download=el("reelDownloadLink");download.href=freeReelOutputUrl;download.download=output;download.style.display="inline-flex";
   const preview=el("reelPreview");preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();
   el("reelRenderProgress").value=100;
   status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · 4FU original music · uploaded directly to Meta · Instagram queue #"+uploadResult.scheduledPostId+" · scheduled "+uploadResult.scheduledAt+". Live publishing remains OFF.";
+  const previewStatus=el("auto-reel-preview-"+Number(draft.id))?.querySelector(".auto-reel-preview-status");
+  if(previewStatus)previewStatus.textContent="Meta upload complete · Queue #"+uploadResult.scheduledPostId+" · "+uploadResult.scheduledAt+" · Live publishing OFF.";
   return true;
- }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240);return false}
+ }catch(error){
+  const inlinePreview=el("auto-reel-preview-"+Number(draft?.id));
+  const previewStatus=inlinePreview?.querySelector(".auto-reel-preview-status");
+  if(previewStatus)previewStatus.textContent="Local preview retained · "+String(error?.message||error).slice(0,180);
+  status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240);return false
+ }
  finally{button.disabled=false}
 }
 async function renderFreeLocalReel(){
