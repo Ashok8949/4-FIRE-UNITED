@@ -3913,7 +3913,7 @@ async function renderApprovedDraftReel(){
   const output="4FU-APPROVED-NEWS-REEL.mp4";
   status.textContent="Cinematic 9:16 video render ho raha hai… tab open rakho.";
   const args=["-y","-loop","1","-framerate","24","-i","approved-news-image","-i","approved-news-overlay.png","-i","approved-news-music.wav",
-   "-filter_complex","[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0007,1.12)':d=288:s=1080x1920:fps=24,eq=contrast=1.10:saturation=1.18,format=yuv420p[bg];[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.5[v]",
+   "-filter_complex","[0:v]split=2[bgsrc][fgsrc];[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=32:12,eq=brightness=-0.28:contrast=1.15:saturation=0.90,format=yuv420p[bg];[fgsrc]scale=960:960:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.00025,1.08)':d=288:s=960x960:fps=24,format=rgba[fg];[bg][fg]overlay=(W-w)/2:480:shortest=1,drawbox=x=58:y=478:w=964:h=964:color=0xff8a32@0.92:t=3,format=yuv420p[v0];[v0][1:v]overlay=0:0,fade=t=in:st=0:d=0.5[v]",
    "-map","[v]","-map","2:a","-t","12","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-r","24","-c:a","aac","-b:a","160k","-movflags","+faststart",output];
   const code=await ff.exec(args);if(code!==0)throw new Error("FFmpeg render failed (code "+code+").");
   const data=await ff.readFile(output);if(!data?.length)throw new Error("MP4 export empty hai.");
@@ -5338,11 +5338,16 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const draftId = Number(refreshDraftHashtags[1]);
         if (!Number.isSafeInteger(draftId) || draftId < 1) return json({ ok: false, error: "Invalid draft ID" }, 400);
         const draft = await env.DB.prepare(
-          "SELECT id, platform, title, caption, hashtags, source_url, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+          `SELECT d.id, d.platform, d.title, d.caption, d.hashtags, d.source_url, d.status,
+                  source.title AS source_title, source.description AS source_description, source.region AS source_region
+           FROM ai_content_drafts d
+           LEFT JOIN approvals a ON a.id = d.approval_id
+           LEFT JOIN discovered_items source ON source.id = a.item_id
+           WHERE d.id = ? LIMIT 1`
         ).bind(draftId).first();
         if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
         if (draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only approved Instagram drafts can be optimized" }, 409);
-        const hashtags = curateInstagramHashtags(draft.hashtags, [draft.title, draft.caption, draft.source_url].join(" "));
+        const hashtags = curateInstagramHashtags(draft.hashtags, [draft.title, draft.caption, draft.source_title, draft.source_description, draft.source_region, draft.source_url].join(" "));
         await env.DB.prepare(
           "UPDATE ai_content_drafts SET hashtags = ?, updated_at = ? WHERE id = ? AND status = 'approved'"
         ).bind(hashtags, new Date().toISOString(), draftId).run();
