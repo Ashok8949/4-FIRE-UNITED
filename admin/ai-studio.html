@@ -1,1 +1,48 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel"><title>4FU Approval Studio</title></head><body><p>Opening the 4FU live approval workspace…</p><script>location.replace("https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel");</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>4FU · Secure Approval Studio</title>
+  <style>
+    :root{color-scheme:dark;font-family:Arial,sans-serif;background:#090d14;color:#f5f7fb}
+    body{min-height:100vh;display:grid;place-items:center;margin:0}
+    main{width:min(520px,calc(100% - 40px));padding:28px;border:1px solid #293346;border-radius:16px;background:#111927;box-sizing:border-box}
+    h1{font-size:20px;margin:0 0 12px;color:#ff9b45}p{line-height:1.6;color:#c5cede}
+  </style>
+</head>
+<body>
+<main>
+  <h1>4FU UNITED · SECURE APPROVAL STUDIO</h1>
+  <p id="status" role="status" aria-live="polite">Checking your existing 4FU admin session…</p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="js/firebase.js"></script>
+<script>
+(async()=>{
+  const status=document.getElementById("status");
+  const worker="https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel";
+  const allowed="aks303603@gmail.com";
+  auth.onAuthStateChanged(async user=>{
+    if(!user){location.replace("login.html?return=ai-studio");return}
+    if(String(user.email||"").toLowerCase()!==allowed){
+      status.textContent="Access denied. This Firebase account is not an authorized 4FU administrator.";
+      await auth.signOut().catch(()=>{});
+      return;
+    }
+    try{
+      status.textContent="Verifying your 4FU administrator identity…";
+      const token=await user.getIdToken(true);
+      // Keep the short-lived ID token in the URL fragment only. Fragments are
+      // not sent to the Worker, referrer headers, or server logs.
+      location.replace(worker+"#firebase_token="+encodeURIComponent(token));
+    }catch(error){
+      status.textContent="Could not establish the secure session. Please sign out and sign in again. "+(error.message||"");
+    }
+  });
+})();
+</script>
+</body>
+</html>
