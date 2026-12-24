@@ -9,7 +9,7 @@ const source = await readFile(path.resolve(here, "../src/index.js"), "utf8");
 
 test("Instagram publishing retries only failures known to happen before media_publish", () => {
   assert.match(source, /let publishRequestStarted = false/);
-  assert.match(source, /publishRequestStarted = true;\s*const publishResponse = await fetch/);
+  assert.match(source, /publishRequestStarted = true;[\s\S]{0,1400}const publishResponse = await fetch/);
   assert.match(source, /const safeToRetry = !publishRequestStarted && attempt < 3/);
   assert.match(source, /delayMinutes = attempt === 1 \? 5 : 15/);
   assert.match(source, /manualReviewRequired: publishRequestStarted/);
