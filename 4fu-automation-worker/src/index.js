@@ -3348,7 +3348,7 @@ async function loadPublishingActivity(){
   if(scheduler){
    let sm={};try{sm=JSON.parse(scheduler.metadata||"{}")}catch{}
    schedulerHtml='<div class="meta" style="margin-bottom:12px;padding:10px;border:1px solid #34384a;border-radius:8px"><b>Last scheduler check:</b> '+esc(formatQueueTime(scheduler.created_at))+
-    '<br><b>Trigger:</b> '+esc(sm.cron||"scheduled worker")+' · <b>Due:</b> '+Number(sm.due||0)+' · <b>Published:</b> '+Number(sm.published||0)+' · <b>Failed:</b> '+Number(sm.failed||0)+
+    '<br><b>Trigger:</b> '+esc(sm.cron||"scheduled worker")+' · <b>Instagram due:</b> '+Number(sm.due||0)+' · <b>Published:</b> '+Number(sm.published||0)+' · <b>Failed:</b> '+Number(sm.failed||0)+
     '<br><b>Mode:</b> '+esc(sm.mode||"—")+' · <b>Result:</b> '+esc(scheduler.message||"—")+
     (sm.error?'<br><span style="color:#ff8585">Error: '+esc(sm.error)+'</span>':"")+'</div>';
   }
@@ -3389,7 +3389,7 @@ async function loadScheduledPosts(){
   let dryRunText="";
   try{
    const check=await api("/api/scheduled-posts/dry-run");
-   dryRunText=" · Due now: "+Number(check.due||0)+" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
+   dryRunText=" · Due total: "+Number(check.dueTotal??check.due??0)+" (Instagram: "+Number(check.dueInstagram||0)+" · Other: "+Number(check.dueOtherPlatforms||0)+") · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
    const pill=el("livePublishingPill");if(pill){pill.textContent=check.livePublishingEnabled?"● LIVE PUBLISHING ENABLED":"● LIVE PUBLISHING OFF";pill.style.color=check.livePublishingEnabled?"#ff9a65":""}
    const readiness=await api("/api/scheduled-posts/readiness");
    if(!readiness.scheduledPostId){
@@ -5222,12 +5222,23 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const due = await env.DB.prepare(
           "SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at, s.status, d.title, d.status AS draft_status FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id WHERE s.status = 'scheduled' AND s.scheduled_at <= ? ORDER BY s.scheduled_at ASC LIMIT 5"
         ).bind(now).all();
+        const dueByPlatformResult = await env.DB.prepare(
+          "SELECT lower(platform) AS platform, COUNT(*) AS total FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? GROUP BY lower(platform)"
+        ).bind(now).all();
+        const dueByPlatform = Object.fromEntries((dueByPlatformResult.results || []).map(row => [String(row.platform || "unknown"), Number(row.total || 0)]));
+        const dueTotal = Object.values(dueByPlatform).reduce((sum, count) => sum + count, 0);
+        const dueInstagram = Number(dueByPlatform.instagram || 0);
+        const dueOtherPlatforms = Math.max(0, dueTotal - dueInstagram);
         const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true";
         return json({
           ok: true,
           mode: "read_only_dry_run",
           checkedAt: now,
-          due: (due.results || []).length,
+          due: dueTotal,
+          dueTotal,
+          dueInstagram,
+          dueOtherPlatforms,
+          dueByPlatform,
           livePublishingEnabled: liveEnabled,
           actionTaken: "none",
           posts: (due.results || []).map(row => ({
