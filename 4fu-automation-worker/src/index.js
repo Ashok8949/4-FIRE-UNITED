@@ -1,3 +1,5 @@
+import { ADMIN_HTML } from "./admin.js";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -1097,6 +1099,17 @@ async function publishInstagramPost(env, scheduledPostId) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (request.method === "GET" && ["/admin", "/admin/", "/admin/dashboard"].includes(url.pathname)) {
+      return new Response(ADMIN_HTML, {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+          "referrer-policy": "no-referrer",
+        },
+      });
+    }
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json({
