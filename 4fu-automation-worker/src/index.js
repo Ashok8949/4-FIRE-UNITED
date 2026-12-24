@@ -1094,7 +1094,7 @@ async function verifyNewsItem(env, approvalId) {
 
   const messageContent = result?.choices?.[0]?.message?.content;
   const raw = typeof messageContent === "string" ? messageContent
-    : Array.isArray(messageContent) ? messageContent.map(part => part?.text || "").join("\\n")
+    : Array.isArray(messageContent) ? messageContent.map(part => part?.text || "").join("\n")
     : (result?.response || result?.result?.response || "");
   const assessment = parseModelJson(raw);
   const allowed = {
@@ -1580,7 +1580,7 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
   const raw = typeof messageContent === "string"
     ? messageContent
     : Array.isArray(messageContent)
-      ? messageContent.map(part => part?.text || "").join("\\n")
+      ? messageContent.map(part => part?.text || "").join("\n")
       : (result?.response || result?.result?.response || "");
   const draft = parseModelJson(raw);
   const title = String(draft.title || item.title).trim().slice(0, 250);
@@ -2043,7 +2043,7 @@ async function publishInstagramPost(env, scheduledPostId) {
       scheduledPostId, draftId: row.draft_id, stage: "upload_started"
     });
     const caption = [row.title, row.caption, row.hashtags]
-      .filter(Boolean).join("\\n\\n").slice(0, 2200);
+      .filter(Boolean).join("\n\n").slice(0, 2200);
     const graphBase = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/";
     let containerData;
     if (hasPreuploadedReel) {
@@ -4139,12 +4139,12 @@ async function autoRouteApprovedSourceMedia(id){
    status.textContent="APPROVED · FEED POST ROUTE ✓ "+(inspection.reason||"No directly accessible authorized video asset found. Premium 4FU poster remains queued.");
    return {format:"POST",reason:inspection.reason||"no_direct_video"};
   }
-  const labels=candidates.map((x,i)=>(i+1)+". "+x.mime+" · "+(x.size?Math.round(x.size/1048576)+" MB":"size unknown")+"\\n"+x.url).join("\\n\\n");
-  let selected=candidates.length===1?candidates[0].url:prompt("Original direct video candidates found. Choose one exact URL only if 4FU has permission to reuse it:\\n\\n"+labels+"\\n\\nPaste the exact authorized candidate URL:");
+  const labels=candidates.map((x,i)=>(i+1)+". "+x.mime+" · "+(x.size?Math.round(x.size/1048576)+" MB":"size unknown")+"\n"+x.url).join("\n\n");
+  let selected=candidates.length===1?candidates[0].url:prompt("Original direct video candidates found. Choose one exact URL only if 4FU has permission to reuse it:\n\n"+labels+"\n\nPaste the exact authorized candidate URL:");
   if(!selected)return {format:"POST",reason:"rights_confirmation_skipped"};
   selected=String(selected).trim();
   if(!candidates.some(x=>x.url===selected))throw new Error("Selected URL was not one of the source-page candidates.");
-  if(!confirm("RIGHTS CONFIRMATION\\n\\nDo you have explicit permission/licence from the rights holder to reuse this video AND its audio on 4FU Instagram?\\n\\nOnly choose OK if permission is confirmed. Otherwise the branded feed poster will remain queued.")){
+  if(!confirm("RIGHTS CONFIRMATION\n\nDo you have explicit permission/licence from the rights holder to reuse this video AND its audio on 4FU Instagram?\n\nOnly choose OK if permission is confirmed. Otherwise the branded feed poster will remain queued.")){
    status.textContent="FEED POST ROUTE ✓ Reuse permission was not confirmed. The branded 4FU poster remains queued.";
    return {format:"POST",reason:"rights_not_confirmed"};
   }
@@ -4310,7 +4310,7 @@ function renderInstagramHistory(){
 const num=v=>v==null?"—":Number(v).toLocaleString();
 function exportReportCsv(){
  const rows=[["Area","Metric","Value"],["Newsroom","Total",items.length],["Newsroom","Pending",items.filter(x=>x.status==="pending").length],["Newsroom","Approved",items.filter(x=>x.status==="approved").length],["Newsroom","Rejected",items.filter(x=>x.status==="rejected").length],["AI Studio","Total drafts",drafts.length],["AI Studio","Needs review",drafts.filter(x=>x.status==="draft").length],["Publishing","Scheduled",scheduledPosts.filter(x=>x.status==="scheduled").length],["Publishing","Published",scheduledPosts.filter(x=>x.status==="published").length],["Publishing","Failed",scheduledPosts.filter(x=>x.status==="failed").length]];
- const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\\r\\n"),blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="4FU-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u)
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\\r\n"),blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="4FU-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u)
 }
 async function restoreAdminSession(){try{const r=await fetch("/api/admin/session",{credentials:"same-origin"}),d=await r.json();if(d.authenticated){authenticated=true;el("token").placeholder="Secure session active";el("message").textContent="Welcome back · Secure session restored.";await load()}}catch{}}
 restoreAdminSession();
