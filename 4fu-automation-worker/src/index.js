@@ -5208,7 +5208,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
            ORDER BY s.scheduled_at DESC, s.id DESC
            LIMIT 100`
         ).all();
-        const canonicalMediaOrigin = String(env.PUBLIC_WORKER_URL || "").trim().replace(/\\/$/, "");
+        const canonicalMediaOrigin = String(env.PUBLIC_WORKER_URL || "").trim().replace(/\/$/, "");
         const scheduledPosts = (result.results || []).map(row => {
           const mediaUrl = String(row.media_url || "");
           if (!canonicalMediaOrigin || !mediaUrl) return row;
