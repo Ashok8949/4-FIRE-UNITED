@@ -1428,10 +1428,13 @@ function curateInstagramHashtags(raw, sourceText = "") {
   };
   if (/booyah premier league|\bbpl\b/.test(text)) { add("BooyahPremierLeague"); add("BPLSeason2"); }
   if (/free fire|garena/.test(text)) { add("FreeFireIndia"); add("FreeFireEsports"); }
-  if (/esports?|tournament|championship|qualifier|league|match schedule|roster/.test(text)) add("EsportsIndia");
-  if (/india|indian/.test(text)) add("IndianGaming");
+  if (picked.length < 4 && /esports?|tournament|championship|qualifier|league|match schedule|roster/.test(text)) add("EsportsIndia");
+  if (picked.length < 4 && /india|indian/.test(text)) add("IndianGaming");
   const candidates = Array.isArray(raw) ? raw : String(raw || "").split(/[\s,]+/);
-  for (const candidate of candidates) add(candidate);
+  for (const candidate of candidates) {
+    if (picked.length >= 4) break;
+    add(candidate);
+  }
   add("4FUUnited");
   if (picked.length < 5 && /gaming|gamer|free fire|esports/.test(text)) add("GamingCommunity");
   if (picked.length < 5 && /india|indian/.test(text)) add("IndiaGaming");
@@ -3544,7 +3547,8 @@ async function loadDrafts(){
     await loadApprovedReelDrafts();
     const selector=el("approvedReelDraftSelect");
     selector.value=String(pendingReel.id);
-    await renderApprovedDraftReel();
+    const converted=await renderApprovedDraftReel();
+    if(converted===false)throw new Error(el("approvedDraftReelStatus").textContent||"Reel conversion failed");
     await loadScheduledPosts();
    }catch(autoError){
     sessionStorage.removeItem("4fu-auto-reel-"+pendingReel.id);
@@ -3927,7 +3931,8 @@ async function renderApprovedDraftReel(){
   const preview=el("reelPreview");preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();
   el("reelRenderProgress").value=100;
   status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · 4FU original music · uploaded directly to Meta · Instagram queue #"+uploadResult.scheduledPostId+" · scheduled "+uploadResult.scheduledAt+". Live publishing remains OFF.";
- }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240)}
+  return true;
+ }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240);return false}
  finally{button.disabled=false}
 }
 async function renderFreeLocalReel(){
