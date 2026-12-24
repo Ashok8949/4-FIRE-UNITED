@@ -44,9 +44,8 @@ document.getElementById("loginBtn").addEventListener("click", () => {
             '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
 
         setTimeout(() => {
-
-            window.location.replace("dashboard.html");
-
+            const returnTarget = new URLSearchParams(window.location.search).get("return");
+            window.location.replace(returnTarget === "ai-studio" ? "ai-studio.html" : "dashboard.html");
         }, 800);
 
     })
