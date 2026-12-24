@@ -4933,12 +4933,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           return json({ ok: false, error: "Request body must be valid JSON" }, 400);
         }
 
-        const allowedPlatforms = ["Instagram", "Facebook", "YouTube Shorts", "X", "Telegram"];
+        // 4FU publishing policy: Instagram is the only supported content platform.
         const platform = String(body?.platform || "Instagram").trim();
         const language = String(body?.language || "English").trim().slice(0, 40);
         const limit = Math.max(1, Math.min(5, Number(body?.limit) || 5));
-        if (!allowedPlatforms.includes(platform)) {
-          return json({ ok: false, error: "platform must be Instagram, Facebook, YouTube Shorts, X, or Telegram" }, 400);
+        if (platform.toLowerCase() !== "instagram") {
+          return json({ ok: false, error: "4FU supports Instagram content only. Other platforms are disabled." }, 400);
         }
         if (!language) return json({ ok: false, error: "language is required" }, 400);
 
@@ -5015,15 +5015,14 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         }
 
         const approvalId = Number(body?.approvalId);
-        const allowedPlatforms = ["Instagram", "Facebook", "YouTube Shorts", "X", "Telegram"];
         const platform = String(body?.platform || "").trim();
         const language = String(body?.language || "English").trim().slice(0, 40);
 
         if (!Number.isSafeInteger(approvalId) || approvalId < 1) {
           return json({ ok: false, error: "approvalId must be a positive integer" }, 400);
         }
-        if (!allowedPlatforms.includes(platform)) {
-          return json({ ok: false, error: "platform must be Instagram, Facebook, YouTube Shorts, X, or Telegram" }, 400);
+        if (platform.toLowerCase() !== "instagram") {
+          return json({ ok: false, error: "4FU supports Instagram content only. Other platforms are disabled." }, 400);
         }
         if (!language) return json({ ok: false, error: "language is required" }, 400);
 
