@@ -1926,7 +1926,7 @@ async function publishInstagramPost(env, scheduledPostId) {
   const row = await env.DB.prepare(
     `SELECT s.id, s.draft_id, s.scheduled_at, s.status, s.attempt_count, d.platform, d.title,
             d.caption, d.hashtags, d.media_url, d.media_type, d.status AS draft_status,
-            p.account_id, p.token_ciphertext, p.token_iv
+            s.platform_response, p.account_id, p.token_ciphertext, p.token_iv
      FROM scheduled_posts s
      JOIN ai_content_drafts d ON d.id = s.draft_id
      JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected'
@@ -1937,10 +1937,12 @@ async function publishInstagramPost(env, scheduledPostId) {
   if (row.platform !== "Instagram") return { error: "This publishing route only supports Instagram drafts", status: 400 };
   if (row.status !== "scheduled") return { error: "Only posts in scheduled status can be published", status: 409 };
   if (row.draft_status !== "approved") return { error: "The AI draft must remain approved before publishing", status: 409 };
-  if (!row.media_url || !validatePublicMediaUrl(row.media_url)) {
+  const mediaType = String(row.media_type || "IMAGE").toUpperCase();
+  let queuedMetaUpload = {}; try { queuedMetaUpload = JSON.parse(row.platform_response || "{}"); } catch {}
+  const hasPreuploadedReel = mediaType === "REELS" && queuedMetaUpload.stage === "meta_resumable_uploaded" && Boolean(queuedMetaUpload.creationId);
+  if (!hasPreuploadedReel && (!row.media_url || !validatePublicMediaUrl(row.media_url))) {
     return { error: "Add a publicly accessible HTTPS media_url to the approved draft before publishing", status: 422 };
   }
-  const mediaType = String(row.media_type || "IMAGE").toUpperCase();
   if (!["IMAGE", "REELS"].includes(mediaType)) {
     return { error: "media_type must be IMAGE or REELS", status: 422 };
   }
@@ -1966,26 +1968,31 @@ async function publishInstagramPost(env, scheduledPostId) {
     const caption = [row.title, row.caption, row.hashtags]
       .filter(Boolean).join("\\n\\n").slice(0, 2200);
     const graphBase = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/";
-    const createParams = new URLSearchParams({ access_token: accessToken, caption });
-    if (mediaType === "REELS") {
-      createParams.set("media_type", "REELS");
-      createParams.set("video_url", row.media_url);
-      createParams.set("share_to_feed", "true");
+    let containerData;
+    if (hasPreuploadedReel) {
+      creationId = String(queuedMetaUpload.creationId);
+      containerData = { id: creationId };
     } else {
-      createParams.set("image_url", row.media_url);
+      const createParams = new URLSearchParams({ access_token: accessToken, caption });
+      if (mediaType === "REELS") {
+        createParams.set("media_type", "REELS");
+        createParams.set("video_url", row.media_url);
+        createParams.set("share_to_feed", "true");
+      } else {
+        createParams.set("image_url", row.media_url);
+      }
+      const createResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: createParams,
+        signal: AbortSignal.timeout(30000)
+      });
+      containerData = await createResponse.json();
+      if (!createResponse.ok || !containerData.id) {
+        throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
+      }
+      creationId = String(containerData.id);
     }
-
-    const createResponse = await fetch(graphBase + encodeURIComponent(row.account_id) + "/media", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: createParams,
-      signal: AbortSignal.timeout(30000)
-    });
-    const containerData = await createResponse.json();
-    if (!createResponse.ok || !containerData.id) {
-      throw new Error("Meta media container creation failed (code " + (containerData.error?.code || "unknown") + ")");
-    }
-    creationId = String(containerData.id);
     await env.DB.prepare(
       "UPDATE scheduled_posts SET platform_response = ? WHERE id = ? AND status = 'publishing'"
     ).bind(JSON.stringify({ stage: "media_processing", creationId, mediaType }), scheduledPostId).run();
@@ -2063,10 +2070,11 @@ async function publishInstagramPost(env, scheduledPostId) {
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
     const attempt = Number(row.attempt_count || 0) + 1;
-    // Failures before /media_publish are safe to retry: no public post could
-    // have been created. After that request begins, require manual inspection
+    // For a Meta-resumable Reel, the temporary uploaded container must be reused;
+    // never retry by falling back to the draft's still-image URL. Other pre-publish
+    // failures are safe to retry. After /media_publish begins, require inspection
     // because a lost response may hide a successful publication.
-    const safeToRetry = !publishRequestStarted && attempt < 3;
+    const safeToRetry = !publishRequestStarted && !hasPreuploadedReel && attempt < 3;
     if (safeToRetry) {
       const delayMinutes = attempt === 1 ? 5 : 15;
       await env.DB.prepare(
@@ -2869,32 +2877,6 @@ export default {
       return json({ok:true},200,{"set-cookie":ADMIN_SESSION_COOKIE+"=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"});
     }
 
-    // Signed Reel delivery from the Preview R2 bucket. Only approved Instagram Reels are exposed.
-    const publicInstagramReel = url.pathname.match(/^\/media\/reels\/(\d+)\.mp4$/);
-    if (request.method === "GET" && publicInstagramReel) {
-      const draftId = Number(publicInstagramReel[1]);
-      const suppliedSignature = url.searchParams.get("sig") || "";
-      if (!Number.isSafeInteger(draftId) || draftId < 1 || !env.TOKEN_ENCRYPTION_KEY || !env.REELS_BUCKET) return new Response("Not found", { status: 404 });
-      const expectedSignature = await signInstagramReelDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-      if (!constantTimeTextEqual(suppliedSignature, expectedSignature)) return new Response("Not found", { status: 404 });
-      try {
-        const draft = await env.DB.prepare("SELECT id, platform, status, media_type FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
-        if (!draft || draft.platform !== "Instagram" || draft.status !== "approved" || String(draft.media_type || "").toUpperCase() !== "REELS") return new Response("Not found", { status: 404 });
-        const object = await env.REELS_BUCKET.get("instagram/" + draftId + ".mp4");
-        if (!object) return new Response("Not found", { status: 404 });
-        return new Response(object.body, { status: 200, headers: {
-          "content-type": "video/mp4",
-          "content-length": String(object.size),
-          "cache-control": "public, max-age=86400, s-maxage=86400",
-          "x-content-type-options": "nosniff",
-          "x-robots-tag": "noindex, nofollow"
-        }});
-      } catch (error) {
-        console.error("4FU public Reel delivery failed:", String(error?.message || error).slice(0, 220));
-        return new Response("Reel unavailable", { status: 502, headers: { "cache-control": "no-store" } });
-      }
-    }
-
     // Signed public media endpoint: generates an image on demand without paid object storage.
     const publicInstagramMedia = url.pathname.match(/^\/media\/instagram\/(\d+)\.jpg$/);
     if (request.method === "GET" && publicInstagramMedia) {
@@ -3276,7 +3258,7 @@ button:disabled{opacity:.55;cursor:wait}
    <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
   </div>
-  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads to the Preview R2 bucket and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Live publishing remains OFF.</div>
+  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads directly to Meta using resumable upload and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Live publishing remains OFF.</div>
  </section>
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
@@ -3894,7 +3876,7 @@ async function renderApprovedDraftReel(){
   const data=await ff.readFile(output);if(!data?.length)throw new Error("MP4 export empty hai.");
   const blob=new Blob([data.buffer],{type:"video/mp4"});
   if(blob.size>70*1024*1024)throw new Error("Rendered Reel exceeds the 70 MB upload limit. Use a shorter render.");
-  status.textContent="Reel render complete. Securely uploading MP4 to 4FU Preview storage…";
+  status.textContent="Reel render complete. Uploading MP4 directly to Instagram via Meta resumable upload…";
   const uploadResponse=await fetch("/api/ai/drafts/"+Number(draft.id)+"/reel",{
    method:"POST",credentials:"same-origin",headers:{"Content-Type":"video/mp4"},body:blob
   });
@@ -3905,7 +3887,7 @@ async function renderApprovedDraftReel(){
   const download=el("reelDownloadLink");download.href=freeReelOutputUrl;download.download=output;download.style.display="inline-flex";
   const preview=el("reelPreview");preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();
   el("reelRenderProgress").value=100;
-  status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · 4FU original music · uploaded to Preview storage · Instagram queue #"+uploadResult.scheduledPostId+" · scheduled "+uploadResult.scheduledAt+". Live publishing remains OFF.";
+  status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · 4FU original music · uploaded directly to Meta · Instagram queue #"+uploadResult.scheduledPostId+" · scheduled "+uploadResult.scheduledAt+". Live publishing remains OFF.";
  }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240)}
  finally{button.disabled=false}
 }
@@ -5966,34 +5948,67 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       }
     }
 
-    const uploadInstagramReel = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/reel$/);
+    const uploadInstagramReel = url.pathname.match(new RegExp("^/api/ai/drafts/(\\d+)/reel$"));
     if (request.method === "POST" && uploadInstagramReel) {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
       try {
         const draftId = Number(uploadInstagramReel[1]);
         if (!Number.isSafeInteger(draftId) || draftId < 1) return json({ ok: false, error: "Invalid draft ID" }, 400);
-        if (!env.REELS_BUCKET) return json({ ok: false, error: "Preview Reel storage is not configured. Create and bind the 4fu-preview-reels R2 bucket." }, 503);
         if (!env.TOKEN_ENCRYPTION_KEY) return json({ ok: false, error: "Token encryption key is not configured" }, 503);
         const contentType = String(request.headers.get("content-type") || "").toLowerCase();
         const declaredLength = Number(request.headers.get("content-length") || 0);
         if (!contentType.startsWith("video/mp4")) return json({ ok: false, error: "Upload must be an MP4 Reel" }, 415);
         if (declaredLength > 70 * 1024 * 1024) return json({ ok: false, error: "Reel exceeds the 70 MB upload limit" }, 413);
-        const draft = await env.DB.prepare("SELECT id, approval_id, platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        const draft = await env.DB.prepare("SELECT id, approval_id, platform, title, caption, hashtags, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
         if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
         if (draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can be queued as a Reel" }, 409);
+        const connection = await env.DB.prepare("SELECT account_id, token_ciphertext, token_iv FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1").first();
+        if (!connection) return json({ ok: false, error: "Connect the 4FU Instagram account before uploading a Reel" }, 409);
         const bytes = await request.arrayBuffer();
         if (!bytes.byteLength || bytes.byteLength > 70 * 1024 * 1024) return json({ ok: false, error: "Reel file is empty or exceeds 70 MB" }, 413);
-        const objectKey = "instagram/" + draftId + ".mp4";
-        await env.REELS_BUCKET.put(objectKey, bytes, {
-          httpMetadata: { contentType: "video/mp4", cacheControl: "public, max-age=86400" },
-          customMetadata: { draftId: String(draftId), pipeline: "4fu-approve-to-reel" }
+        const accessToken = await decryptMetaToken(connection.token_ciphertext, connection.token_iv, env.TOKEN_ENCRYPTION_KEY);
+        const caption = [draft.title, draft.caption, draft.hashtags].filter(Boolean).join("\n\n").slice(0, 2200);
+        const graphBase = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/";
+        const createParams = new URLSearchParams({
+          access_token: accessToken,
+          media_type: "REELS",
+          upload_type: "resumable",
+          caption
         });
-        const signature = await signInstagramReelDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-        const mediaUrl = new URL("/media/reels/" + draftId + ".mp4", String(env.PUBLIC_WORKER_URL || url.origin));
-        mediaUrl.searchParams.set("sig", signature);
+        const createResponse = await fetch(graphBase + encodeURIComponent(connection.account_id) + "/media", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: createParams,
+          signal: AbortSignal.timeout(30000)
+        });
+        const containerData = await createResponse.json();
+        if (!createResponse.ok || !containerData.id) {
+          const code = containerData.error?.code || "unknown";
+          const detail = String(containerData.error?.error_user_msg || containerData.error?.message || "").slice(0, 220);
+          throw new Error("Meta resumable Reel container could not be created (code " + code + ")" + (detail ? ": " + detail : "") + ". This upload mode requires Facebook Login for Business.");
+        }
+        const creationId = String(containerData.id);
+        const uploadUrl = "https://rupload.facebook.com/ig-api-upload/" + META_GRAPH_VERSION + "/" + encodeURIComponent(creationId);
+        const uploadResponse = await fetch(uploadUrl, {
+          method: "POST",
+          headers: {
+            "Authorization": "OAuth " + accessToken,
+            "offset": "0",
+            "file_size": String(bytes.byteLength),
+            "Content-Type": "application/octet-stream"
+          },
+          body: bytes,
+          signal: AbortSignal.timeout(120000)
+        });
+        const uploadData = await uploadResponse.json().catch(() => ({}));
+        if (!uploadResponse.ok || uploadData.success !== true) {
+          const detail = String(uploadData.debug_info?.message || uploadData.error?.message || "Meta did not confirm the video upload").slice(0, 240);
+          throw new Error("Meta direct Reel upload failed (" + uploadResponse.status + "): " + detail);
+        }
+
         const updated = await env.DB.prepare(
-          "UPDATE ai_content_drafts SET media_url = ?, media_type = 'REELS', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
-        ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
+          "UPDATE ai_content_drafts SET media_type = 'REELS', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
+        ).bind(new Date().toISOString(), draftId).run();
         if ((updated.meta?.changes ?? 0) !== 1) return json({ ok: false, error: "Draft changed while Reel was uploading" }, 409);
 
         let scheduledPost = await env.DB.prepare(
@@ -6005,33 +6020,37 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           ).first();
           const latestMs = latest?.latest_at ? Date.parse(latest.latest_at) : NaN;
           const scheduledMs = Math.max(Date.now() + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
+          if (scheduledMs > Date.now() + 20 * 60 * 60 * 1000) {
+            return json({ ok: false, error: "Instagram queue is more than 20 hours ahead. Meta's temporary upload container may expire before its slot; clear or publish an earlier queue item first." }, 409);
+          }
           const scheduledAt = new Date(scheduledMs).toISOString();
-          const created = await env.DB.prepare(
+          await env.DB.prepare(
             "INSERT OR IGNORE INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
           ).bind(draft.approval_id, draftId, scheduledAt).run();
           scheduledPost = await env.DB.prepare(
             "SELECT id, status, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
           ).bind(draftId).first();
-          if (!scheduledPost || (created.meta?.changes ?? 0) !== 1 && scheduledPost.status !== "scheduled") {
-            return json({ ok: false, error: "Reel uploaded but could not be queued safely" }, 409);
-          }
-        } else if (scheduledPost.status === "scheduled") {
-          // Replace a previously queued image with the completed Reel; preserve its slot.
-          await env.DB.prepare("UPDATE scheduled_posts SET platform = 'Instagram' WHERE id = ? AND status = 'scheduled'").bind(scheduledPost.id).run();
-        } else if (scheduledPost.status !== "published") {
+        } else if (scheduledPost.status !== "scheduled") {
           return json({ ok: false, error: "Existing scheduled post is not in a queueable state", queueStatus: scheduledPost.status }, 409);
         }
-        await writeLog(env, "reel.local_render_uploaded", "A locally rendered 4FU Instagram Reel was uploaded to Preview R2 and queued automatically.", {
-          draftId, scheduledPostId: scheduledPost.id, scheduledAt: scheduledPost.scheduled_at, bytes: bytes.byteLength, storage: "Cloudflare R2"
+        if (!scheduledPost || scheduledPost.status !== "scheduled") {
+          return json({ ok: false, error: "Meta uploaded the Reel but the Instagram queue row could not be created safely" }, 409);
+        }
+        const uploadedAt = new Date().toISOString();
+        await env.DB.prepare(
+          "UPDATE scheduled_posts SET platform = 'Instagram', platform_response = ?, error_message = NULL WHERE id = ? AND status = 'scheduled'"
+        ).bind(JSON.stringify({ stage: "meta_resumable_uploaded", creationId, mediaType: "REELS", uploadedAt, uploadProtocol: "instagram_resumable" }), scheduledPost.id).run();
+        await writeLog(env, "reel.meta_resumable_uploaded", "Locally rendered Reel uploaded directly to Meta; no external video storage was used.", {
+          draftId, scheduledPostId: scheduledPost.id, creationId, scheduledAt: scheduledPost.scheduled_at, bytes: bytes.byteLength, storage: "Meta resumable upload"
         });
         return json({
-          ok: true, draftId, mediaType: "REELS", mediaUrl: mediaUrl.toString(),
+          ok: true, draftId, mediaType: "REELS", uploadProtocol: "instagram_resumable",
           scheduledPostId: scheduledPost.id, scheduledAt: scheduledPost.scheduled_at,
-          message: "4FU Reel uploaded and automatically added to the Instagram schedule. Live publishing remains controlled by the existing OFF flags."
+          message: "4FU Reel uploaded directly to Meta and added to the Instagram schedule. No R2 or paid video storage used. Live publishing remains OFF."
         });
       } catch (error) {
-        console.error("4FU local Reel upload failed:", String(error?.message || error).slice(0, 300));
-        return json({ ok: false, error: "Unable to store and schedule the rendered Instagram Reel" }, 500);
+        console.error("4FU direct Meta Reel upload failed:", String(error?.message || error).slice(0, 350));
+        return json({ ok: false, error: String(error?.message || "Unable to upload and schedule the Reel").slice(0, 420) }, 502);
       }
     }
 
