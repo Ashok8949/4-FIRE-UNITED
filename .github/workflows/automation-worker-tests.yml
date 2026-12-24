@@ -33,6 +33,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install locked Worker dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check Worker JavaScript syntax
         run: node --check src/index.js
       - name: Execute D1 migrations against legacy sample data
