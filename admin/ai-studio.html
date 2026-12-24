@@ -24,11 +24,23 @@
 (async()=>{
   const status=document.getElementById("status");
   const allowed="aks303603@gmail.com";
+  let authResolved=false;
+  const authTimeout=setTimeout(()=>{
+    if(authResolved)return;
+    status.textContent="Sign-in session is taking too long. Redirecting to secure admin login…";
+    location.replace("login.html?return="+encodeURIComponent("ai-studio"+location.search));
+  },12000);
   const validPanels=new Set(["overviewPanel","newsPanel","studioPanel","publishingPanel","reportsPanel","opsPanel","reelEditorPanel","websiteIntelPanel"]);
   const requested=new URLSearchParams(location.search).get("panel")||"studioPanel";
   const panel=validPanels.has(requested)?requested:"studioPanel";
   const worker="https://4fu-preview-automation-worker.4fu-freefire.workers.dev/admin?panel="+encodeURIComponent(panel);
+  if(typeof auth==="undefined"||!auth||typeof auth.onAuthStateChanged!=="function"){
+    clearTimeout(authTimeout);
+    status.textContent="Firebase authentication could not initialize. Reload this page or open admin login.";
+    return;
+  }
   auth.onAuthStateChanged(async user=>{
+    authResolved=true;clearTimeout(authTimeout);
     if(!user){location.replace("login.html?return="+encodeURIComponent("ai-studio?panel="+panel));return}
     if(String(user.email||"").toLowerCase()!==allowed){
       status.textContent="Access denied. This Firebase account is not an authorized 4FU administrator.";
