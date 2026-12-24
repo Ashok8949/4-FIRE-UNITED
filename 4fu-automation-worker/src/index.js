@@ -1417,6 +1417,30 @@ async function refreshTournamentResult(env, eventId) {
   return { refreshed: true, verification: result.verification, tournament: updated };
 }
 
+function curateInstagramHashtags(raw, sourceText = "") {
+  const text = String(sourceText || "").toLowerCase();
+  const banned = new Set(["viral", "trending", "reels", "explore", "explorepage", "fyp", "foryou", "instagood", "follow", "like", "love", "photography", "instagram"]);
+  const picked = [];
+  const add = (value) => {
+    const tag = String(value || "").replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "").slice(0, 30);
+    const key = tag.toLowerCase();
+    if (tag.length >= 2 && !banned.has(key) && !picked.some(item => item.toLowerCase() === key) && picked.length < 5) picked.push(tag);
+  };
+  if (/booyah premier league|\bbpl\b/.test(text)) { add("BooyahPremierLeague"); add("BPLSeason2"); }
+  if (/free fire|garena/.test(text)) { add("FreeFireIndia"); add("FreeFireEsports"); }
+  if (picked.length < 4 && /esports?|tournament|championship|qualifier|league|match schedule|roster/.test(text)) add("EsportsIndia");
+  if (picked.length < 4 && /india|indian/.test(text)) add("IndianGaming");
+  const candidates = Array.isArray(raw) ? raw : String(raw || "").split(/[\s,]+/);
+  for (const candidate of candidates) {
+    if (picked.length >= 4) break;
+    add(candidate);
+  }
+  add("4FUUnited");
+  if (picked.length < 5 && /gaming|gamer|free fire|esports/.test(text)) add("GamingCommunity");
+  if (picked.length < 5 && /india|indian/.test(text)) add("IndiaGaming");
+  return picked.slice(0, 5).map(tag => "#" + tag).join(" ");
+}
+
 async function generateAiDraft(env, approvalId, platform, language, options = {}) {
   const item = await env.DB.prepare(
     `SELECT a.id AS approval_id, a.status, a.content AS approval_content,
@@ -1466,7 +1490,9 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
     "Include source attribution naturally where appropriate and preserve the source URL in the draft record.",
     "Return ONLY valid JSON with exactly these keys: title, caption, hashtags.",
     "title must be a short platform-appropriate title. caption must be suitable for the requested platform.",
-    "hashtags must be an array of 3 to 8 relevant hashtags without the # symbol.",
+    "hashtags must be an array of exactly 5 highly relevant hashtags without the # symbol (Instagram-focused).",
+    "Choose precise event, game, creator/community and regional tags. Never use generic reach-bait such as viral, trending, reels, explore, explorepage, fyp or follow.",
+    "Hashtags help categorize/search content; do not claim they guarantee virality or extra reach.",
     "Platform: " + platform,
     "Language: " + language,
     "Verified editorial summary (AI assessment of supplied feed data only): " + verification.summary,
@@ -1507,9 +1533,7 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
   const draft = parseModelJson(raw);
   const title = String(draft.title || item.title).trim().slice(0, 250);
   const caption = String(draft.caption || "").trim().slice(0, 4000);
-  const hashtags = Array.isArray(draft.hashtags)
-    ? draft.hashtags.map(tag => String(tag).replace(/^#/, "").trim()).filter(Boolean).slice(0, 12).join(" ")
-    : String(draft.hashtags || "").trim().slice(0, 500);
+  const hashtags = curateInstagramHashtags(draft.hashtags, [item.title, item.description, verification.summary, JSON.stringify(verification.key_facts || []), item.region].join(" "));
 
   if (!caption) throw new Error("AI generated an empty caption");
 
@@ -3361,7 +3385,7 @@ el("cards").addEventListener("click",async e=>{
    const flow=result?.draftGeneration||{};
    const schedule=flow.autoSchedule||{};
    const media=flow.mediaPreparation||{};
-   if(flow.draftId && media.status==="prepared" && schedule.status==="awaiting_local_reel_render"){
+   if(flow.draftId && media.status==="prepared" && ["awaiting_local_reel_render","scheduled","already_queued"].includes(schedule.status)){
      try{
        await loadApprovedReelDrafts();
        const reelSelect=el("approvedReelDraftSelect");
@@ -3515,6 +3539,22 @@ async function loadDrafts(){
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
   el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
+  // Recover the newest approved IMAGE queue item once per browser session.
+  const pendingReel=drafts.find(d=>d.platform==="Instagram"&&d.status==="approved"&&d.media_url&&d.media_type!=="REELS"&&d.scheduled_status==="scheduled");
+  if(pendingReel&&authenticated&&!sessionStorage.getItem("4fu-auto-reel-"+pendingReel.id)){
+   sessionStorage.setItem("4fu-auto-reel-"+pendingReel.id,"started");
+   try{
+    await loadApprovedReelDrafts();
+    const selector=el("approvedReelDraftSelect");
+    selector.value=String(pendingReel.id);
+    const converted=await renderApprovedDraftReel();
+    if(converted===false)throw new Error(el("approvedDraftReelStatus").textContent||"Reel conversion failed");
+    await loadScheduledPosts();
+   }catch(autoError){
+    sessionStorage.removeItem("4fu-auto-reel-"+pendingReel.id);
+    el("draftMessage").textContent="Automatic Reel conversion needs retry: "+String(autoError?.message||autoError).slice(0,180);
+   }
+  }
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
 async function connectInstagram(){
@@ -3827,6 +3867,9 @@ async function renderApprovedDraftReel(){
  if(!draft){status.textContent="Pehle ek approved draft select karo.";return}
  button.disabled=true;status.textContent="Approved post image download ho rahi hai…";
  try{
+  status.textContent="Instagram ke liye 5 targeted hashtags optimize ho rahe hain…";
+  try{const optimized=await api("/api/ai/drafts/"+Number(draft.id)+"/hashtags/refresh","POST",{});if(optimized?.hashtags)draft.hashtags=optimized.hashtags;}catch(tagError){console.warn("4FU hashtag optimization skipped:",tagError);}
+  status.textContent="Approved post image download ho rahi hai…";
   const response=await fetch(draft.media_url,{mode:"cors",credentials:"omit"});
   if(!response.ok)throw new Error("Generated image could not be fetched ("+response.status+"). Check media URL access.");
   const imageBlob=await response.blob();
@@ -3870,7 +3913,7 @@ async function renderApprovedDraftReel(){
   const output="4FU-APPROVED-NEWS-REEL.mp4";
   status.textContent="Cinematic 9:16 video render ho raha hai… tab open rakho.";
   const args=["-y","-loop","1","-framerate","24","-i","approved-news-image","-i","approved-news-overlay.png","-i","approved-news-music.wav",
-   "-filter_complex","[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0007,1.12)':d=288:s=1080x1920:fps=24,eq=contrast=1.10:saturation=1.18,format=yuv420p[bg];[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.5[v]",
+   "-filter_complex","[0:v]split=2[bgsrc][fgsrc];[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=32:12,eq=brightness=-0.28:contrast=1.15:saturation=0.90,format=yuv420p[bg];[fgsrc]scale=960:960:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.00025,1.08)':d=288:s=960x960:fps=24,format=rgba[fg];[bg][fg]overlay=(W-w)/2:480:shortest=1,drawbox=x=58:y=478:w=964:h=964:color=0xff8a32@0.92:t=3,format=yuv420p[v0];[v0][1:v]overlay=0:0,fade=t=in:st=0:d=0.5[v]",
    "-map","[v]","-map","2:a","-t","12","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-r","24","-c:a","aac","-b:a","160k","-movflags","+faststart",output];
   const code=await ff.exec(args);if(code!==0)throw new Error("FFmpeg render failed (code "+code+").");
   const data=await ff.readFile(output);if(!data?.length)throw new Error("MP4 export empty hai.");
@@ -3888,7 +3931,8 @@ async function renderApprovedDraftReel(){
   const preview=el("reelPreview");preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();
   el("reelRenderProgress").value=100;
   status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · 4FU original music · uploaded directly to Meta · Instagram queue #"+uploadResult.scheduledPostId+" · scheduled "+uploadResult.scheduledAt+". Live publishing remains OFF.";
- }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240)}
+  return true;
+ }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240);return false}
  finally{button.disabled=false}
 }
 async function renderFreeLocalReel(){
@@ -5274,7 +5318,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       try {
         const result = await env.DB.prepare(
           `SELECT d.id, d.approval_id, d.platform, d.language, d.title, d.caption, d.hashtags,
-                  d.source_url, d.model, d.status, d.media_url, d.created_at, d.updated_at,
+                  d.source_url, d.model, d.status, d.media_url, d.media_type, d.created_at, d.updated_at,
                   sp.status AS scheduled_status, sp.scheduled_at
            FROM ai_content_drafts d
            LEFT JOIN scheduled_posts sp ON sp.draft_id = d.id
@@ -5284,6 +5328,34 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       } catch (error) {
         console.error("4FU AI draft list failed:", error);
         return json({ ok: false, error: "Unable to list AI drafts" }, 500);
+      }
+    }
+
+    const refreshDraftHashtags = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/hashtags\/refresh$/);
+    if (request.method === "POST" && refreshDraftHashtags) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const draftId = Number(refreshDraftHashtags[1]);
+        if (!Number.isSafeInteger(draftId) || draftId < 1) return json({ ok: false, error: "Invalid draft ID" }, 400);
+        const draft = await env.DB.prepare(
+          `SELECT d.id, d.platform, d.title, d.caption, d.hashtags, d.source_url, d.status,
+                  source.title AS source_title, source.description AS source_description, source.region AS source_region
+           FROM ai_content_drafts d
+           LEFT JOIN approvals a ON a.id = d.approval_id
+           LEFT JOIN discovered_items source ON source.id = a.item_id
+           WHERE d.id = ? LIMIT 1`
+        ).bind(draftId).first();
+        if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
+        if (draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only approved Instagram drafts can be optimized" }, 409);
+        const hashtags = curateInstagramHashtags(draft.hashtags, [draft.title, draft.caption, draft.source_title, draft.source_description, draft.source_region, draft.source_url].join(" "));
+        await env.DB.prepare(
+          "UPDATE ai_content_drafts SET hashtags = ?, updated_at = ? WHERE id = ? AND status = 'approved'"
+        ).bind(hashtags, new Date().toISOString(), draftId).run();
+        await writeLog(env, "ai.draft.hashtags_optimized", "Instagram hashtags were refined to five topic-specific tags.", { draftId, hashtags });
+        return json({ ok: true, draftId, hashtags, hashtagCount: hashtags ? hashtags.split(/\s+/).length : 0 });
+      } catch (error) {
+        console.error("4FU hashtag optimization failed:", String(error?.message || error).slice(0, 250));
+        return json({ ok: false, error: "Unable to optimize Instagram hashtags" }, 500);
       }
     }
 
