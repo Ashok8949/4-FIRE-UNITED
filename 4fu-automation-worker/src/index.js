@@ -3389,7 +3389,7 @@ async function loadScheduledPosts(){
   let dryRunText="";
   try{
    const check=await api("/api/scheduled-posts/dry-run");
-   dryRunText=" · Due total: "+Number(check.dueTotal??check.due??0)+" (Instagram: "+Number(check.dueInstagram||0)+" · Other: "+Number(check.dueOtherPlatforms||0)+") · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
+   dryRunText=" · Due total: "+Number(check.dueTotal??check.due??0)+" (Instagram: "+Number(check.dueInstagram||0)+" · Telegram: "+Number(check.dueTelegram||0)+" · Other: "+Number(check.dueOtherPlatforms||0)+")"+(Number(check.dueTelegram||0)>0&&!check.telegramEnabled?" · Telegram: Waiting for Telegram activation":"") +" · Live publishing: "+(check.livePublishingEnabled?"ENABLED":"OFF")+" · No action taken";
    const pill=el("livePublishingPill");if(pill){pill.textContent=check.livePublishingEnabled?"● LIVE PUBLISHING ENABLED":"● LIVE PUBLISHING OFF";pill.style.color=check.livePublishingEnabled?"#ff9a65":""}
    const readiness=await api("/api/scheduled-posts/readiness");
    if(!readiness.scheduledPostId){
@@ -5208,7 +5208,21 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
            ORDER BY s.scheduled_at DESC, s.id DESC
            LIMIT 100`
         ).all();
-        return json({ ok: true, scheduledPosts: result.results || [] });
+        const canonicalMediaOrigin = String(env.PUBLIC_WORKER_URL || "").trim().replace(/\\/$/, "");
+        const scheduledPosts = (result.results || []).map(row => {
+          const mediaUrl = String(row.media_url || "");
+          if (!canonicalMediaOrigin || !mediaUrl) return row;
+          try {
+            const parsed = new URL(mediaUrl);
+            if (parsed.pathname.startsWith("/media/instagram/") &&
+                (parsed.hostname === "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" ||
+                 parsed.hostname === "4fu-automation-worker.4fu-freefire.workers.dev")) {
+              return { ...row, media_url: canonicalMediaOrigin + parsed.pathname + parsed.search };
+            }
+          } catch {}
+          return row;
+        });
+        return json({ ok: true, scheduledPosts });
       } catch (error) {
         console.error("4FU scheduled posts list failed:", error);
         return json({ ok: false, error: "Unable to list scheduled posts" }, 500);
@@ -5228,7 +5242,9 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const dueByPlatform = Object.fromEntries((dueByPlatformResult.results || []).map(row => [String(row.platform || "unknown"), Number(row.total || 0)]));
         const dueTotal = Object.values(dueByPlatform).reduce((sum, count) => sum + count, 0);
         const dueInstagram = Number(dueByPlatform.instagram || 0);
+        const dueTelegram = Number(dueByPlatform.telegram || 0);
         const dueOtherPlatforms = Math.max(0, dueTotal - dueInstagram);
+        const telegram = telegramConfiguration(env);
         const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true";
         return json({
           ok: true,
@@ -5237,8 +5253,14 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           due: dueTotal,
           dueTotal,
           dueInstagram,
+          dueTelegram,
           dueOtherPlatforms,
           dueByPlatform,
+          platformStates: {
+            instagram: { due: dueInstagram, mode: liveEnabled ? "live_enabled" : "dry_run", actionTaken: false },
+            telegram: { due: dueTelegram, mode: telegram.enabled ? "enabled" : "disabled", status: dueTelegram > 0 && !telegram.enabled ? "waiting_for_telegram_activation" : (dueTelegram > 0 ? "ready_for_delivery" : "no_due_posts"), actionTaken: false }
+          },
+          telegramEnabled: telegram.enabled,
           livePublishingEnabled: liveEnabled,
           actionTaken: "none",
           posts: (due.results || []).map(row => ({
