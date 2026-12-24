@@ -5558,6 +5558,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                   d.media_url, d.source_url, d.status AS draft_status
            FROM scheduled_posts s
            LEFT JOIN ai_content_drafts d ON d.id = s.draft_id
+           WHERE lower(s.platform) = 'instagram'
            ORDER BY s.scheduled_at DESC, s.id DESC
            LIMIT 100`
         ).all();
@@ -5588,10 +5589,10 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       try {
         const now = new Date().toISOString();
         const due = await env.DB.prepare(
-          "SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at, s.status, d.title, d.status AS draft_status FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id WHERE s.status = 'scheduled' AND s.scheduled_at <= ? ORDER BY s.scheduled_at ASC LIMIT 5"
+          "SELECT s.id AS scheduled_post_id, s.draft_id, s.platform, s.scheduled_at, s.status, d.title, d.status AS draft_status FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id WHERE s.status = 'scheduled' AND lower(s.platform) = 'instagram' AND s.scheduled_at <= ? ORDER BY s.scheduled_at ASC LIMIT 5"
         ).bind(now).all();
         const dueByPlatformResult = await env.DB.prepare(
-          "SELECT lower(platform) AS platform, COUNT(*) AS total FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? GROUP BY lower(platform)"
+          "SELECT lower(platform) AS platform, COUNT(*) AS total FROM scheduled_posts WHERE status = 'scheduled' AND lower(platform) = 'instagram' AND scheduled_at <= ? GROUP BY lower(platform)"
         ).bind(now).all();
         const dueByPlatform = Object.fromEntries((dueByPlatformResult.results || []).map(row => [String(row.platform || "unknown"), Number(row.total || 0)]));
         const dueTotal = Object.values(dueByPlatform).reduce((sum, count) => sum + count, 0);
