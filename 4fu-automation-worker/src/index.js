@@ -3853,7 +3853,7 @@ async function renderApprovedDraftReel(){
 async function renderFreeLocalReel(){
  const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]);let music=el("reelMusicFile").files?.[0];const title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
  const message=el("reelRenderMessage"),progress=el("reelRenderProgress"),download=el("reelDownloadLink");
- if(!files.length){message.textContent="No footage yet. Use AUTO-CREATE 4FU REEL to record the real 4FU website.";return}
+ if(!files.length){message.textContent="Pehle 1–5 gameplay clips select karo, phir CREATE MY REEL dabao.";el("reelClipFiles")?.focus();return}
  if(files.length>5){message.textContent="Select maximum 5 clips per Reel.";return}
  const total=files.reduce((sum,file)=>sum+(file.size||0),0);
  if(total>450*1024*1024){message.textContent="Selected files exceed 450 MB. Use shorter/smaller clips.";return}
