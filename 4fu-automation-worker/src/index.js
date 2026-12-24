@@ -1496,18 +1496,8 @@ const META_CALLBACK_PATH = "/auth/meta/callback";
 const PREVIEW_WORKER_ORIGIN = "https://4fu-preview-automation-worker.4fu-freefire.workers.dev";
 
 function getMetaCallbackUrl(request, env) {
-  const configured = String(env.META_REDIRECT_URI || "").trim();
-  if (configured) {
-    const parsed = new URL(configured);
-    if (parsed.protocol !== "https:" || parsed.pathname !== META_CALLBACK_PATH) {
-      throw new Error("META_REDIRECT_URI must be an HTTPS URL ending in " + META_CALLBACK_PATH);
-    }
-    // Normalize the retired worker hostname so Meta always receives the active Preview callback.
-    if (parsed.hostname !== new URL(PREVIEW_WORKER_ORIGIN).hostname) {
-      return new URL(META_CALLBACK_PATH, PREVIEW_WORKER_ORIGIN).toString();
-    }
-    return parsed.toString();
-  }
+  // The Preview callback is a single canonical URL. Do not let stale dashboard,
+  // Worker vars, or retired deployment hostnames leak into Meta OAuth redirects.
   return new URL(META_CALLBACK_PATH, PREVIEW_WORKER_ORIGIN).toString();
 }
 
@@ -5220,8 +5210,9 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           try {
             const parsed = new URL(mediaUrl);
             if (parsed.pathname.startsWith("/media/instagram/") &&
-                (parsed.hostname === "feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev" ||
-                 parsed.hostname === "4fu-automation-worker.4fu-freefire.workers.dev")) {
+                parsed.hostname !== new URL(canonicalMediaOrigin).hostname) {
+              // Signed media URLs are path/query based; preserve the signature and
+              // cache key while moving every legacy host to the active Preview Worker.
               return { ...row, media_url: canonicalMediaOrigin + parsed.pathname + parsed.search };
             }
           } catch {}
