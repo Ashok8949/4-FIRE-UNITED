@@ -1493,6 +1493,7 @@ async function generateAiDraft(env, approvalId, platform, language) {
 
 const META_GRAPH_VERSION = "v27.0";
 const META_CALLBACK_PATH = "/auth/meta/callback";
+const PREVIEW_WORKER_ORIGIN = "https://4fu-preview-automation-worker.4fu-freefire.workers.dev";
 
 function getMetaCallbackUrl(request, env) {
   const configured = String(env.META_REDIRECT_URI || "").trim();
@@ -1501,9 +1502,13 @@ function getMetaCallbackUrl(request, env) {
     if (parsed.protocol !== "https:" || parsed.pathname !== META_CALLBACK_PATH) {
       throw new Error("META_REDIRECT_URI must be an HTTPS URL ending in " + META_CALLBACK_PATH);
     }
+    // Normalize the retired worker hostname so Meta always receives the active Preview callback.
+    if (parsed.hostname !== new URL(PREVIEW_WORKER_ORIGIN).hostname) {
+      return new URL(META_CALLBACK_PATH, PREVIEW_WORKER_ORIGIN).toString();
+    }
     return parsed.toString();
   }
-  return new URL(META_CALLBACK_PATH, request.url).toString();
+  return new URL(META_CALLBACK_PATH, PREVIEW_WORKER_ORIGIN).toString();
 }
 
 function toBase64(bytes) {
@@ -5208,7 +5213,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
            ORDER BY s.scheduled_at DESC, s.id DESC
            LIMIT 100`
         ).all();
-        const canonicalMediaOrigin = String(env.PUBLIC_WORKER_URL || "").trim().replace(/\/$/, "");
+        const canonicalMediaOrigin = PREVIEW_WORKER_ORIGIN;
         const scheduledPosts = (result.results || []).map(row => {
           const mediaUrl = String(row.media_url || "");
           if (!canonicalMediaOrigin || !mediaUrl) return row;
