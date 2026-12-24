@@ -843,8 +843,8 @@ function newsAssessmentPriority(content = {}, approvalId = 0) {
 async function verifyPendingNewsBatch(env, limit = 2) {
   const candidates = await env.DB.prepare(
     `SELECT id, content FROM approvals
-     WHERE status = 'pending'
-     ORDER BY created_at DESC
+     WHERE status IN ('pending', 'approved')
+     ORDER BY CASE status WHEN 'approved' THEN 0 ELSE 1 END, created_at DESC
      LIMIT 250`
   ).all();
 
