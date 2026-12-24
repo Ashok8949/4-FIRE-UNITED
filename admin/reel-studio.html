@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4FU Reel Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#090909;--panel:#151515;--line:#292929;--orange:#ff7900;--muted:#999}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0%,#321607 0,transparent 38%),var(--bg);color:#f5f5f5;font:14px Inter,Arial,sans-serif}
+header{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5vw;background:#0b0b0be8;position:sticky;top:0;z-index:2}
+.brand{font-weight:900;letter-spacing:1.5px}.brand b{color:var(--orange)}a{color:#ff9b40;text-decoration:none}
+main{max-width:1100px;margin:38px auto;padding:0 22px}.eyebrow{color:var(--orange);font-weight:800;letter-spacing:2px;font-size:11px}h1{font-size:clamp(30px,5vw,48px);margin:10px 0}p{color:var(--muted);line-height:1.6}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:28px}.panel{background:linear-gradient(145deg,#191919,#101010);border:1px solid var(--line);border-radius:18px;padding:22px}.panel h2{font-size:16px;margin:0 0 18px}
+label{display:block;font-size:12px;color:#bbb;margin:16px 0 8px}input[type=file],input[type=text],select{width:100%;background:#0b0b0b;border:1px solid #333;border-radius:10px;color:#eee;padding:12px;font:inherit}
+input[type=file]{font-size:12px}input[type=color]{height:38px;width:100%;background:#0b0b0b;border:1px solid #333;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:13px 18px;background:linear-gradient(100deg,#ff7900,#ffad38);color:#17100a;font-weight:900;cursor:pointer;width:100%;margin-top:20px}.btn:disabled{opacity:.45;cursor:not-allowed}
+#status{margin-top:15px;padding:13px;border:1px solid #333;background:#0b0b0b;border-radius:10px;color:#bbb;min-height:44px}progress{width:100%;height:7px;margin-top:12px;accent-color:var(--orange)}
+video{width:100%;max-height:420px;background:#000;border-radius:12px;margin-top:14px}small{color:#777;line-height:1.6;display:block;margin-top:12px}.warning{border-left:3px solid var(--orange);padding:10px 13px;background:#21150d;color:#d6b79b;border-radius:4px;font-size:12px;margin-top:18px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{margin:25px auto}.panel{padding:17px}}
+</style></head>
+<body>
+<header><div class="brand">4 FIRE <b>UNITED</b> · REEL STUDIO</div><a href="dashboard.html">← Admin Dashboard</a></header>
+<main>
+<div class="eyebrow">ZERO PAID VIDEO API · LOCAL BROWSER RENDER</div>
+<h1>Build a branded 4FU Reel.</h1>
+<p>Render a vertical 1080×1920 MP4 in this browser using open-source FFmpeg.wasm. Your source files stay on this device; no paid video-generation service is called.</p>
+<div class="grid">
+<section class="panel">
+<h2>01 · Your footage</h2>
+<label>Gameplay / source video (required)</label><input id="videoFile" type="file" accept="video/*">
+<label>Music / sound track (optional, replaces source audio)</label><input id="audioFile" type="file" accept="audio/*">
+<div class="row"><div><label>Reel headline</label><input id="headline" type="text" maxlength="42" value="TABAHI GAMEPLAY"></div><div><label>Brand accent</label><input id="accent" type="color" value="#ff7900"></div></div>
+<label>Output quality</label><select id="quality"><option value="5M">High · 5 Mbps</option><option value="8M" selected>Very high · 8 Mbps</option><option value="12M">Maximum · 12 Mbps</option></select>
+<button class="btn" id="renderBtn">RENDER 4FU REEL · MP4</button>
+<div id="status">Ready. Select a video to begin.</div><progress id="progress" max="100" value="0"></progress>
+<small>First render downloads the open-source FFmpeg engine (large download). Keep this tab open and plugged in while rendering.</small>
+</section>
+<section class="panel">
+<h2>02 · Preview & export</h2>
+<p>Output is cropped to a vertical 9:16 frame, scaled to 1080×1920, encoded as H.264 MP4, and finished with a clean 4FU title treatment.</p>
+<div id="previewWrap"><div style="aspect-ratio:9/16;max-height:390px;border:1px dashed #444;border-radius:12px;display:grid;place-items:center;color:#777;text-align:center;padding:25px">Your finished vertical reel<br>will appear here.</div></div>
+<a id="download" hidden download="4FU-Reel.mp4" class="btn" style="display:block;text-align:center">DOWNLOAD MP4</a>
+<div class="warning">Free-render limitation: this runs on your PC in the open browser tab. It is not a 24/7 cloud renderer and does not auto-publish to Instagram. Approval automation remains separate; no paid API key is used here.</div>
+</section></div></main>
+<script type="module">
+import { FFmpeg } from 'https://esm.sh/@ffmpeg/ffmpeg@0.12.15';
+import { fetchFile, toBlobURL } from 'https://esm.sh/@ffmpeg/util@0.12.2';
+const $=id=>document.getElementById(id);let ffmpeg=null;let outputUrl=null;
+const say=t=>$('status').textContent=t;
+async function engine(){
+ if(ffmpeg)return ffmpeg;
+ say('Loading free FFmpeg engine… first load can take a minute.');
+ ffmpeg=new FFmpeg();
+ ffmpeg.on('log',({message})=>{if(/frame=|time=/.test(message))say('Rendering… '+message.slice(0,100));});
+ ffmpeg.on('progress',({progress})=>$('progress').value=Math.max(0,Math.min(100,Math.round(progress*100))));
+ const base='https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
+ await ffmpeg.load({coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});
+ return ffmpeg;
+}
+function titlePng(text,color){
+ const safe=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><defs><linearGradient id="g" x2="1" y2="0"><stop stop-color="'+color+'" stop-opacity=".95"/><stop offset="1" stop-color="#111" stop-opacity=".72"/></linearGradient></defs><rect x="55" y="1450" width="970" height="220" rx="28" fill="#090909" fill-opacity=".72" stroke="'+color+'" stroke-width="5"/><rect x="55" y="1450" width="16" height="220" rx="8" fill="url(#g)"/><text x="105" y="1540" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="'+color+'" letter-spacing="8">4 FIRE UNITED</text><text x="105" y="1620" font-family="Arial,sans-serif" font-size="58" font-weight="900" fill="#fff">'+safe+'</text></svg>';
+ const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+ await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;img.src=url});
+ const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;canvas.getContext('2d').drawImage(img,0,0);URL.revokeObjectURL(url);
+ return await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+}
+$('renderBtn').addEventListener('click',async()=>{
+ const video=$('videoFile').files[0],audio=$('audioFile').files[0];if(!video){say('Choose a source video first.');return}
+ const btn=$('renderBtn');btn.disabled=true;$('download').hidden=true;$('progress').value=0;
+ try{
+  const f=await engine();say('Preparing your source footage…');
+  const ext=(video.name.split('.').pop()||'mp4').replace(/[^a-z0-9]/gi,'').toLowerCase()||'mp4';
+  await f.writeFile('source.'+ext,await fetchFile(video));
+  await f.writeFile('brand.png',await fetchFile(await titlePng($('headline').value||'4FU UNITED',$('accent').value)));
+  const args=['-i','source.'+ext,'-i','brand.png'];
+  if(audio){const ae=(audio.name.split('.').pop()||'mp3').replace(/[^a-z0-9]/gi,'').toLowerCase()||'mp3';await f.writeFile('music.'+ae,await fetchFile(audio));args.push('-stream_loop','-1','-i','music.'+ae);}
+  args.push('-filter_complex','[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30[base];[base][1:v]overlay=0:0:format=auto[v]');
+  args.push('-map','[v]');
+  if(audio)args.push('-map','2:a:0','-shortest');else args.push('-map','0:a?');
+  args.push('-c:v','libx264','-preset','ultrafast','-b:v',$('quality').value,'-pix_fmt','yuv420p');
+  if(audio)args.push('-c:a','aac','-b:a','192k');else args.push('-c:a','aac');
+  args.push('-movflags','+faststart','-y','4FU-Reel.mp4');
+  say('Rendering MP4 on this device… keep this tab open.');
+  await f.exec(args);
+  const data=await f.readFile('4FU-Reel.mp4');if(outputUrl)URL.revokeObjectURL(outputUrl);
+  outputUrl=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+  const player=document.createElement('video');player.controls=true;player.playsInline=true;player.src=outputUrl;
+  $('previewWrap').replaceChildren(player);$('download').href=outputUrl;$('download').hidden=false;$('download').style.display='block';
+  say('Done. Your MP4 is ready to download.');$('progress').value=100;
+ }catch(e){console.error(e);say('Render failed: '+(e?.message||String(e))+' · Try a shorter/smaller source video.')}
+ finally{btn.disabled=false}
+});
+</script></body></html>
