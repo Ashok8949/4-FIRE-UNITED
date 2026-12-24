@@ -1680,7 +1680,10 @@ async function handleMetaCallback(request, env) {
       return htmlPage("Instagram account not available", "Meta did not return an Instagram account for this configuration. Check that the intended Instagram account is selected as an asset and instagram_basic permission is included.");
     }
 
-    const target = accountData.data.find(account => String(account.username || "").toLowerCase() === "4fireunitedofficial") || accountData.data[0];
+    const target = accountData.data.find(account => String(account.username || "").toLowerCase() === "4fireunitedofficial");
+    if (!target) {
+      return htmlPage("4FU Instagram account not found", "Meta login succeeded, but the expected @4fireunitedofficial account was not returned. No other Instagram account was connected. Check the selected Meta business assets and try again.");
+    }
     const encrypted = await encryptMetaToken(tokenData.access_token, env.TOKEN_ENCRYPTION_KEY);
     const businessResponse = await fetch("https://graph.facebook.com/" + META_GRAPH_VERSION + "/me?fields=client_business_id&access_token=" + encodeURIComponent(tokenData.access_token), { signal: AbortSignal.timeout(12000) });
     const businessData = await businessResponse.json();
@@ -5801,25 +5804,58 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
       try {
         await ensureMetaTables(env);
         const result = await env.DB.prepare(
-          "SELECT account_id, account_username, connected_at, status FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1"
+          "SELECT account_id, account_username, token_ciphertext, token_iv, connected_at, status FROM platform_connections WHERE platform = 'instagram' AND status = 'connected' ORDER BY connected_at DESC LIMIT 1"
         ).first();
         let callbackUrl = null;
         try { callbackUrl = getMetaCallbackUrl(request, env); } catch {}
+        const config = {
+          metaAppIdConfigured: Boolean(env.META_APP_ID),
+          metaAppSecretConfigured: Boolean(env.META_APP_SECRET),
+          metaConfigIdConfigured: Boolean(env.META_CONFIG_ID),
+          tokenEncryptionKeyConfigured: Boolean(env.TOKEN_ENCRYPTION_KEY),
+          callbackUrl
+        };
+        let permissions = { checked: false, instagramBasic: false, instagramContentPublish: false, error: null };
+        if (result && env.TOKEN_ENCRYPTION_KEY) {
+          try {
+            const accessToken = await decryptMetaToken(result.token_ciphertext, result.token_iv, env.TOKEN_ENCRYPTION_KEY);
+            const permissionUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/me/permissions");
+            permissionUrl.search = new URLSearchParams({ access_token: accessToken }).toString();
+            const permissionResponse = await fetch(permissionUrl.toString(), { signal: AbortSignal.timeout(12000) });
+            const permissionData = await permissionResponse.json();
+            if (!permissionResponse.ok) throw new Error(String(permissionData.error?.message || "Meta permission check failed").slice(0, 180));
+            const granted = new Set((Array.isArray(permissionData.data) ? permissionData.data : [])
+              .filter(item => item.status === "granted").map(item => String(item.permission || "")));
+            permissions = {
+              checked: true,
+              instagramBasic: granted.has("instagram_basic"),
+              instagramContentPublish: granted.has("instagram_content_publish"),
+              error: null
+            };
+          } catch (permissionError) {
+            permissions.error = String(permissionError?.message || permissionError).slice(0, 180);
+          }
+        }
+        const connected = Boolean(result);
+        const configReady = config.metaAppIdConfigured && config.metaAppSecretConfigured &&
+          config.metaConfigIdConfigured && config.tokenEncryptionKeyConfigured;
+        const publishReady = Boolean(connected && configReady && permissions.checked &&
+          permissions.instagramBasic && permissions.instagramContentPublish);
         return json({
           ok: true,
-          config: {
-            metaAppIdConfigured: Boolean(env.META_APP_ID),
-            metaAppSecretConfigured: Boolean(env.META_APP_SECRET),
-            metaConfigIdConfigured: Boolean(env.META_CONFIG_ID),
-            tokenEncryptionKeyConfigured: Boolean(env.TOKEN_ENCRYPTION_KEY),
-            callbackUrl
-          },
+          config,
           instagram: result ? {
             connected: true,
             accountId: result.account_id,
             username: result.account_username,
             connectedAt: result.connected_at
-          } : { connected: false }
+          } : { connected: false },
+          publishing: {
+            ready: publishReady,
+            livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true",
+            requiredPermissions: ["instagram_basic", "instagram_content_publish"],
+            permissions
+          }
         });
       } catch (error) {
         console.error("Meta setup status failed:", error);
