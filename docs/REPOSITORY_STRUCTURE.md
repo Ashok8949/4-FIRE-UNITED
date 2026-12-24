@@ -46,8 +46,9 @@ Run Firebase Hosting commands from the repository root. Hosting currently serves
 ## Branch policy
 
 - `main` is the intended stable integration branch.
-- `feature/4fu-notification-admin-dashboard` is the most complete audited 4FU automation/admin feature line at the time this guide was written; it contains the worker, queue/Instagram/Telegram/tournament tests and admin integrations.
-- The older `feature/4fu-*` branches are historical development lines. Do not delete them until their commits and unique files have been verified against the integrated branch.
+- `integration/4fu-unified-2026-12-24` is the consolidation branch for the audited 4FU automation/admin changes. Its pull request is #16 and targets `main`; it must pass the unified CI workflow and final diff review before merge.
+- The `feature/4fu-*` branches are retained as historical source branches because each still contains commits not reachable from the consolidation branch. Do not delete them until unique commits and files are individually reconciled.
+- `feature/diwaliverse-public-experience` is an independent feature line and must remain separate from automation consolidation.
 - `feature/diwaliverse-public-experience` is a separate feature and is not part of the 4FU automation consolidation.
 - Use short-lived branches named `feature/<area>-<change>`, `fix/<area>-<issue>`, or `docs/<topic>`. Merge through pull requests after checks pass.
 
