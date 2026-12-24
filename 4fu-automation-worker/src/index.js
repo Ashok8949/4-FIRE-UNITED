@@ -4217,7 +4217,7 @@ async function autoRouteApprovedSourceMedia(id){
    status.textContent="APPROVED · FEED POST ROUTE ✓ "+(inspection.reason||"No directly accessible authorized video asset found. Premium 4FU poster remains queued.");
    return {format:"POST",reason:inspection.reason||"no_direct_video"};
   }
-  const labels=candidates.map((x,i)=>(i+1)+". "+x.mime+" · "+(x.size?Math.round(x.size/1048576)+" MB":"size unknown")+"\n"+x.url).join("\n\n");
+  const labels=candidates.map((x,i)=>(i+1)+". "+x.mime+" · "+(x.size?Math.round(x.size/1048576)+" MB":"size unknown")+"\\n"+x.url).join("\\n\\n");
   let selected=candidates.length===1?candidates[0].url:prompt("Original direct video candidates found. Choose one exact URL only if 4FU has permission to reuse it:\n\n"+labels+"\n\nPaste the exact authorized candidate URL:");
   if(!selected)return {format:"POST",reason:"rights_confirmation_skipped"};
   selected=String(selected).trim();
