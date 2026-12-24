@@ -29,7 +29,7 @@
       "binding": "DB",
       "database_name": "4fu-automation-pr6-preview-db",
       "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832",
-      "migrations_dir": "migrations"
+      "migrations_dir": "migrations-preview"
     }
   ],
   "queues": {
@@ -75,7 +75,7 @@
           "binding": "DB",
           "database_name": "4fu-automation-pr6-preview-db",
           "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832",
-          "migrations_dir": "migrations"
+          "migrations_dir": "migrations-preview"
         }
       ],
       "queues": {
@@ -120,7 +120,7 @@
           "binding": "DB",
           "database_name": "4fu-automation-pr6-preview-db",
           "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832",
-          "migrations_dir": "migrations"
+          "migrations_dir": "migrations-preview"
         }
       ],
       "queues": {
