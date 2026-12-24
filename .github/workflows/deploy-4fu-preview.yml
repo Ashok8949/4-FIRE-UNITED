@@ -1,0 +1,52 @@
+name: Deploy 4FU Preview Admin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'admin/**'
+      - '4fu-automation-worker/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy-4fu-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 4fu-preview-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-worker:
+    name: Deploy safe-mode Preview Worker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy Preview Worker
+        working-directory: 4fu-automation-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm install --no-save wrangler@4
+          npx wrangler deploy --config wrangler.jsonc
+
+  deploy-hosting:
+    name: Deploy Firebase Hosting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Deploy Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: fire-united
