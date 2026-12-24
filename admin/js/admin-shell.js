@@ -12,7 +12,7 @@
     ["challenge-registrations.html","Challenges","fa-fire"],
     ["notifications.html","Notifications","fa-bell"],
     ["automation.html","Automation","fa-robot"],
-    ["telegram-deliveries.html","Telegram Delivery","fa-brands fa-telegram"],
+    ["telegram-deliveries.html","Telegram Delivery","fa-paper-plane"],
     ["reel-studio.html","Reel Studio","fa-film"],
     ["https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel","AI Studio","fa-wand-magic-sparkles"],
     ["settings.html","Settings","fa-gear"]
