@@ -3378,7 +3378,7 @@ async function api(path,method="GET",body){
 async function connect(){
  const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
  el("message").textContent="Creating secure admin session…";
- try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated)loadStudioOperations()},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated){loadStudioOperations();loadDrafts()}},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
 }
 async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
@@ -3590,7 +3590,7 @@ async function loadDrafts(){
   el("draftTotal").textContent=drafts.length;
   el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
-  el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
+  el("draftScheduled").textContent=drafts.filter(x=>["scheduled","publishing","published"].includes(String(x.scheduled_status||""))).length;
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
   // Source-first policy: generated posters are never converted into Reels.
 
