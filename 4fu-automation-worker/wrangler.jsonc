@@ -78,12 +78,6 @@
           "migrations_dir": "migrations-preview"
         }
       ],
-      "r2_buckets": [
-        {
-          "binding": "REELS_BUCKET",
-          "bucket_name": "4fu-preview-reels"
-        }
-      ],
       "queues": {
         "producers": [
           {
