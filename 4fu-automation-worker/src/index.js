@@ -4090,16 +4090,16 @@ function renderDrafts(){
   const controls=status==="draft"?
    '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
-   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>'+(String(d.platform||"").toLowerCase()==="instagram"&&shouldRenderDraftAsReel(d)&& !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase())?'<div class="meta" style="margin-top:8px;color:#ffb37d">AUTO REEL · Video-led story selected for 9:16 video.</div>':'<div class="meta" style="margin-top:8px;color:#8ed7aa">FEED POST · Routine news stays as a branded image post.</div>'):
+   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ AUTOMATICALLY QUEUED · '+esc(d.scheduled_at||"")+'</div><div class="meta" style="margin-top:8px;color:#8ed7aa">'+(String(d.media_type||"").toUpperCase()==="REELS"?"CINEMATIC 4FU REEL":"BRANDED 4FU FEED POST")+' · No further action required.</div>':
    status==="approved"?
-   (String(d.media_type||"").toUpperCase()==="REELS"?'<div class="schedule-box"><div class="schedule-title">AUTHORIZED SOURCE VIDEO READY</div><div class="schedule-help">Create the cinematic 9:16 4FU Reel first. Rendering preserves the source audio and queues the finished MP4; static posters are never used.</div><div class="actions"><button class="primary" data-draft-action="render-source-reel" data-draft-id="'+id+'">CREATE CINEMATIC 4FU REEL</button></div></div>':'<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>'):
+   '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">Approved. Media preparation, source inspection and queue scheduling run automatically. No manual preparation or scheduling is required.</div><div class="meta" style="margin-top:8px;color:#ffbd85">If this item was approved before the latest automation update, refresh once to resume its automatic queue setup.</div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
    '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
-   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+(status==="approved"&&String(d.platform||"").toLowerCase()==="instagram"?'<div class="actions"><button class="secondary" data-draft-action="source-video" data-draft-id="'+id+'">CHECK ORIGINAL VIDEO SOURCE</button>'+(String(d.media_type||"").toUpperCase()==="REELS"?'<button class="primary" data-draft-action="render-source-reel" data-draft-id="'+id+'">CREATE CINEMATIC 4FU REEL</button>':'')+'</div>':'')+
+   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+''+
    (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 4:5 · 720 × 900</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:4/5;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button></div></div>':'')+(shouldRenderDraftAsReel(d)?'<div id="auto-reel-preview-'+id+'" style="display:none;margin-top:14px;padding:12px;border:1px solid #ff8a32;border-radius:12px;background:#090d16"><div class="draft-label">9:16 REEL PREVIEW</div><video controls playsinline preload="metadata" style="display:block;width:min(100%,360px);max-height:640px;background:#000;border-radius:10px;margin-top:8px"></video><div class="meta auto-reel-preview-status" style="margin-top:8px">Preparing local preview…</div><a class="secondary auto-reel-download" style="display:none;margin-top:8px;text-decoration:none" download="4FU-NEWS-REEL.mp4">DOWNLOAD REEL</a></div>':'')+controls+'</article>';
  }).join("");
 }
@@ -4109,8 +4109,19 @@ async function saveDraft(id){
 }
 async function decideDraft(id,decision){
  if(!confirm("Are you sure you want to "+(decision==="approved"?"approve":"reject")+" AI draft #"+id+"?"))return;
- try{const d=await api("/api/ai/drafts/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});el("draftMessage").textContent=d.message||("Draft #"+id+" "+decision+".");await loadDrafts()}
- catch(e){el("draftMessage").textContent="Draft decision failed: "+e.message}
+ const status=el("draftMessage");
+ status.textContent=decision==="approved"?"Approving · preparing branded media and adding it to the automatic queue…":"Rejecting draft…";
+ try{
+  const d=await api("/api/ai/drafts/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});
+  await loadDrafts();
+  if(decision==="approved" && d.mediaPreparation?.status==="prepared"){
+   await autoRouteApprovedSourceMedia(id);
+  }else{
+   status.textContent=d.message||("Draft #"+id+" "+decision+".");
+  }
+  await loadDrafts();
+  await loadScheduledPosts();
+ }catch(e){status.textContent="Draft decision failed: "+e.message}
 }
 function minLocalDateTime(){
  const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);
@@ -5583,21 +5594,25 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           return json({ ok: false, error: "decision must be approved or rejected" }, 400);
         }
 
-        const changed = await env.DB.prepare(
-          "UPDATE ai_content_drafts SET status = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
-        ).bind(decision, new Date().toISOString(), draftId).run();
-
-        if ((changed.meta?.changes ?? 0) !== 1) {
-          const existing = await env.DB.prepare(
-            "SELECT id, status FROM ai_content_drafts WHERE id = ?"
-          ).bind(draftId).first();
-          if (!existing) return json({ ok: false, error: "Draft not found" }, 404);
-          return json({ ok: false, error: "Only drafts with status 'draft' can be decided" }, 409);
+        const existingDraftState = await env.DB.prepare(
+          "SELECT id, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+        ).bind(draftId).first();
+        if (!existingDraftState) return json({ ok: false, error: "Draft not found" }, 404);
+        const alreadyApproved = decision === "approved" && existingDraftState.status === "approved";
+        if (existingDraftState.status !== "draft" && !alreadyApproved) {
+          return json({ ok: false, error: "Only draft or already-approved items can use this action" }, 409);
         }
-
-        await writeLog(env, "ai.draft." + decision, "An AI content draft was " + decision + ".", {
-          draftId, admin
-        });
+        if (!alreadyApproved) {
+          const changed = await env.DB.prepare(
+            "UPDATE ai_content_drafts SET status = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
+          ).bind(decision, new Date().toISOString(), draftId).run();
+          if ((changed.meta?.changes ?? 0) !== 1) {
+            return json({ ok: false, error: "Draft status changed; refresh and retry" }, 409);
+          }
+          await writeLog(env, "ai.draft." + decision, "An AI content draft was " + decision + ".", {
+            draftId, admin
+          });
+        }
 
         // Approval is the only manual content action: prepare media and put
         // the Instagram post into the durable scheduler automatically.
