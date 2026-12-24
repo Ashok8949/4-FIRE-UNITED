@@ -1,2 +1,5 @@
-Build trigger check for Cloudflare Workers Builds.
-Target branch: feature/4fu-automation-v1
+Cloudflare Workers Builds branch configuration reference.
+Intended stable deployment branch: main
+Preview validation branch: integration/4fu-unified-2026-12-24
+
+This file does not change Cloudflare dashboard settings. Verify the configured production branch in Cloudflare before enabling builds or deploying. Production deployment must remain a separately approved action.
