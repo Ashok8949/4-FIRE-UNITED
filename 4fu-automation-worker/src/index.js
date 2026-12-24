@@ -3264,7 +3264,7 @@ function switchPanel(id,button){
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
  if(id==="studioPanel"&&authenticated)loadDrafts();
- if(id==="reelEditorPanel"&&authenticated)loadReelRenders();
+ if(id==="reelEditorPanel"&&authenticated){loadReelRenders();loadApprovedReelDrafts();}
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
  if(id==="websiteIntelPanel"&&authenticated)loadWebsiteIntel();
