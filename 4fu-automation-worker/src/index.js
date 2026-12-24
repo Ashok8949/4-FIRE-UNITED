@@ -1424,6 +1424,36 @@ function chooseInstagramContentFormat(_sourceText = "", media = {}) {
   return media?.reuseAuthorized === true && /^https:\/\//i.test(direct) &&
     /\.(?:mp4|mov|m4v)(?:[?#]|$)/i.test(direct) ? "REEL" : "POST";
 }
+async function inspectAuthorizedSourceVideo(sourceUrl = "") {
+  if (!validatePublicMediaUrl(sourceUrl)) throw new Error("Source URL must be a public HTTPS page.");
+  const pageUrl = new URL(sourceUrl);
+  const host = pageUrl.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "youtube.com" || host === "youtu.be" || host.endsWith(".youtube.com") || host === "instagram.com" || host.endsWith(".instagram.com"))
+    return { sourceHost: host, candidates: [], reusableVideoAvailable: false, reason: "YouTube/Instagram page links are not direct video files. No unofficial downloader is used." };
+  const response = await fetch(pageUrl.toString(), { headers: { "user-agent": "Mozilla/5.0 (compatible; 4FU-Newsroom/1.0)", accept: "text/html,application/xhtml+xml" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+  if (!response.ok || !validatePublicMediaUrl(response.url)) throw new Error("Source page could not be safely opened.");
+  const html = (await response.text()).slice(0, 1200000), found = new Set();
+  const addUrl = value => { try { const u = new URL(String(value || "").replace(/&amp;/g, "&"), response.url); if (validatePublicMediaUrl(u.toString()) && /\.(?:mp4|m4v|mov)(?:$|[?#])/i.test(u.href)) found.add(u.href); } catch {} };
+  const patterns = [
+    /<meta\b[^>]*(?:property|name)=["'](?:og:video|og:video:secure_url|twitter:player:stream)["'][^>]*content=["']([^"']+)["'][^>]*>/gi,
+    /<meta\b[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:video|og:video:secure_url|twitter:player:stream)["'][^>]*>/gi
+  ];
+  for (const pattern of patterns) for (const m of html.matchAll(pattern)) addUrl(m[1]);
+  for (const m of html.matchAll(/<(?:video|source)\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) addUrl(m[1]);
+  for (const m of html.matchAll(/["']contentUrl["']\s*:\s*["']([^"']+)["']/gi)) addUrl(m[1]);
+  const candidates = [];
+  for (const candidate of [...found].slice(0, 5)) {
+    try {
+      const head = await fetch(candidate, { method: "HEAD", redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (compatible; 4FU-Newsroom/1.0)" }, signal: AbortSignal.timeout(10000) });
+      const mime = (head.headers.get("content-type") || "").split(";")[0].toLowerCase(), size = Number(head.headers.get("content-length") || 0);
+      if (!head.ok || !validatePublicMediaUrl(head.url) || !mime.startsWith("video/") || (size && (size < 100000 || size > 100000000))) continue;
+      candidates.push({ url: candidate, mime, size: size || null });
+    } catch {}
+  }
+  return { sourceHost: host, candidates, reusableVideoAvailable: candidates.length > 0, rightsRequired: true,
+    reason: candidates.length ? "Direct video file detected. This is not proof of reuse rights; admin permission confirmation is required." : "No directly accessible video file found. Use the branded 4FU feed poster." };
+}
+
 function inspectNewsSourceMedia(sourceUrl = "") {
   let host = "", kind = "article_or_unknown";
   try {
@@ -4078,7 +4108,7 @@ function renderDrafts(){
    '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
    '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
    '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
-   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+
+   (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+(status==="approved"&&String(d.platform||"").toLowerCase()==="instagram"?'<div class="actions"><button class="secondary" data-draft-action="source-video" data-draft-id="'+id+'">CHECK ORIGINAL VIDEO SOURCE</button></div>':'')+
    (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 720 × 720</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:1/1;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button></div></div>':'')+(shouldRenderDraftAsReel(d)?'<div id="auto-reel-preview-'+id+'" style="display:none;margin-top:14px;padding:12px;border:1px solid #ff8a32;border-radius:12px;background:#090d16"><div class="draft-label">9:16 REEL PREVIEW</div><video controls playsinline preload="metadata" style="display:block;width:min(100%,360px);max-height:640px;background:#000;border-radius:10px;margin-top:8px"></video><div class="meta auto-reel-preview-status" style="margin-top:8px">Preparing local preview…</div><a class="secondary auto-reel-download" style="display:none;margin-top:8px;text-decoration:none" download="4FU-NEWS-REEL.mp4">DOWNLOAD REEL</a></div>':'')+controls+'</article>';
  }).join("");
 }
@@ -4104,8 +4134,25 @@ el("draftCards").addEventListener("click",async e=>{
   else if(action==="approved"||action==="rejected")await decideDraft(id,action);
   else if(action==="schedule")await scheduleDraft(id);
   else if(action==="media")await prepareDraftMedia(id);
+  else if(action==="source-video")await inspectSourceVideoForDraft(id);
  }finally{b.disabled=false}
 });
+async function inspectSourceVideoForDraft(id){
+ el("draftMessage").textContent="Checking source page for an original direct video file…";
+ try{
+  const result=await api("/api/ai/drafts/"+id+"/source-media/inspect","POST",{});
+  const inspection=result.inspection||{},candidates=inspection.candidates||[];
+  if(!candidates.length){el("draftMessage").textContent="POST ROUTE · "+(inspection.reason||"No direct source video found. Branded poster remains selected.");return}
+  const labels=candidates.map((x,i)=>(i+1)+". "+x.mime+" · "+(x.size?Math.round(x.size/1048576)+" MB":"size unknown")+" · "+x.url).join("\n\n");
+  const selected=prompt("Direct video file found. Use it only if 4FU has explicit permission from the rights holder.\n\n"+labels+"\n\nPaste the exact candidate URL you are authorized to reuse:");
+  if(!selected)return;
+  if(!candidates.some(x=>x.url===selected.trim()))throw new Error("Select one of the exact detected candidate URLs.");
+  if(!confirm("Confirm 4FU has permission/licence to reuse this video and its audio?"))return;
+  const attached=await api("/api/ai/drafts/"+id+"/source-media/authorize","POST",{videoUrl:selected.trim(),confirmRights:true});
+  el("draftMessage").textContent=attached.message||"Authorized source video attached as Reel.";
+  await loadDrafts();
+ }catch(e){el("draftMessage").textContent="SOURCE VIDEO · "+e.message}
+}
 async function prepareDraftMedia(id){
  const findButton=()=>el("draftCards").querySelector('button[data-draft-action="media"][data-draft-id="'+id+'"]');
  const show=(label,message)=>{const button=findButton();if(button){button.textContent=label;button.disabled=false}el("draftMessage").textContent=message};
@@ -5358,6 +5405,37 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         console.error("4FU Reel status check failed:", String(error?.message || error).slice(0, 300));
         return json({ ok: false, error: "Unable to check Reel render status" }, 500);
       }
+    }
+
+    const sourceVideoInspect = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/source-media\/inspect$/);
+    if (request.method === "POST" && sourceVideoInspect) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const draftId = Number(sourceVideoInspect[1]);
+        const draft = await env.DB.prepare("SELECT id, platform, status, source_url FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can be inspected." }, 404);
+        const inspection = await inspectAuthorizedSourceVideo(draft.source_url || "");
+        await writeLog(env, "instagram.source_video_inspected", "Source page checked for a direct video file; reuse rights were not assumed.", { draftId, sourceHost: inspection.sourceHost, candidateCount: inspection.candidates.length });
+        return json({ ok: true, inspection });
+      } catch (error) { return json({ ok: false, error: String(error?.message || error).slice(0, 220) }, 422); }
+    }
+    const sourceVideoAuthorize = url.pathname.match(/^\/api\/ai\/drafts\/(\d+)\/source-media\/authorize$/);
+    if (request.method === "POST" && sourceVideoAuthorize) {
+      if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
+      try {
+        const draftId = Number(sourceVideoAuthorize[1]), body = await request.json().catch(() => ({})), videoUrl = String(body.videoUrl || "").trim();
+        if (body.confirmRights !== true) return json({ ok: false, error: "Explicit confirmation of permission to reuse this video is required." }, 400);
+        if (!validatePublicMediaUrl(videoUrl) || !/\.(?:mp4|m4v|mov)(?:$|[?#])/i.test(new URL(videoUrl).href)) return json({ ok: false, error: "A direct public HTTPS video-file URL is required." }, 400);
+        const head = await fetch(videoUrl, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(10000) });
+        const mime = (head.headers.get("content-type") || "").split(";")[0].toLowerCase(), size = Number(head.headers.get("content-length") || 0);
+        if (!head.ok || !validatePublicMediaUrl(head.url) || !mime.startsWith("video/")) return json({ ok: false, error: "URL did not return a directly accessible video file." }, 422);
+        if (size && (size < 100000 || size > 100000000)) return json({ ok: false, error: "Video must be between 100 KB and 100 MB." }, 422);
+        const draft = await env.DB.prepare("SELECT id, platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1").bind(draftId).first();
+        if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can use source video." }, 404);
+        await env.DB.prepare("UPDATE ai_content_drafts SET media_url = ?, media_type = 'REELS', updated_at = ? WHERE id = ? AND status = 'approved'").bind(videoUrl, new Date().toISOString(), draftId).run();
+        await writeLog(env, "instagram.source_video_authorized", "Admin confirmed rights to reuse a direct source video; draft routed as a Reel.", { draftId, mime, size: size || null });
+        return json({ ok: true, draftId, mediaType: "REELS", message: "Authorized source video attached. Schedule as a Reel. Live publishing remains OFF." });
+      } catch (error) { return json({ ok: false, error: String(error?.message || error).slice(0, 220) }, 422); }
     }
 
     if (request.method === "GET" && url.pathname === "/api/ai/drafts") {
