@@ -1462,7 +1462,6 @@ async function generateAiDraft(env, approvalId, platform, language, options = {}
   let approvalContent = {};
   try { approvalContent = JSON.parse(item.approval_content || "{}"); } catch {}
   const verification = approvalContent.ai_verification;
-  const contentFormat = chooseInstagramContentFormat([item.title, item.description, verification?.summary, JSON.stringify(verification?.key_facts || [])].join(" "));
   if (!verification) {
     return { error: "Run AI news verification before generating a draft", status: 409 };
   }
@@ -3392,7 +3391,7 @@ el("cards").addEventListener("click",async e=>{
    const flow=result?.draftGeneration||{};
    const schedule=flow.autoSchedule||{};
    const media=flow.mediaPreparation||{};
-   if(flow.draftId && media.status==="prepared" && ["awaiting_local_reel_render","scheduled","already_queued"].includes(schedule.status)){
+   if(flow.draftId && media.status==="prepared" && schedule.requiresBrowserRender===true && schedule.contentFormat==="REEL"){
      try{
        await loadApprovedReelDrafts();
        const reelSelect=el("approvedReelDraftSelect");
