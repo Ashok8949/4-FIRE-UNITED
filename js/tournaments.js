@@ -11,7 +11,7 @@ const FOURFU_YOUTUBE_WORKER =
 // Verified events discovered by the 4FU Automation Worker are rendered inside
 // this existing Tournament Center; the existing Firestore tournament system stays intact.
 const FOURFU_AUTOMATION_WORKER =
-  "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev";
+  "https://4fu-preview-automation-worker.4fu-freefire.workers.dev";
 
 // Quota-safe refresh: viewer/status data may be up to ~60s old.
 const FOURFU_YOUTUBE_REFRESH_MS = 60000;
