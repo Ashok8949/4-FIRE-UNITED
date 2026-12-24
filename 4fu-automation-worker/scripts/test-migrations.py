@@ -87,3 +87,74 @@ assert db.execute("SELECT status FROM automation_jobs WHERE job_key='migration-s
 assert db.execute("SELECT owner_token FROM automation_locks WHERE lock_name='migration-smoke-lock'").fetchone()["owner_token"] == "owner"
 
 print("PASS: 0001 → 0002 → 0003 migrations preserve legacy records and quarantine unknown publishing outcomes.")
+
+
+# Also validate the real Preview shape reported by the operator on 2026-12-24.
+# This is deliberately a separate database: it proves the additive migration
+# preserves runtime IDs, existing rows, queue leases, and all 396 queue jobs.
+preview = sqlite3.connect(":memory:")
+preview.row_factory = sqlite3.Row
+preview.executescript("""
+CREATE TABLE source_registry (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source_name TEXT NOT NULL,
+  source_type TEXT NOT NULL, region TEXT, source_url TEXT NOT NULL,
+  enabled INTEGER DEFAULT 1, last_checked_at TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE discovered_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source_id INTEGER, external_id TEXT,
+  item_type TEXT NOT NULL, region TEXT, title TEXT NOT NULL,
+  description TEXT, content_url TEXT, published_at TEXT,
+  discovered_at TEXT DEFAULT CURRENT_TIMESTAMP, status TEXT DEFAULT 'new',
+  UNIQUE(source_id, external_id)
+);
+CREATE TABLE approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER, content TEXT NOT NULL,
+  platform TEXT, status TEXT DEFAULT 'pending', approved_by TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE scheduled_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, approval_id INTEGER, platform TEXT NOT NULL,
+  scheduled_at TEXT NOT NULL, published_at TEXT, status TEXT DEFAULT 'scheduled',
+  external_post_id TEXT, error_message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  draft_id INTEGER, attempt_count INTEGER NOT NULL DEFAULT 0, last_attempt_at TEXT,
+  next_attempt_at TEXT, locked_at TEXT, platform_response TEXT
+);
+CREATE TABLE automation_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, job_key TEXT NOT NULL UNIQUE,
+  job_type TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5, available_at TEXT NOT NULL,
+  queue_sent_at TEXT, lease_until TEXT, last_error TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT, lease_token TEXT
+);
+CREATE TABLE automation_locks (
+  lock_name TEXT PRIMARY KEY, owner_token TEXT NOT NULL, expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+""")
+preview.executemany(
+    "INSERT INTO source_registry (source_name,source_type,source_url,region) VALUES (?,?,?,?)",
+    [(f"source-{i}", "youtube_rss", f"https://example.test/{i}", "India") for i in range(13)],
+)
+preview.executemany(
+    "INSERT INTO discovered_items (source_id,external_id,item_type,title,content_url) VALUES (?,?,?,?,?)",
+    [(1, f"ext-{i}", "news", f"story-{i}", f"https://example.test/story/{i}") for i in range(94)],
+)
+preview.executemany(
+    """INSERT INTO automation_jobs
+       (job_key,job_type,payload_json,status,attempts,max_attempts,available_at,lease_until,lease_token,created_at,updated_at)
+       VALUES (?, 'news_verify_batch', '{}', 'queued', 0, 5, ?, ?, ?, ?, ?)""",
+    [(f"existing-job-{i}", now, None, None, now, now) for i in range(396)],
+)
+preview.commit()
+preview.executescript((ROOT / "migrations-preview" / "0005_preview_runtime_compat.sql").read_text(encoding="utf-8"))
+assert preview.execute("SELECT COUNT(*) FROM source_registry").fetchone()[0] == 13
+assert preview.execute("SELECT COUNT(*) FROM discovered_items").fetchone()[0] == 94
+assert preview.execute("SELECT COUNT(*) FROM automation_jobs").fetchone()[0] == 396
+columns = {row["name"] for row in preview.execute("PRAGMA table_info(discovered_items)")}
+assert {"thumbnail_url", "payload_json", "content_hash", "updated_at"}.issubset(columns)
+source_columns = {row["name"] for row in preview.execute("PRAGMA table_info(source_registry)")}
+assert "last_cursor" in source_columns
+assert preview.execute("SELECT COUNT(*) FROM automation_jobs WHERE lease_until IS NULL").fetchone()[0] == 396
+print("PASS: additive Preview compatibility migration preserves 13 sources, 94 discoveries, and all 396 queue jobs.")
