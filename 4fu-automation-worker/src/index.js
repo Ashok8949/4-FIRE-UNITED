@@ -3591,7 +3591,20 @@ async function loadDrafts(){
   el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
   el("draftScheduled").textContent=drafts.filter(x=>["scheduled","publishing","published"].includes(String(x.scheduled_status||""))).length;
-  renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
+  renderDrafts();el("draftMessage").textContent="LIVE INBOX · "+drafts.filter(x=>x.status==="draft").length+" awaiting approval · Auto-refresh active.";
+  const recoveryDraft=drafts.find(x=>x.status==="approved"&&!x.scheduled_status);
+  if(recoveryDraft){
+   const recoveryId=Number(recoveryDraft.id),marker="4fu_auto_recovery_"+recoveryId;
+   if(!sessionStorage.getItem(marker)){
+    sessionStorage.setItem(marker,"1");
+    try{
+     const resumed=await api("/api/ai/drafts/"+recoveryId+"/decision","POST",{decision:"approved",admin:"4FU Dashboard"});
+     if(resumed.mediaPreparation?.status==="prepared")await autoRouteApprovedSourceMedia(recoveryId);
+     else el("draftMessage").textContent="Approved draft #"+recoveryId+" · automatic recovery needs attention: "+(resumed.mediaPreparation?.reason||"media preparation pending");
+     await loadDrafts();return;
+    }catch(recoveryError){el("draftMessage").textContent="Approved draft #"+recoveryId+" · recovery error: "+recoveryError.message}
+   }
+  }
   // Source-first policy: generated posters are never converted into Reels.
 
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
@@ -3601,13 +3614,13 @@ async function loadStudioOperations(){
  const host=el("opsActivity");
  const put=(id,value)=>{const node=el(id);if(node)node.textContent=String(value??"—")};
  try{
-  const [sr,ar,qr,mr]=await Promise.all([api("/api/status"),api("/api/activity?limit=12"),api("/api/scheduled-posts"),api("/api/meta/status").catch(()=>({}))]);
-  const d=sr.status||{},posts=qr.scheduledPosts||[],p=mr.publishing||{};
+  const [sr,ar,qr,mr,tr]=await Promise.all([api("/api/status"),api("/api/activity?limit=12"),api("/api/scheduled-posts"),api("/api/meta/status").catch(()=>({})),api("/api/telegram/status").catch(()=>({}))]);
+  const d=sr.status||{},posts=qr.scheduledPosts||[],p=mr.publishing||{},tg=tr.telegram||tr;
   put("opsWorker","ONLINE");put("opsWorkerDetail","Authenticated · Preview Worker responding");put("opsDatabase",d.database||"CONNECTED");
   put("opsDiscovered",Number(d.discoveredItems||0).toLocaleString());put("opsPending",Number(d.pendingApprovals||0).toLocaleString());put("opsDrafts",Number(d.aiDrafts||0).toLocaleString());
   put("opsScheduled",Number(d.scheduledPosts||0).toLocaleString());put("opsQueueDetail",posts.length+" queue records loaded");put("opsPublished",Number(d.publishedPosts||0).toLocaleString());put("opsFailed",Number(d.failedPosts||0).toLocaleString());
   put("opsInstagram","Live publishing: "+(p.livePublishingEnabled?"ON":"OFF")+(p.ready?" · configured":" · protected / not ready"));
-  put("opsTelegram","Live Telegram send: "+(p.telegramLiveSendEnabled?"ON":"OFF"));
+  put("opsTelegram","Telegram: "+(tg.enabled?"ENABLED":"DISABLED")+" · Live send: "+(tg.liveSendEnabled?"ON":"OFF"));
   const run=d.lastRun||{};put("opsLastRun",run.status?String(run.job_name||"Pipeline")+" · "+String(run.status).toUpperCase()+" · "+String(run.finished_at||run.started_at||""):"No automation run recorded yet.");
   put("livePublishingPill","● INSTAGRAM LIVE "+(p.livePublishingEnabled?"ON":"OFF"));
   const rows=ar.activity||[];
@@ -4116,7 +4129,7 @@ function renderDrafts(){
    status==="approved" && ["scheduled","publishing","published"].includes(String(d.scheduled_status||""))?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ AUTOMATICALLY QUEUED · '+esc(d.scheduled_at||"")+'</div><div class="meta" style="margin-top:8px;color:#8ed7aa">'+(String(d.media_type||"").toUpperCase()==="REELS"?"CINEMATIC 4FU REEL":"BRANDED 4FU FEED POST")+' · No further action required.</div>':
    status==="approved"?
-   '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">This approved item is not yet queued. Resume the automatic media and scheduling workflow with one click.</div><div class="actions"><button class="primary" data-draft-action="resume" data-draft-id="'+id+'">RESUME AUTOMATION</button></div></div>':
+   '<div class="schedule-box"><div class="schedule-title">AUTOMATION STATUS</div><div class="schedule-help">This approved item is being checked for automatic media preparation and queue recovery. No second approval is required.</div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
