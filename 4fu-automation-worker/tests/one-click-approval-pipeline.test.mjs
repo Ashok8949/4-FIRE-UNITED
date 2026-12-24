@@ -25,13 +25,17 @@ test("one source approval reuses an existing Instagram draft and completes human
   assert.ok(route.includes("nextApprovalRequired: false"));
 });
 
-test("source approval prepares a signed image and waits for browser Reel rendering before scheduling", () => {
+test("source approval prepares a signed branded image and schedules it as a feed post unless authorized video exists", () => {
   const route = approvalRoute();
   assert.ok(route.includes("signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY)"));
   assert.ok(route.includes("media_type = 'IMAGE'"));
   assert.ok(route.includes('purpose: "local_reel_source"'));
-  assert.ok(route.includes('status: "awaiting_local_reel_render", requiresBrowserRender: true'));
-  assert.ok(!route.includes("INSERT OR IGNORE INTO scheduled_posts"));
+  assert.ok(route.includes('const format = chooseInstagramContentFormat("", {})'));
+  assert.ok(route.includes('if (format === "REEL")'));
+  assert.ok(route.includes('reason: "authorized_direct_video_asset_required"'));
+  assert.ok(route.includes('contentFormat: "POST"'));
+  assert.ok(route.includes("INSERT OR IGNORE INTO scheduled_posts"));
+  assert.ok(route.includes("only an authorized direct video asset may become a Reel"));
 });
 
 test("cron checks due Instagram posts before starting the discovery pipeline", () => {
