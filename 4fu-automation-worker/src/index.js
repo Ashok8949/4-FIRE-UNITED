@@ -3539,23 +3539,52 @@ async function loadDrafts(){
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
   el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
   renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
-  // Recover the newest approved IMAGE queue item once per browser session.
-  const pendingReel=drafts.find(d=>d.platform==="Instagram"&&d.status==="approved"&&d.media_url&&d.media_type!=="REELS"&&d.scheduled_status==="scheduled");
-  if(pendingReel&&authenticated&&!sessionStorage.getItem("4fu-auto-reel-"+pendingReel.id)){
-   sessionStorage.setItem("4fu-auto-reel-"+pendingReel.id,"started");
-   try{
-    await loadApprovedReelDrafts();
-    const selector=el("approvedReelDraftSelect");
-    selector.value=String(pendingReel.id);
-    const converted=await renderApprovedDraftReel();
-    if(converted===false)throw new Error(el("approvedDraftReelStatus").textContent||"Reel conversion failed");
-    await loadScheduledPosts();
-   }catch(autoError){
-    sessionStorage.removeItem("4fu-auto-reel-"+pendingReel.id);
-    el("draftMessage").textContent="Automatic Reel conversion needs retry: "+String(autoError?.message||autoError).slice(0,180);
+  // Automatically recover an approved Instagram image that is already queued.
+  // Use case-insensitive matching and an expiring session lock so an interrupted
+  // browser render cannot permanently block the next automatic attempt.
+  const pendingReel=drafts.find(d=>
+   String(d.platform||"").toLowerCase()==="instagram" &&
+   String(d.status||"").toLowerCase()==="approved" &&
+   Boolean(d.media_url) &&
+   !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase()) &&
+   String(d.scheduled_status||"").toLowerCase()==="scheduled"
+  );
+  if(pendingReel&&authenticated){
+   const lockKey="4fu-auto-reel-"+pendingReel.id;
+   const lockValue=sessionStorage.getItem(lockKey)||"";
+   const lockTime=Number(lockValue.split(":")[1]||0);
+   const lockFresh=lockValue.startsWith("started:")&&Date.now()-lockTime<15*60*1000;
+   if(!lockFresh){
+    sessionStorage.setItem(lockKey,"started:"+Date.now());
+    el("draftMessage").textContent="AUTO REEL · Draft #"+pendingReel.id+" · Preparing 9:16 Reel locally. Keep this tab open.";
+    try{
+     await loadApprovedReelDrafts();
+     const selector=el("approvedReelDraftSelect");
+     selector.value=String(pendingReel.id);
+     const converted=await renderApprovedDraftReel();
+     if(converted===false)throw new Error(el("approvedDraftReelStatus").textContent||"Reel conversion failed");
+     sessionStorage.setItem(lockKey,"completed:"+Date.now());
+     await loadDraftsAfterReelConversion();
+    }catch(autoError){
+     sessionStorage.removeItem(lockKey);
+     el("draftMessage").textContent="AUTO REEL FAILED · Draft #"+pendingReel.id+" · "+String(autoError?.message||autoError).slice(0,220);
+    }
+   }else{
+    el("draftMessage").textContent="AUTO REEL · Draft #"+pendingReel.id+" is already rendering in this tab. Keep it open.";
    }
   }
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
+}
+async function loadDraftsAfterReelConversion(){
+ const result=await api("/api/ai/drafts");
+ drafts=result.drafts||[];
+ el("draftTotal").textContent=drafts.length;
+ el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
+ el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
+ el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
+ renderDrafts();
+ el("draftMessage").textContent="Reel uploaded to Meta and queued. Drafts refreshed · Live publishing remains OFF.";
+ await loadScheduledPosts();
 }
 async function connectInstagram(){
  try{
@@ -4039,7 +4068,7 @@ function renderDrafts(){
   const controls=status==="draft"?
    '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
    status==="approved" && d.scheduled_status?
-   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button></div>':
+   '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ SCHEDULED · '+esc(d.scheduled_at||"")+'</div>'+(String(d.platform||"").toLowerCase()==="instagram"&& !["REEL","REELS","VIDEO"].includes(String(d.media_type||"").toUpperCase())?'<div class="meta" style="margin-top:8px;color:#ffb37d">AUTO REEL · Approved Instagram image will be converted to a 9:16 Reel automatically when AI Studio loads.</div>':''):
    status==="approved"?
    '<div class="schedule-box"><div class="schedule-head"><span class="schedule-title">◷ Schedule your post</span><span class="schedule-zone">LOCAL TIME</span></div><input class="schedule-input" type="datetime-local" id="schedule-'+id+'" min="'+minLocalDateTime()+'"><div class="schedule-help">Choose when this post should be queued. The time is based on your device local time zone.</div><div class="actions"><button class="secondary" data-draft-action="media" data-draft-id="'+id+'">PREPARE FREE INSTAGRAM MEDIA</button><button class="primary" data-draft-action="schedule" data-draft-id="'+id+'">SCHEDULE POST ↗</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
