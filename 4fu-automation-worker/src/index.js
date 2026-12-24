@@ -3257,7 +3257,7 @@ button:disabled{opacity:.55;cursor:wait}
    <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
   </div>
-  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads to the Preview R2 bucket and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Live publishing remains OFF.</div>
+  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads directly to Meta using resumable upload and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Live publishing remains OFF.</div>
  </section>
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
