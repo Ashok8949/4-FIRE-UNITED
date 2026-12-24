@@ -87,3 +87,48 @@ html,body{min-height:100%;}body>.sidebar,.sidebar{position:fixed!important;top:0
 .admin-user{display:flex;align-items:center;gap:9px;color:var(--fu-muted);font-size:13px}
 .admin-user>i{color:var(--fu-gold)}
 .logout-btn{background:linear-gradient(110deg,#ff7026,#ff9a43)!important;color:#101522!important;border:0!important;border-radius:10px!important;padding:10px 16px!important;font-weight:700!important}
+
+
+/* Global component tokens for every first-party admin screen. */
+:root{
+  --fu-bg:#080d17;--fu-panel:#101827;--fu-panel-2:#141f30;
+  --fu-line:rgba(160,184,215,.13);--fu-text:#edf3fb;--fu-muted:#91a0b5;
+  --fu-orange:#ff7628;--fu-gold:#ffb45e;--fu-cyan:#56d8e8;
+  --fu-shadow:0 18px 55px rgba(0,0,0,.28);--fu-radius:17px;
+}
+body{font-family:Poppins,sans-serif!important;color:var(--fu-text)!important}
+h1,h2,h3,h4{color:var(--fu-text)}
+p,.muted,.subheading,.page-description{color:var(--fu-muted)}
+/* Shared surfaces: metrics, forms, tables, detail blocks and notification panels. */
+.stat,.metric,.delivery-metric,.detail,.notice,.empty,.push-notification-section,
+.challenge-item,.source-row,.auto-hero,.settings-card,.notification-card,
+.application-card,.message-card,.table-box,.edit-box,.gallery-card,.player-card,
+.cc-panel,.dashboard-section,.card,.action-card{
+  background:linear-gradient(145deg,rgba(22,33,50,.96),rgba(14,23,37,.96))!important;
+  border:1px solid var(--fu-line)!important;
+  border-radius:var(--fu-radius)!important;
+  box-shadow:var(--fu-shadow)!important;
+  color:var(--fu-text);
+}
+.stat small,.metric small,.delivery-metric,.detail small,.notice,.empty,
+.card small,.muted,.head p{color:var(--fu-muted)!important}
+.stat strong,.metric strong,.delivery-metric strong{color:var(--fu-gold)!important}
+.push-notification-section h2,.challenge-type,.head h1,.head h2{color:#f4f7fc!important}
+.toolbar button,.send-push-btn,.save-btn,.auto-btn,.source-toggle{
+  background:linear-gradient(110deg,#ff7026,#ff9a43)!important;
+  color:#101522!important;border:0!important;border-radius:10px!important;font-weight:700!important;
+}
+.toolbar select,.toolbar input,.push-notification-form input,
+.push-notification-form textarea,.push-notification-form select{
+  background:#0a1220!important;color:#edf3fb!important;border:1px solid var(--fu-line)!important;border-radius:10px!important;
+}
+a{transition:color .2s ease}
+a:hover{color:var(--fu-gold)}
+/* Consistent content width and responsive spacing across management pages. */
+.main,.wrap,.settings-page,.clips-content,.announcement-content,.messages-content,
+.applications-content{box-sizing:border-box}
+@media(max-width:600px){
+  .wrap,.main,.settings-page,.clips-content,.announcement-content,.messages-content,
+  .applications-content{max-width:100%;padding-left:12px;padding-right:12px}
+  .delivery-overview{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
