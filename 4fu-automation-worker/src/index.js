@@ -4132,7 +4132,7 @@ async function saveDraft(id){
  catch(e){el("draftMessage").textContent="Save failed: "+e.message}
 }
 async function decideDraft(id,decision){
- if(!confirm("Are you sure you want to "+(decision==="approved"?"approve":"reject")+" AI draft #"+id+"?"))return;
+ if(decision!=="approved"&&!confirm("Are you sure you want to reject AI draft #"+id+"?"))return;
  const status=el("draftMessage");
  status.textContent=decision==="approved"?"Approving · preparing branded media and adding it to the automatic queue…":"Rejecting draft…";
  try{
