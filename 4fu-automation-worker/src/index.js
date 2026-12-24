@@ -24,16 +24,46 @@ const OFFICIAL_SOURCES = [
     source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC4AB0_ectRryjCF_ugD0U8w",
   },
   {
+    source_name: "Free Fire India Esports Official YouTube",
+    source_type: "youtube_rss",
+    region: "India",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCuYSf8EuD8cqeEFITmvHXYQ",
+  },
+  {
     source_name: "Garena Free Fire Global YouTube",
     source_type: "youtube_rss",
     region: "Global",
     source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC7qTEluetD2pDB7lUBBlKuw",
   },
   {
-    source_name: "Free Fire India Esports Official YouTube",
+    source_name: "Free Fire Esports Global Official YouTube",
     source_type: "youtube_rss",
-    region: "India",
-    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCuYSf8EuD8cqeEFITmvHXYQ",
+    region: "Global",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCBT9wRDMPzL-Fp9Fw4DCIVg",
+  },
+  {
+    source_name: "Free Fire Esports Indonesia Official YouTube",
+    source_type: "youtube_rss",
+    region: "Indonesia",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCdSYreAjNBPNLowdTShVFtA",
+  },
+  {
+    source_name: "Garena Free Fire Brasil Official YouTube",
+    source_type: "youtube_rss",
+    region: "Brazil",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCr4ARxgElIO21GWfIraZezg",
+  },
+  {
+    source_name: "Garena Free Fire Thailand Official YouTube",
+    source_type: "youtube_rss",
+    region: "Thailand",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCe5H8YhDjg_441KjjS5qrAg",
+  },
+  {
+    source_name: "Free Fire Esports Pakistan Official YouTube",
+    source_type: "youtube_rss",
+    region: "Pakistan",
+    source_url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCPO5tvpB9FcYXnJ0VYwYSNg",
   },
   {
     source_name: "TalkEsport Free Fire News",
@@ -54,28 +84,46 @@ const OFFICIAL_SOURCES = [
     source_url: "https://gamingonphone.com/feed/",
   },
   {
-    source_name: "Free Fire Mania Specialist News",
+    source_name: "Free Fire Mania Brazil News",
     source_type: "rss",
-    region: "Global",
+    region: "Brazil",
     source_url: "https://www.freefiremania.com.br/feed.rss",
   },
   {
-    source_name: "Google News Ã¢â‚¬â€ Free Fire Esports India",
+    source_name: "Google News — Free Fire Esports India",
     source_type: "rss",
     region: "India",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-IN&gl=IN&ceid=IN:en",
   },
   {
-    source_name: "Google News Ã¢â‚¬â€ Free Fire Esports Global",
+    source_name: "Google News — Free Fire Esports Global",
     source_type: "rss",
     region: "Global",
     source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-US&gl=US&ceid=US:en",
   },
   {
-    source_name: "Google News Ã¢â‚¬â€ Free Fire MAX Tournaments",
+    source_name: "Google News — Free Fire Esports Indonesia",
     source_type: "rss",
-    region: "India and Global",
-    source_url: "https://news.google.com/rss/search?q=Free+Fire+MAX+tournament&hl=en&gl=US&ceid=US:en",
+    region: "Indonesia",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=id-ID&gl=ID&ceid=ID:id",
+  },
+  {
+    source_name: "Google News — Free Fire Esports Brazil",
+    source_type: "rss",
+    region: "Brazil",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+  },
+  {
+    source_name: "Google News — Free Fire Esports Thailand",
+    source_type: "rss",
+    region: "Thailand",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=th&gl=TH&ceid=TH:th",
+  },
+  {
+    source_name: "Google News — Free Fire Esports Pakistan",
+    source_type: "rss",
+    region: "Pakistan",
+    source_url: "https://news.google.com/rss/search?q=Free+Fire+esports&hl=en-PK&gl=PK&ceid=PK:en",
   },
   {
     source_name: "Google News — Free Fire tournament calendar",
@@ -192,7 +240,13 @@ const TOURNAMENT_LOOKAHEAD_DAYS = 180;
 const OFFICIAL_YOUTUBE_CHANNEL_IDS = new Set([
   "UC4AB0_ectRryjCF_ugD0U8w",
   "UC7qTEluetD2pDB7lUBBlKuw",
-  "UCuYSf8EuD8cqeEFITmvHXYQ"
+  "UCuYSf8EuD8cqeEFITmvHXYQ",
+  // Official regional esports channels added in the 2026-12 coverage expansion.
+  "UCBT9wRDMPzL-Fp9Fw4DCIVg",
+  "UCdSYreAjNBPNLowdTShVFtA",
+  "UCr4ARxgElIO21GWfIraZezg",
+  "UCe5H8YhDjg_441KjjS5qrAg",
+  "UCPO5tvpB9FcYXnJ0VYwYSNg"
 ]);
 const ESTABLISHED_MEDIA_HOSTS = new Set([
   "talkesport.com", "ign.com", "esports.net", "esportsinsider.com", "dexerto.com", "gamingonphone.com"
@@ -2270,6 +2324,32 @@ async function enqueueNewsVerificationJobs(env, scheduledTime = null) {
     now
   ).run();
 
+  // Recover jobs whose consumer was terminated after claiming them. A
+  // stale queue delivery is also re-dispatched; the D1 lease makes duplicate
+  // messages harmless if the original delivery is merely delayed.
+  const staleLeaseCutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  await env.DB.prepare(`
+    UPDATE automation_jobs
+    SET status = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'retry' END,
+        available_at = ?,
+        queue_sent_at = NULL,
+        lease_token = NULL,
+        lease_expires_at = NULL,
+        last_error = COALESCE(last_error, 'Queue consumer lease expired before completion.'),
+        updated_at = ?
+    WHERE status = 'processing'
+      AND lease_expires_at IS NOT NULL
+      AND lease_expires_at <= ?
+  `).bind(now, now, staleLeaseCutoff).run();
+  const staleDeliveryCutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  await env.DB.prepare(`
+    UPDATE automation_jobs
+    SET queue_sent_at = NULL, updated_at = ?
+    WHERE status IN ('queued','retry')
+      AND queue_sent_at IS NOT NULL
+      AND queue_sent_at <= ?
+  `).bind(now, staleDeliveryCutoff).run();
+
   const pending = await env.DB.prepare(`
     SELECT job_key, job_type
     FROM automation_jobs
@@ -2322,6 +2402,86 @@ async function enqueueNewsVerificationJobs(env, scheduledTime = null) {
     errors
   };
 }
+async function runAutomationQueueJob(env, message) {
+  const jobKey = typeof message?.jobKey === "string" ? message.jobKey.slice(0, 180) : "";
+  const jobType = message?.jobType;
+  if (!jobKey || !["news_verify_batch", "ai_draft_batch"].includes(jobType)) {
+    return { ok: false, ignored: true, reason: "invalid_queue_message" };
+  }
+  const now = new Date().toISOString();
+  const leaseToken = crypto.randomUUID();
+  const leaseExpiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+  const claimed = await env.DB.prepare(
+    "UPDATE automation_jobs SET status='processing', attempts=attempts+1, lease_token=?, lease_expires_at=?, updated_at=? WHERE job_key=? AND job_type=? AND status IN ('queued','retry') AND available_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)"
+  ).bind(leaseToken, leaseExpiresAt, now, jobKey, jobType, now, now).run();
+  if ((claimed.meta?.changes ?? 0) !== 1) {
+    return { ok: true, duplicate: true, jobKey, reason: "already_claimed_or_not_due" };
+  }
+
+  const job = await env.DB.prepare(
+    "SELECT payload_json, attempts, max_attempts FROM automation_jobs WHERE job_key=? AND lease_token=? LIMIT 1"
+  ).bind(jobKey, leaseToken).first();
+  if (!job) return { ok: true, duplicate: true, jobKey, reason: "lease_not_owned" };
+  let payload = {};
+  try { payload = JSON.parse(job.payload_json || "{}"); } catch {}
+  const attempts = Number(job.attempts || 1);
+  const maxAttempts = Math.max(1, Number(job.max_attempts || 5));
+
+  try {
+    let result;
+    if (jobType === "news_verify_batch") {
+      result = await verifyPendingNewsBatch(env, payload.limit || 2);
+      const draftJobKey = jobKey + "-drafts";
+      const queuedAt = new Date().toISOString();
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO automation_jobs (job_key,job_type,payload_json,status,attempts,max_attempts,available_at,created_at,updated_at) VALUES (?,'ai_draft_batch',?,'queued',0,5,?,?,?)"
+      ).bind(draftJobKey, JSON.stringify({ limit: 1 }), queuedAt, queuedAt, queuedAt).run();
+      const draftJob = await env.DB.prepare(
+        "SELECT status, queue_sent_at FROM automation_jobs WHERE job_key=? LIMIT 1"
+      ).bind(draftJobKey).first();
+      if (draftJob && ["queued", "retry"].includes(draftJob.status) && !draftJob.queue_sent_at && env.AUTOMATION_QUEUE) {
+        await env.AUTOMATION_QUEUE.send({ jobKey: draftJobKey, jobType: "ai_draft_batch" });
+        const sentAt = new Date().toISOString();
+        await env.DB.prepare(
+          "UPDATE automation_jobs SET queue_sent_at=?, updated_at=? WHERE job_key=? AND queue_sent_at IS NULL AND status IN ('queued','retry')"
+        ).bind(sentAt, sentAt, draftJobKey).run();
+      }
+      if ((result.failed || []).length) {
+        throw new Error("News verification batch had " + result.failed.length + " failed item(s)");
+      }
+    } else {
+      result = await generateEligibleNewsDraftBatch(env, payload.limit || 1);
+      if ((result.failed || []).length) {
+        throw new Error("AI draft batch had " + result.failed.length + " failed item(s)");
+      }
+    }
+
+    const completedAt = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE automation_jobs SET status='completed', lease_token=NULL, lease_expires_at=NULL, last_error=NULL, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
+    ).bind(completedAt, jobKey, leaseToken).run();
+    await writeLog(env, "automation.queue.completed", "A durable automation queue job completed.", {
+      jobKey, jobType, attempts, result
+    });
+    return { ok: true, jobKey, jobType, attempts, result };
+  } catch (error) {
+    const messageText = String(error?.message || error).slice(0, 400);
+    const dead = attempts >= maxAttempts;
+    const delaySeconds = Math.min(6 * 60 * 60, 30 * (2 ** Math.max(0, attempts - 1)));
+    const retryAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
+    const updatedAt = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE automation_jobs SET status=?, available_at=?, queue_sent_at=NULL, lease_token=NULL, lease_expires_at=NULL, last_error=?, updated_at=? WHERE job_key=? AND lease_token=? AND status='processing'"
+    ).bind(dead ? "dead" : "retry", retryAt, messageText, updatedAt, jobKey, leaseToken).run();
+    await writeLog(env, dead ? "automation.queue.dead" : "automation.queue.retry", dead
+      ? "An automation job reached its retry limit and was moved to the dead-letter state."
+      : "An automation job failed and was scheduled for a durable retry.", {
+      jobKey, jobType, attempts, maxAttempts, retryAt, error: messageText
+    });
+    return { ok: false, jobKey, jobType, attempts, dead, retryAt, error: messageText };
+  }
+}
+
 async function runAutomationPipelineUnlocked(env, {
   cron = null,
   scheduledTime = null,
@@ -3572,15 +3732,29 @@ async function createOriginalReelMusic(){
  let offset=44;for(let i=0;i<samples;i++){for(let ch=0;ch<2;ch++){const v=Math.max(-1,Math.min(1,channels[ch][i]));view.setInt16(offset,v<0?v*32768:v*32767,true);offset+=2;}}
  return new File([buffer],"4FU-ORIGINAL-BEAT.wav",{type:"audio/wav"});
 }
+async function getReelClipDuration(file){
+ return await new Promise(resolve=>{
+  const video=document.createElement("video"),url=URL.createObjectURL(file);
+  let settled=false;
+  const finish=value=>{if(settled)return;settled=true;video.removeAttribute("src");video.load();URL.revokeObjectURL(url);resolve(value)};
+  video.preload="metadata";
+  video.onloadedmetadata=()=>finish(Number.isFinite(video.duration)&&video.duration>0?video.duration:null);
+  video.onerror=()=>finish(null);
+  video.src=url;
+  video.load();
+ });
+}
 async function renderFreeLocalReel(){
  const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]);let music=el("reelMusicFile").files?.[0];const title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
  const message=el("reelRenderMessage"),progress=el("reelRenderProgress"),download=el("reelDownloadLink");
  if(!files.length){message.textContent="No footage yet. Use AUTO-CREATE 4FU REEL to record the real 4FU website.";return}
  if(files.length>5){message.textContent="Select maximum 5 clips per Reel.";return}
- if(!music){message.textContent="Creating an original 4FU electronic backing track…";music=await createOriginalReelMusic();}\n const total=files.reduce((sum,file)=>sum+(file.size||0),0)+(music?.size||0);
+ const total=files.reduce((sum,file)=>sum+(file.size||0),0);
  if(total>450*1024*1024){message.textContent="Selected files exceed 450 MB. Use shorter/smaller clips.";return}
  if(button)button.disabled=true;download.style.display="none";progress.style.display="block";progress.value=0;
  try{
+  if(!music){message.textContent="Creating an original 4FU electronic backing track…";music=await createOriginalReelMusic();}
+  if(total+(music?.size||0)>450*1024*1024)throw new Error("Selected files and soundtrack exceed 450 MB. Use shorter/smaller clips.");
   if(!freeReelFfmpeg || !freeReelFfmpeg.loaded){
    message.textContent="Loading free FFmpeg engine from CDN… first run may take a little time.";
    const mod=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js");
@@ -3624,28 +3798,44 @@ async function renderFreeLocalReel(){
   inputs.forEach((name,i)=>{
    // Restrained time-based crop drift adds a gentle camera move without inventing gameplay.
    const drift=i%2===0?"0.5+0.10*sin(t*0.65)":"0.5-0.10*sin(t*0.65)";
-   filters.push("["+i+":v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=24,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
+   filters.push("["+i+":v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920:x='(in_w-out_w)*("+drift+")':y='(in_h-out_h)/2',fps=24,settb=AVTB,setpts=PTS-STARTPTS,setsar=1,eq=contrast=1.10:saturation=1.18:brightness=0.008,colorbalance=rs=0.035:gs=-0.008:bs=-0.025,unsharp=5:5:0.55:3:3:0.22,vignette=PI/5,format=yuv420p[v"+i+"]");
   });
-  filters.push(inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0,drawbox=x=0:y=0:w=iw:h=7:color=0xFF6A24@0.95:t=fill,drawbox=x=0:y=ih-7:w=iw:h=7:color=0xFF6A24@0.95:t=fill,fade=t=in:st=0:d=0.45[vout]");
+  let videoChain="";
+  if(inputs.length>1){
+   const durations=await Promise.all(files.map(getReelClipDuration));
+   const fadeDuration=0.35;
+   if(durations.every(duration=>Number.isFinite(duration)&&duration>fadeDuration*2)){
+    let previous="v0";
+    for(let i=1;i<inputs.length;i++){
+     const offset=durations.slice(0,i).reduce((sum,value)=>sum+value,0)-fadeDuration*i;
+     const next="vx"+i;
+     filters.push("["+previous+"][v"+i+"]xfade=transition=fade:duration="+fadeDuration+":offset="+Math.max(0,offset).toFixed(3)+"["+next+"]");
+     previous=next;
+    }
+    videoChain="["+previous+"]";
+   }
+  }
+  if(!videoChain)videoChain=inputs.map((name,i)=>"[v"+i+"]").join("")+"concat=n="+inputs.length+":v=1:a=0";
+  filters.push(videoChain+",drawbox=x=0:y=0:w=iw:h=7:color=0xFF6A24@0.95:t=fill,drawbox=x=0:y=ih-7:w=iw:h=7:color=0xFF6A24@0.95:t=fill,fade=t=in:st=0:d=0.45[vout]");
   const musicIndex=inputs.length;
   if(music)filters.push("["+musicIndex+":a]highpass=f=35,lowpass=f=16000,acompressor=threshold=0.12:ratio=2.5:attack=20:release=250,volume=0.74,afade=t=in:st=0:d=1.2[aout]");
   args.push("-filter_complex",filters.join(";"),"-map","[vout]");
   if(music)args.push("-map","[aout]");
-  args.push("-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-r","24","-movflags","+faststart");
+  args.push("-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-r","24","-movflags","+faststart");
   if(music)args.push("-c:a","aac","-b:a","192k");
   args.push("-metadata","title="+title,"-shortest","4FU-CINEMATIC-REEL.mp4");
   message.textContent="Applying 4FU cinematic grade, subtle camera drift, clean frame accents and music mastering… keep this tab open.";
-  message.textContent="Encoding complete. Finalizing MP4 and preparing preview/download…";
+  message.textContent="Rendering and encoding your Reel…";
   const code=await ff.exec(args);
   if(code!==0)throw new Error("FFmpeg render failed (code "+code+"). Try shorter MP4 clips.");
-  message.textContent="Reading rendered video from local FFmpeg memory…";
+  message.textContent="Encoding complete. Loading MP4 into preview…";
   const data=await ff.readFile("4FU-CINEMATIC-REEL.mp4");
   if(!data || !data.length)throw new Error("FFmpeg finished but returned an empty MP4 file.");
   const blob=new Blob([data.buffer],{type:"video/mp4"});
   if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
   freeReelOutputUrl=URL.createObjectURL(blob);download.href=freeReelOutputUrl;download.style.display="inline-flex";
   const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
-  message.textContent="4FU cinematic render complete ✓ 9:16 · 720p · 24 FPS · graded footage · subtle camera drift · branded frame accents"+(music?" · music processed":"")+". Preview and download below. Nothing was uploaded or published.";
+  message.textContent="4FU cinematic render complete ✓ 9:16 · 1080×1920 · 24 FPS · graded footage · subtle camera drift · branded frame accents"+(music?" · music processed":"")+". Preview and download below. Nothing was uploaded or published.";
   progress.value=100;
  }catch(error){message.textContent="Local render error: "+String(error?.message||error).slice(0,260)+" · Try Chrome/Edge and smaller MP4 clips."}
  finally{if(button)button.disabled=false}
@@ -4467,9 +4657,18 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                         const scheduledMs = Math.max(Date.now() + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
                         const scheduledAt = new Date(scheduledMs).toISOString();
                         const created = await env.DB.prepare(
-                          "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
+                          "INSERT OR IGNORE INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
                         ).bind(approvalId, draftId, scheduledAt).run();
-                        autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+                        if ((created.meta?.changes ?? 0) === 1) {
+                          autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+                        } else {
+                          const raced = await env.DB.prepare(
+                            "SELECT id, scheduled_at, status FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+                          ).bind(draftId).first();
+                          autoSchedule = raced
+                            ? { status: "already_queued", scheduledPostId: raced.id, scheduledAt: raced.scheduled_at, existingStatus: raced.status }
+                            : { status: "failed", reason: "schedule_insert_conflict_without_existing_row" };
+                        }
                       }
                     } else {
                       autoSchedule = { status: "blocked", reason: "media_not_ready" };
@@ -5084,9 +5283,18 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                 const scheduledMs = Math.max(nowMs + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
                 const scheduledAt = new Date(scheduledMs).toISOString();
                 const created = await env.DB.prepare(
-                  "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
+                  "INSERT OR IGNORE INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
                 ).bind(approvedDraft.approval_id, draftId, scheduledAt).run();
-                autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+                if ((created.meta?.changes ?? 0) === 1) {
+                  autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+                } else {
+                  const raced = await env.DB.prepare(
+                    "SELECT id, status, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+                  ).bind(draftId).first();
+                  autoSchedule = raced
+                    ? { status: "already_queued", scheduledPostId: raced.id, scheduledAt: raced.scheduled_at, queueStatus: raced.status }
+                    : { status: "failed", reason: "schedule_insert_conflict_without_existing_row" };
+                }
               }
               await writeLog(env, "post.auto_scheduled", "Approved Instagram draft was automatically added to the publishing schedule.", {
                 draftId, ...autoSchedule, schedulePolicy: "at least 1 hour after approval; 4 hours between queued Instagram posts"
@@ -5153,6 +5361,17 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         if (draft.status !== "approved") {
           return json({ ok: false, error: "Only approved AI drafts can be scheduled" }, 409);
         }
+        // Instagram is the only platform with a verified end-to-end publisher
+        // in this Worker. Other platforms remain draft-only until their own
+        // official API connection and publisher are implemented.
+        if (String(draft.platform || "").toLowerCase() !== "instagram") {
+          return json({
+            ok: false,
+            error: "Scheduling is currently enabled only for Instagram. This platform remains draft-only until its official publisher is connected.",
+            platform: draft.platform,
+            status: "draft_only"
+          }, 409);
+        }
 
         const existing = await env.DB.prepare(
           "SELECT id, status FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
@@ -5166,9 +5385,23 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           }, 409);
         }
 
+        // The partial unique index is the final concurrency guard: two admin
+        // requests cannot schedule the same approved draft at the same time.
         const created = await env.DB.prepare(
-          "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, ?, ?, 'scheduled')"
+          "INSERT OR IGNORE INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, ?, ?, 'scheduled')"
         ).bind(draft.approval_id, draftId, draft.platform, new Date(parsedTime).toISOString()).run();
+
+        if ((created.meta?.changes ?? 0) !== 1) {
+          const duplicate = await env.DB.prepare(
+            "SELECT id, status FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+          ).bind(draftId).first();
+          return json({
+            ok: false,
+            error: "This draft already has a scheduled-post record",
+            scheduledPostId: duplicate?.id ?? null,
+            status: duplicate?.status ?? "unknown"
+          }, 409);
+        }
 
         const scheduledPostId = created.meta?.last_row_id ?? null;
         await writeLog(env, "post.scheduled", "An approved AI draft was added to the scheduling queue.", {
@@ -5893,8 +6126,20 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
   async queue(batch, env, ctx) {
     for (const message of batch.messages || []) {
       const job = message.body || {};
+      if (job.jobKey && job.jobType) {
+        try {
+          await runAutomationQueueJob(env, job);
+          // The durable D1 job row owns retries. Acknowledging this delivery
+          // prevents Queue retries from racing the lease/backoff dispatcher.
+          message.ack();
+        } catch (error) {
+          console.error("Durable automation queue handler failed:", String(error?.message || error).slice(0, 300));
+          message.retry({ delaySeconds: 60 });
+        }
+        continue;
+      }
       if (job.type !== "manual-preview-pipeline") {
-        console.error("Unknown manual automation queue message; acknowledging.", job.type || "missing-type");
+        console.error("Unknown automation queue message; acknowledging.", job.type || "missing-type");
         message.ack();
         continue;
       }

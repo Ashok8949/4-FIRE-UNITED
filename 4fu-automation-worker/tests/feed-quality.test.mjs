@@ -223,3 +223,31 @@ test("alternative publishers receive explicit provenance tiers", () => {
   assert.equal(classifySourceReliability("Free Fire Mania", "https://www.freefiremania.com.br/feed.rss").tier, "specialist_media");
   assert.equal(classifySourceReliability("Unknown", "https://example.com/feed/").tier, "unverified");
 });
+
+
+test("official YouTube discovery sources cover every locked target region", () => {
+  const officialFeeds = OFFICIAL_SOURCES.filter(source => source.source_type === "youtube_rss");
+  for (const region of ["India", "Global", "Indonesia", "Brazil", "Thailand", "Pakistan"]) {
+    assert.ok(
+      officialFeeds.some(source => source.region === region),
+      `Missing official YouTube source for ${region}`
+    );
+  }
+  const expectedChannelIds = [
+    "UCBT9wRDMPzL-Fp9Fw4DCIVg",
+    "UCdSYreAjNBPNLowdTShVFtA",
+    "UCr4ARxgElIO21GWfIraZezg",
+    "UCe5H8YhDjg_441KjjS5qrAg",
+    "UCPO5tvpB9FcYXnJ0VYwYSNg"
+  ];
+  for (const channelId of expectedChannelIds) {
+    const source = officialFeeds.find(item => item.source_url.includes(channelId));
+    assert.ok(source, `Missing verified official channel feed ${channelId}`);
+    assert.equal(
+      classifySourceReliability(source.source_name, source.source_url).tier,
+      "official",
+      `Official channel ${channelId} must receive official provenance`
+    );
+  }
+  assert.equal(new Set(officialFeeds.map(source => source.source_url)).size, officialFeeds.length);
+});

@@ -1,11 +1,20 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "4fu-automation-worker",
+  "name": "4fu-preview-automation-worker",
   "main": "src/index.js",
   "compatibility_date": "2026-12-12",
   "workers_dev": true,
   "observability": {
     "enabled": true
+  },
+  "vars": {
+    "TELEGRAM_ENABLED": "false",
+    "TELEGRAM_LIVE_SEND": "false",
+    "INSTAGRAM_AUTO_PUBLISH_ENABLED": "false",
+    "INSTAGRAM_LIVE_PUBLISH": "false",
+    "PREVIEW_CRON_TEST_ENABLED": "true",
+    "PREVIEW_CRON_LOCK_ENABLED": "true",
+    "PUBLIC_WORKER_URL": "https://4fu-preview-automation-worker.4fu-freefire.workers.dev"
   },
   "triggers": {
     "crons": [
@@ -18,11 +27,32 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "4fu-automation-db",
-      "database_id": "6679da95-fc3c-464f-b0d7-2c94e6cab93a",
+      "database_name": "4fu-automation-pr6-preview-db",
+      "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832",
       "migrations_dir": "migrations"
     }
   ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "AUTOMATION_QUEUE",
+        "queue": "4fu-preview-manual-automation"
+      },
+      {
+        "binding": "MANUAL_AUTOMATION_QUEUE",
+        "queue": "4fu-preview-manual-automation"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "4fu-preview-manual-automation",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "max_concurrency": 1
+      }
+    ]
+  },
   "env": {
     "previews": {
       "name": "4fu-preview-automation-worker",
@@ -30,6 +60,8 @@
         "TELEGRAM_CHAT_IDS": "6176431029",
         "TELEGRAM_ENABLED": "false",
         "TELEGRAM_LIVE_SEND": "false",
+        "INSTAGRAM_AUTO_PUBLISH_ENABLED": "false",
+        "INSTAGRAM_LIVE_PUBLISH": "false",
         "PREVIEW_CRON_TEST_ENABLED": "true",
         "PREVIEW_CRON_LOCK_ENABLED": "true",
         "META_REDIRECT_URI": "https://4fu-preview-automation-worker.4fu-freefire.workers.dev/auth/meta/callback",
@@ -48,6 +80,55 @@
       ],
       "queues": {
         "producers": [
+          {
+            "binding": "AUTOMATION_QUEUE",
+            "queue": "4fu-preview-manual-automation"
+          },
+          {
+            "binding": "MANUAL_AUTOMATION_QUEUE",
+            "queue": "4fu-preview-manual-automation"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "4fu-preview-manual-automation",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "max_concurrency": 1
+          }
+        ]
+      }
+    },
+    "production": {
+      "name": "4fu-pr17-safety-preview-worker",
+      "vars": {
+        "TELEGRAM_ENABLED": "false",
+        "TELEGRAM_LIVE_SEND": "false",
+        "INSTAGRAM_AUTO_PUBLISH_ENABLED": "false",
+        "INSTAGRAM_LIVE_PUBLISH": "false",
+        "PREVIEW_CRON_TEST_ENABLED": "true",
+        "PREVIEW_CRON_LOCK_ENABLED": "true",
+        "PUBLIC_WORKER_URL": "https://4fu-pr17-safety-preview-worker.4fu-freefire.workers.dev",
+        "META_REDIRECT_URI": "https://4fu-pr17-safety-preview-worker.4fu-freefire.workers.dev/auth/meta/callback"
+      },
+      "ai": {
+        "binding": "AI"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "4fu-automation-pr6-preview-db",
+          "database_id": "c1bd5b9c-0501-402e-bc59-78fdd0394832",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "AUTOMATION_QUEUE",
+            "queue": "4fu-preview-manual-automation"
+          },
           {
             "binding": "MANUAL_AUTOMATION_QUEUE",
             "queue": "4fu-preview-manual-automation"

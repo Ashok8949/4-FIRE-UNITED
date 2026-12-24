@@ -1,0 +1,41 @@
+name: 4FU Automation Worker Tests
+
+on:
+  pull_request:
+    paths:
+      - "4fu-automation-worker/**"
+      - ".github/workflows/automation-worker-tests.yml"
+  push:
+    branches:
+      - main
+      - feature/4fu-regional-official-sources
+    paths:
+      - "4fu-automation-worker/**"
+      - ".github/workflows/automation-worker-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automation-worker-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 4fu-automation-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check src/index.js
+      - name: Execute D1 migrations against legacy sample data
+        run: python scripts/test-migrations.py
+      - name: Run automation regression suite
+        run: node --test tests/*.test.mjs
