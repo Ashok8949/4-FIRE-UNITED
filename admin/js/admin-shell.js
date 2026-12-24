@@ -13,7 +13,6 @@
     ["notifications.html","Notifications","fa-bell"],
     ["telegram-deliveries.html","Telegram Delivery","fa-paper-plane"],
     ["reel-studio.html","Reel Studio","fa-film"],
-    ["ai-studio.html","AI Studio","fa-wand-magic-sparkles"],
     ["settings.html","Settings","fa-gear"]
   ];
   const automation = [
