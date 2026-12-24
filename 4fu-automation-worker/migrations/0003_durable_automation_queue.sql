@@ -1,5 +1,6 @@
 -- Durable queue state and renewable pipeline locks.
--- Apply only after 0002_runtime_schema_alignment.sql on the Preview database.
+-- Compatible with the existing Preview queue table (id + job_key + lease_until).
+-- CREATE TABLE IF NOT EXISTS preserves an already-created queue and lock table.
 CREATE TABLE IF NOT EXISTS automation_locks (
   lock_name TEXT PRIMARY KEY,
   owner_token TEXT NOT NULL,
@@ -18,7 +19,7 @@ CREATE TABLE IF NOT EXISTS automation_jobs (
   available_at TEXT NOT NULL,
   queue_sent_at TEXT,
   lease_token TEXT,
-  lease_expires_at TEXT,
+  lease_until TEXT,
   last_error TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -27,6 +28,6 @@ CREATE TABLE IF NOT EXISTS automation_jobs (
 CREATE INDEX IF NOT EXISTS idx_automation_jobs_dispatch
   ON automation_jobs(status, available_at, queue_sent_at, created_at);
 CREATE INDEX IF NOT EXISTS idx_automation_jobs_lease
-  ON automation_jobs(status, lease_expires_at);
+  ON automation_jobs(status, lease_until);
 CREATE INDEX IF NOT EXISTS idx_automation_locks_expiry
   ON automation_locks(expires_at);
