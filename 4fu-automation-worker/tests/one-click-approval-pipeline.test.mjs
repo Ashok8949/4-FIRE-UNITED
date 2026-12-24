@@ -13,7 +13,7 @@ test("one source approval reuses an existing Instagram draft and completes its a
   assert.ok(start > 0 && end > start, "approval decision route exists");
   const route = source.slice(start, end);
   assert.match(route, /SELECT id, status FROM ai_content_drafts WHERE approval_id = \? AND platform = 'Instagram'(?: AND language = 'English')?/);
-  assert.match(route, /let draftId = existingDraft ? Number\(existingDraft\.id\) : null/);
+  assert.ok(route.includes("let draftId = existingDraft ? Number(existingDraft.id) : null"), "existing Instagram draft is reused");
   assert.match(route, /UPDATE ai_content_drafts SET status = 'approved'/);
   assert.match(route, /existingDraft \? "existing_draft_auto_approved" : "generated_and_auto_approved"/);
   assert.match(route, /nextApprovalRequired: false/);
