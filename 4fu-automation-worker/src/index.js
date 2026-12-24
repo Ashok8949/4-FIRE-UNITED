@@ -4416,77 +4416,80 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
               draftGeneration = { status: "skipped", reason: "ai_recommendation_" + recommendation };
             } else {
               const existingDraft = await env.DB.prepare(
-                "SELECT id FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram' AND language = 'English' LIMIT 1"
+                "SELECT id, status FROM ai_content_drafts WHERE approval_id = ? AND platform = 'Instagram' AND language = 'English' LIMIT 1"
               ).bind(approvalId).first();
-              if (existingDraft) {
-                draftGeneration = { status: "already_exists", draftId: existingDraft.id };
-              } else {
+              let draftId = existingDraft ? Number(existingDraft.id) : null;
+              if (!existingDraft) {
                 const generated = await generateAiDraft(env, approvalId, "Instagram", "English");
                 if (generated.error || !generated.draft?.id) {
                   draftGeneration = { status: "failed", reason: String(generated.error || "draft_id_missing").slice(0, 180) };
                 } else {
-                  const draftId = Number(generated.draft.id);
-                  // The administrator has already approved this source item. Do not
-                  // ask for a second approval of the AI-generated derivative.
-                  const draftApproved = await env.DB.prepare(
-                    "UPDATE ai_content_drafts SET status = 'approved', updated_at = ? WHERE id = ? AND status = 'draft'"
-                  ).bind(new Date().toISOString(), draftId).run();
-                  if ((draftApproved.meta?.changes ?? 0) !== 1) {
-                    draftGeneration = { status: "generated", draftId, autoFlow: "blocked", reason: "draft_could_not_be_auto_approved" };
-                  } else {
-                    let mediaPreparation = { status: "not_applicable" };
-                    let autoSchedule = { status: "not_applicable" };
-                    const approvedDraft = await env.DB.prepare(
-                      "SELECT id, approval_id, platform FROM ai_content_drafts WHERE id = ? LIMIT 1"
-                    ).bind(draftId).first();
-                    if (approvedDraft?.platform === "Instagram") {
-                      if (!env.TOKEN_ENCRYPTION_KEY) {
-                        mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
-                      } else {
-                        const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-                        const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
-                        mediaUrl.searchParams.set("sig", signature);
-                        mediaUrl.searchParams.set("v", String(Date.now()));
-                        const mediaUpdated = await env.DB.prepare(
-                          "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND status = 'approved'"
-                        ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
-                        mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
-                          ? { status: "prepared", mediaType: "IMAGE" }
-                          : { status: "failed", reason: "draft_changed_before_media_attach" };
-                      }
-                      if (mediaPreparation.status === "prepared") {
-                        const existingPost = await env.DB.prepare(
-                          "SELECT id, scheduled_at FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
-                        ).bind(draftId).first();
-                        if (existingPost) {
-                          autoSchedule = { status: "already_queued", scheduledPostId: existingPost.id, scheduledAt: existingPost.scheduled_at };
-                        } else {
-                          const latest = await env.DB.prepare(
-                            "SELECT MAX(scheduled_at) AS latest_at FROM scheduled_posts WHERE platform = 'Instagram' AND status IN ('scheduled','publishing')"
-                          ).first();
-                          const latestMs = latest?.latest_at ? Date.parse(latest.latest_at) : NaN;
-                          const scheduledMs = Math.max(Date.now() + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
-                          const scheduledAt = new Date(scheduledMs).toISOString();
-                          const created = await env.DB.prepare(
-                            "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
-                          ).bind(approvalId, draftId, scheduledAt).run();
-                          autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
-                        }
-                      } else {
-                        autoSchedule = { status: "blocked", reason: "media_not_ready" };
-                      }
+                  draftId = Number(generated.draft.id);
+                }
+              }
+
+              if (draftId && draftGeneration.status !== "failed") {
+                // The source item has already received explicit human approval.
+                // Reuse an existing draft and finish the same pipeline rather than
+                // leaving the administrator with a second approval action.
+                const draftApproved = await env.DB.prepare(
+                  "UPDATE ai_content_drafts SET status = 'approved', updated_at = ? WHERE id = ? AND status = 'draft'"
+                ).bind(new Date().toISOString(), draftId).run();
+                const approvedDraft = await env.DB.prepare(
+                  "SELECT id, approval_id, platform, status FROM ai_content_drafts WHERE id = ? LIMIT 1"
+                ).bind(draftId).first();
+                if (!approvedDraft || (approvedDraft.status !== "approved" && (draftApproved.meta?.changes ?? 0) !== 1)) {
+                  draftGeneration = { status: "generated", draftId, autoFlow: "blocked", reason: "draft_could_not_be_auto_approved" };
+                } else {
+                  let mediaPreparation = { status: "not_applicable" };
+                  let autoSchedule = { status: "not_applicable" };
+                  if (String(approvedDraft.platform).toLowerCase() === "instagram") {
+                    if (!env.TOKEN_ENCRYPTION_KEY) {
+                      mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
+                    } else {
+                      const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
+                      const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+                      mediaUrl.searchParams.set("sig", signature);
+                      mediaUrl.searchParams.set("v", String(Date.now()));
+                      const mediaUpdated = await env.DB.prepare(
+                        "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND status = 'approved'"
+                      ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
+                      mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
+                        ? { status: "prepared", mediaType: "IMAGE" }
+                        : { status: "failed", reason: "draft_changed_before_media_attach" };
                     }
-                    draftGeneration = {
-                      status: "generated_and_auto_approved",
-                      draftId,
-                      mediaPreparation,
-                      autoSchedule,
-                      nextApprovalRequired: false
-                    };
-                    await writeLog(env, "approval.one_click_pipeline", "Source approval automatically generated, approved, prepared, and scheduled its Instagram draft.", {
-                      approvalId, draftId, mediaPreparation, autoSchedule
-                    });
+                    if (mediaPreparation.status === "prepared") {
+                      const existingPost = await env.DB.prepare(
+                        "SELECT id, scheduled_at, status FROM scheduled_posts WHERE draft_id = ? LIMIT 1"
+                      ).bind(draftId).first();
+                      if (existingPost) {
+                        autoSchedule = { status: existingPost.status === "scheduled" ? "already_queued" : "existing_post", scheduledPostId: existingPost.id, scheduledAt: existingPost.scheduled_at, existingStatus: existingPost.status };
+                      } else {
+                        const latest = await env.DB.prepare(
+                          "SELECT MAX(scheduled_at) AS latest_at FROM scheduled_posts WHERE platform = 'Instagram' AND status IN ('scheduled','publishing')"
+                        ).first();
+                        const latestMs = latest?.latest_at ? Date.parse(latest.latest_at) : NaN;
+                        const scheduledMs = Math.max(Date.now() + 60 * 60 * 1000, Number.isFinite(latestMs) ? latestMs + 4 * 60 * 60 * 1000 : 0);
+                        const scheduledAt = new Date(scheduledMs).toISOString();
+                        const created = await env.DB.prepare(
+                          "INSERT INTO scheduled_posts (approval_id, draft_id, platform, scheduled_at, status) VALUES (?, ?, 'Instagram', ?, 'scheduled')"
+                        ).bind(approvalId, draftId, scheduledAt).run();
+                        autoSchedule = { status: "scheduled", scheduledPostId: created.meta?.last_row_id ?? null, scheduledAt };
+                      }
+                    } else {
+                      autoSchedule = { status: "blocked", reason: "media_not_ready" };
+                    }
                   }
+                  draftGeneration = {
+                    status: existingDraft ? "existing_draft_auto_approved" : "generated_and_auto_approved",
+                    draftId,
+                    mediaPreparation,
+                    autoSchedule,
+                    nextApprovalRequired: false
+                  };
+                  await writeLog(env, "approval.one_click_pipeline", "Source approval automatically completed the Instagram draft approval, media preparation, and scheduling pipeline.", {
+                    approvalId, draftId, reusedExistingDraft: Boolean(existingDraft), mediaPreparation, autoSchedule
+                  });
                 }
               }
             }
