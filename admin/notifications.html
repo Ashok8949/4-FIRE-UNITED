@@ -9,13 +9,17 @@
 <title>Notifications | 4 FIRE UNITED</title>
 
 <link rel="stylesheet" href="CSS/dashboard.css">
-<link rel="stylesheet" href="CSS/admin-theme.css?v=4fu20261223-5">
 
 <link rel="stylesheet"
 href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
 
 <style>
 
+.delivery-overview { margin: 20px 30px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.delivery-metric { background:#151515; border:1px solid #292929; border-radius:12px; padding:14px; color:#999; font-size:12px; }
+.delivery-metric strong { display:block; color:#ff8a00; font:28px 'Bebas Neue'; }
+.delivery-hub-link { margin: 0 30px 20px; display:inline-flex; gap:8px; align-items:center; color:#ff8a00; text-decoration:none; font-weight:600; }
+@media(max-width:650px){.delivery-overview{grid-template-columns:repeat(2,minmax(0,1fr));margin:15px}.delivery-hub-link{margin:0 15px 15px}}
 .push-notification-section {
 
     margin: 30px;
@@ -355,6 +359,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css"
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
 
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-functions-compat.js"></script>
 
 
 <script src="js/firebase.js"></script>
@@ -437,36 +442,14 @@ if (!title) {
                 Sending...
 
             `;
-            // Save the notification in Firestore.
-await db
-                .collection("notifications")
-                .add({
-
-                    title:
-                        title,
-
-                    message:
-                        message,
-
-                    link:
-                        link,
-                    target: "ALL",
-isRead:
-                        false,
-
-                    type:
-                        "push",
-
-                    createdAt:
-                        firebase.firestore
-                            .FieldValue
-                            .serverTimestamp(),
-
-                    createdBy:
-                        auth.currentUser?.email ||
-                        "Admin"
-
-                });
+            // Create the push record through the server-side admin allowlist.
+            const createPush = firebase.app()
+                .functions("asia-south1")
+                .httpsCallable("createAdminPushNotification");
+            const queued = await createPush({title, message, link, target: "ALL"});
+            if (!queued.data || queued.data.ok !== true) {
+                throw new Error("Notification could not be queued.");
+            }
 
 
             // ========================================
@@ -521,7 +504,7 @@ isRead:
 
 
             showPushStatus(
-                "Notification sent to Android app users.",
+                "Notification queued. FCM delivery status will update in this history; the legacy Android bridge request was submitted but cannot be confirmed by the browser.",
                 true
             );
 
@@ -618,7 +601,6 @@ firebase.auth().onAuthStateChanged(
 </script>
 
 
-<script src="js/admin-shell.js?v=4fu20261223-4"></script>
 </body>
 
 </html>
