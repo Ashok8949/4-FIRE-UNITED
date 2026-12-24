@@ -68,5 +68,5 @@ test("legacy in-flight publishing rows are quarantined for manual review during 
 test("runtime queue and cron-lock tables are supplied by the next migration", () => {
   assert.match(queueMigration, /CREATE TABLE IF NOT EXISTS automation_jobs/);
   assert.match(queueMigration, /CREATE TABLE IF NOT EXISTS automation_locks/);
-  assert.match(queueMigration, /lease_expires_at/);
+  assert.match(queueMigration, /lease_until/);
 });
