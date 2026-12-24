@@ -23,7 +23,7 @@
 <script>
 (async()=>{
   const status=document.getElementById("status");
-  const worker="https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel";
+  const worker="https://4fu-preview-automation-worker.4fu-freefire.workers.dev/admin?panel=studioPanel";
   const allowed="aks303603@gmail.com";
   auth.onAuthStateChanged(async user=>{
     if(!user){location.replace("login.html?return=ai-studio");return}
