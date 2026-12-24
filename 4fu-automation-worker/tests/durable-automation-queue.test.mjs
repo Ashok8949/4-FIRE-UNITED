@@ -13,7 +13,7 @@ test("durable queue migration creates retryable jobs and expiring worker locks",
   assert.match(migration, /CREATE TABLE IF NOT EXISTS automation_jobs/);
   assert.match(migration, /status IN \('queued','processing','retry','completed','dead'\)/);
   assert.match(migration, /lease_token TEXT/);
-  assert.match(migration, /lease_expires_at TEXT/);
+  assert.match(migration, /lease_until TEXT/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS automation_locks/);
   assert.match(migration, /idx_automation_jobs_dispatch/);
 });
@@ -34,7 +34,7 @@ test("pipeline persists and dispatches news verification jobs only when the queu
 
 test("consumer atomically leases jobs, chains AI drafts, and uses bounded durable retries", () => {
   assert.match(worker, /async function runAutomationQueueJob/);
-  assert.match(worker, /lease_token=\?, lease_expires_at=\?/);
+  assert.match(worker, /lease_token=\?, lease_until=\?/);
   assert.match(worker, /jobType === "news_verify_batch"/);
   assert.match(worker, /jobKey \+ "-drafts"/);
   assert.match(worker, /else \{[\s\S]{0,100}generateEligibleNewsDraftBatch\(env, payload\.limit \|\| 1\)/);
@@ -55,7 +55,7 @@ test("Cloudflare PR production environment is redirected to an isolated Preview 
 });
 
 test("cron redispatch recovers expired processing leases and stale Queue deliveries", () => {
-  assert.match(worker, /WHERE status = 'processing'[\s\S]{0,180}lease_expires_at <= \?/);
+  assert.match(worker, /WHERE status = 'processing'[\s\S]{0,180}lease_until <= \?/);
   assert.match(worker, /SET queue_sent_at = NULL[\s\S]{0,180}queue_sent_at <= \?/);
   assert.match(worker, /attempts >= max_attempts THEN 'dead' ELSE 'retry'/);
 });
