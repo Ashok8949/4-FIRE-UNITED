@@ -21,13 +21,13 @@ small{display:block;color:#777;line-height:1.6;margin-top:16px}
 <h1>Opening the 4FU Reel Editor…</h1>
 <p>The full editor lives inside the secure 4FU Command Center. It includes multi-clip editing, cinematic colour grading, crossfades and a locally generated original soundtrack. Rendering stays on your PC and uses free open-source FFmpeg.</p>
 <div class="status" id="status">Connecting to the Command Center…</div>
-<a class="button" id="open" href="https://4fu-preview-automation-worker.4fu-freefire.workers.dev/admin?panel=reelEditorPanel">OPEN REEL EDITOR</a>
-<small>No paid video API, no upload during local rendering, and no automatic Instagram publishing is triggered by opening this page. Sign in to the Preview Command Center if asked.</small>
+<a class="button" id="open" href="https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=reelEditorPanel">OPEN REEL EDITOR</a>
+<small>No paid video API, no upload during local rendering, and no automatic Instagram publishing is triggered by opening this page. Sign in to the Live Command Center if asked.</small>
 </main>
 <script>
-const target="https://4fu-preview-automation-worker.4fu-freefire.workers.dev/admin?panel=reelEditorPanel";
+const target="https://4fu-automation-worker.4fu-freefire.workers.dev/admin?panel=reelEditorPanel";
 document.getElementById("open").href=target;
-document.getElementById("status").textContent="Redirecting to the secure Preview Command Center…";
+document.getElementById("status").textContent="Redirecting to the secure Live Command Center…";
 setTimeout(()=>location.replace(target),900);
 </script>
 </body>
