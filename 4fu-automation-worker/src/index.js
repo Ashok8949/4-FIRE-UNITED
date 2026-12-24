@@ -4108,21 +4108,21 @@ async function renderFreeLocalReel(){
 }
 function renderDrafts(){
  const host=el("draftCards");
- if(!drafts.length){host.innerHTML='<div class="empty">No AI drafts found. Generate drafts from eligible approved news.</div>';return}
+ if(!drafts.length){host.innerHTML='<div class="empty">No drafts waiting right now. New eligible stories are discovered and drafted automatically.</div>';return}
  host.innerHTML=drafts.map(d=>{
   const id=Number(d.id),status=String(d.status||"draft");
   const controls=status==="draft"?
-   '<div class="actions"><button class="secondary" data-draft-action="save" data-draft-id="'+id+'">SAVE EDITS</button><button class="approve" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE DRAFT</button><button class="reject" data-draft-action="rejected" data-draft-id="'+id+'">✕ REJECT DRAFT</button></div>':
-   status==="approved" && d.scheduled_status?
+   '<div class="actions approval-actions"><button class="approve approval-primary" data-draft-action="approved" data-draft-id="'+id+'">✓ APPROVE &amp; AUTO-QUEUE</button></div>':
+   status==="approved" && ["scheduled","publishing","published"].includes(String(d.scheduled_status||""))?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ AUTOMATICALLY QUEUED · '+esc(d.scheduled_at||"")+'</div><div class="meta" style="margin-top:8px;color:#8ed7aa">'+(String(d.media_type||"").toUpperCase()==="REELS"?"CINEMATIC 4FU REEL":"BRANDED 4FU FEED POST")+' · No further action required.</div>':
    status==="approved"?
    '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">This approved item is not yet queued. Resume the automatic media and scheduling workflow with one click.</div><div class="actions"><button class="primary" data-draft-action="resume" data-draft-id="'+id+'">RESUME AUTOMATION</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
-   '<div class="draft-label">TITLE</div><textarea id="draft-title-'+id+'" maxlength="250" '+(status==="draft"?"":"disabled")+'>'+esc(d.title||"")+'</textarea>'+
-   '<div class="draft-label">CAPTION</div><textarea id="draft-caption-'+id+'" maxlength="4000" '+(status==="draft"?"":"disabled")+'>'+esc(d.caption||"")+'</textarea>'+
-   '<div class="draft-label">HASHTAGS</div><textarea id="draft-tags-'+id+'" maxlength="500" '+(status==="draft"?"":"disabled")+'>'+esc(d.hashtags||"")+'</textarea>'+
+   '<div class="draft-label">TITLE</div><div class="draft-content">'+esc(d.title||"—")+'</div>'+
+   '<div class="draft-label">CAPTION</div><div class="draft-content draft-caption">'+esc(d.caption||"—")+'</div>'+
+   '<div class="draft-label">HASHTAGS</div><div class="draft-content">'+esc(d.hashtags||"—")+'</div>'+
    (d.source_url?'<div class="meta"><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></div>':'')+''+
    (d.media_url?'<div style="margin-top:16px;padding:12px;background:#090d16;border:1px solid #30394c;border-radius:12px"><div class="draft-label">BRANDED 4FU IMAGE PREVIEW · 4:5 · 720 × 900</div><img src="'+esc(d.media_url)+'" alt="4FU branded Instagram post preview" loading="lazy" style="display:block;width:min(100%,520px);aspect-ratio:4/5;object-fit:contain;background:#171421;border-radius:9px;border:1px solid #34394b"><div class="actions" style="margin-top:10px"><a class="secondary" style="display:inline-block;text-decoration:none" href="'+esc(d.media_url)+'" target="_blank" rel="noopener">OPEN FULL IMAGE ↗</a>'+(status==="draft"?'<button class="secondary" data-draft-action="media" data-draft-id="'+id+'">REGENERATE IMAGE ↻</button>':'')+'</div></div>':'')+(shouldRenderDraftAsReel(d)?'<div id="auto-reel-preview-'+id+'" style="display:none;margin-top:14px;padding:12px;border:1px solid #ff8a32;border-radius:12px;background:#090d16"><div class="draft-label">9:16 REEL PREVIEW</div><video controls playsinline preload="metadata" style="display:block;width:min(100%,360px);max-height:640px;background:#000;border-radius:10px;margin-top:8px"></video><div class="meta auto-reel-preview-status" style="margin-top:8px">Preparing local preview…</div><a class="secondary auto-reel-download" style="display:none;margin-top:8px;text-decoration:none" download="4FU-NEWS-REEL.mp4">DOWNLOAD REEL</a></div>':'')+controls+'</article>';
  }).join("");
