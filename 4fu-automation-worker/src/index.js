@@ -4448,7 +4448,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                       mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
                     } else {
                       const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-                      const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+                      const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", String(env.PUBLIC_WORKER_URL || url.origin));
                       mediaUrl.searchParams.set("sig", signature);
                       mediaUrl.searchParams.set("v", String(Date.now()));
                       const mediaUpdated = await env.DB.prepare(
@@ -5063,7 +5063,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                 mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
               } else {
                 const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-                const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+                const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", String(env.PUBLIC_WORKER_URL || url.origin));
                 mediaUrl.searchParams.set("sig", signature);
                 mediaUrl.searchParams.set("v", String(Date.now()));
                 const mediaUpdated = await env.DB.prepare(
@@ -5532,7 +5532,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         if (!draft) return json({ ok: false, error: "AI draft not found" }, 404);
         if (draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can receive generated media" }, 409);
         const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
-        const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", url.origin);
+        const mediaUrl = new URL("/media/instagram/" + draftId + ".jpg", String(env.PUBLIC_WORKER_URL || url.origin));
         mediaUrl.searchParams.set("sig", signature);
         mediaUrl.searchParams.set("v", String(Date.now())); // Cache-bust regenerated media.
         const updated = await env.DB.prepare("UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'")
