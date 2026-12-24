@@ -4092,7 +4092,7 @@ function renderDrafts(){
    status==="approved" && d.scheduled_status?
    '<div class="meta" style="margin-top:12px;color:#8ed7aa">✓ AUTOMATICALLY QUEUED · '+esc(d.scheduled_at||"")+'</div><div class="meta" style="margin-top:8px;color:#8ed7aa">'+(String(d.media_type||"").toUpperCase()==="REELS"?"CINEMATIC 4FU REEL":"BRANDED 4FU FEED POST")+' · No further action required.</div>':
    status==="approved"?
-   '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">Approved. Media preparation, source inspection and queue scheduling run automatically. No manual preparation or scheduling is required.</div><div class="meta" style="margin-top:8px;color:#ffbd85">If this item was approved before the latest automation update, refresh once to resume its automatic queue setup.</div></div>':
+   '<div class="schedule-box"><div class="schedule-title">⚙ 4FU AUTOMATION</div><div class="schedule-help">This approved item is not yet queued. Resume the automatic media and scheduling workflow with one click.</div><div class="actions"><button class="primary" data-draft-action="resume" data-draft-id="'+id+'">RESUME AUTOMATION</button></div></div>':
    '<div class="muted">This draft is '+esc(status)+'.</div>';
   return '<article class="draft-card"><div class="top"><span class="status">'+esc(status.toUpperCase())+'</span><span class="meta">DRAFT #'+id+' · NEWS #'+Number(d.approval_id)+'</span></div>'+
    '<div class="meta" style="margin-top:8px">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+' · Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
@@ -4134,6 +4134,7 @@ el("draftCards").addEventListener("click",async e=>{
  try{
   if(action==="save")await saveDraft(id);
   else if(action==="approved"||action==="rejected")await decideDraft(id,action);
+  else if(action==="resume")await decideDraft(id,"approved");
   else if(action==="schedule")await scheduleDraft(id);
   else if(action==="media")await prepareDraftMedia(id);
   else if(action==="source-video")await inspectSourceVideoForDraft(id);
@@ -5624,7 +5625,12 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
               "SELECT id, approval_id, platform, status, media_url, media_type FROM ai_content_drafts WHERE id = ? LIMIT 1"
             ).bind(draftId).first();
             if (approvedDraft?.platform === "Instagram") {
-              if (!env.TOKEN_ENCRYPTION_KEY) {
+              // Preserve an already-authorized source video; never replace a Reel with its poster during recovery.
+              if (String(approvedDraft.media_type || "").toUpperCase() === "REELS" && approvedDraft.media_url) {
+                mediaPreparation = { status: "prepared", mediaType: "REELS", mediaUrl: approvedDraft.media_url, preservedAuthorizedVideo: true };
+              } else if (approvedDraft.media_url && String(approvedDraft.media_type || "").toUpperCase() === "IMAGE") {
+                mediaPreparation = { status: "prepared", mediaType: "IMAGE", mediaUrl: approvedDraft.media_url, reusedExistingMedia: true };
+              } else if (!env.TOKEN_ENCRYPTION_KEY) {
                 mediaPreparation = { status: "failed", reason: "token_encryption_key_not_configured" };
               } else {
                 const signature = await signInstagramMediaDraft(draftId, env.TOKEN_ENCRYPTION_KEY);
@@ -5632,10 +5638,13 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
                 mediaUrl.searchParams.set("sig", signature);
                 mediaUrl.searchParams.set("v", String(Date.now()));
                 const mediaUpdated = await env.DB.prepare(
-                  "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved'"
+                  "UPDATE ai_content_drafts SET media_url = ?, media_type = 'IMAGE', updated_at = ? WHERE id = ? AND platform = 'Instagram' AND status = 'approved' AND (media_url IS NULL OR media_url = '')"
                 ).bind(mediaUrl.toString(), new Date().toISOString(), draftId).run();
-                mediaPreparation = (mediaUpdated.meta?.changes ?? 0) === 1
-                  ? { status: "prepared", mediaType: "IMAGE", mediaUrl: mediaUrl.toString() }
+                const refreshed = await env.DB.prepare(
+                  "SELECT media_url, media_type FROM ai_content_drafts WHERE id = ? LIMIT 1"
+                ).bind(draftId).first();
+                mediaPreparation = refreshed?.media_url
+                  ? { status: "prepared", mediaType: refreshed.media_type || "IMAGE", mediaUrl: refreshed.media_url, reusedExistingMedia: (mediaUpdated.meta?.changes ?? 0) !== 1 }
                   : { status: "failed", reason: "draft_changed_before_media_attach" };
               }
             }
