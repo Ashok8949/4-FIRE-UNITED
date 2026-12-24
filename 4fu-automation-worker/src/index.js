@@ -2944,7 +2944,27 @@ export default {
     }
     if(url.pathname==="/api/admin/session"&&request.method==="POST"){
       const expected=env.ADMIN_API_TOKEN||"";
-      if(!expected||(request.headers.get("authorization")||"")!=="Bearer "+expected)return json({ok:false,error:"Invalid admin token"},401);
+      if(!expected)return json({ok:false,error:"Worker admin session signing secret is not configured."},503);
+      const authorization=request.headers.get("authorization")||"";
+      let authorized=authorization==="Bearer "+expected;
+      // Exchange the Firebase-hosted admin panel's signed-in identity for a
+      // Worker-origin session. Only the existing 4FU admin account is allowed.
+      if(!authorized&&authorization.startsWith("Bearer ")){
+        const idToken=authorization.slice(7).trim();
+        try{
+          const identityResponse=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key="+(env.FIREBASE_WEB_API_KEY||"AIzaSyBS7S43uJdMtXCL1j4CKanXK6W_Fpq9MQg"),{
+            method:"POST",
+            headers:{"content-type":"application/json"},
+            body:JSON.stringify({idToken})
+          });
+          if(identityResponse.ok){
+            const identity=await identityResponse.json();
+            const user=identity.users?.[0];
+            authorized=String(user?.email||"").toLowerCase()==="aks303603@gmail.com"&&!user?.disabled;
+          }
+        }catch(error){console.error("Firebase admin token verification failed:",String(error?.message||error).slice(0,180))}
+      }
+      if(!authorized)return json({ok:false,error:"Firebase admin session is invalid or this account is not authorized."},401);
       const exp=Math.floor(Date.now()/1000)+ADMIN_SESSION_TTL_SECONDS,sig=await adminSessionSignature(expected,exp);
       return json({ok:true,expiresAt:exp*1000},200,{"set-cookie":ADMIN_SESSION_COOKIE+"="+exp+"."+sig+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+ADMIN_SESSION_TTL_SECONDS});
     }
@@ -4362,7 +4382,26 @@ function exportReportCsv(){
  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\\r\n"),blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="4FU-Report-"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u)
 }
 async function restoreAdminSession(){try{const r=await fetch("/api/admin/session",{credentials:"same-origin"}),d=await r.json();if(d.authenticated){authenticated=true;el("token").placeholder="Secure session active";el("message").textContent="Welcome back · Secure session restored.";await load()}}catch{}}
-restoreAdminSession();
+async function acceptFirebaseAdminSession(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const firebaseToken=params.get("firebase_token");
+ if(!firebaseToken)return false;
+ history.replaceState(null,"",location.pathname+location.search);
+ el("message").textContent="VERIFYING 4FU ADMIN SESSION…";
+ try{
+  const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+firebaseToken}});
+  const data=await response.json().catch(()=>({error:"Invalid server response"}));
+  if(!response.ok)throw Error(data.error||"Firebase admin authentication failed");
+  authenticated=true;key="";el("token").value="";el("token").placeholder="Secure session active";
+  el("message").textContent="4FU ADMIN VERIFIED · SECURE WORKER SESSION ACTIVE";
+  await load();
+  const requestedPanel=new URLSearchParams(location.search).get("panel");
+  switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");
+  if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated){loadStudioOperations();loadDrafts()}},20000);
+  return true;
+ }catch(error){el("message").textContent="ADMIN CONNECTION FAILED · "+error.message;return false}
+}
+(async()=>{const connected=await acceptFirebaseAdminSession();if(!connected)restoreAdminSession()})();
 setInterval(()=>{
  // Refresh only real activity events in the background. Avoid resetting the queue
  // panel to "Loading scheduled posts..." every five seconds.
