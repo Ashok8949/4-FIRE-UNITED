@@ -3593,8 +3593,7 @@ async function loadDraftsAfterReelConversion(){
  el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
  el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
  el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
- renderDrafts();
- el("draftMessage").textContent="Reel uploaded to Meta and queued. Drafts refreshed · Live publishing remains OFF.";
+ el("draftMessage").textContent="Reel uploaded to Meta and queued. Preview remains visible in the approved draft · Live publishing remains OFF.";
  await loadScheduledPosts();
 }
 async function connectInstagram(){
@@ -3906,6 +3905,8 @@ async function renderApprovedDraftReel(){
  const draft=(window.approvedReelDrafts||[]).find(x=>Number(x.id)===id);
  if(!draft){status.textContent="Pehle ek approved draft select karo.";return}
  button.disabled=true;status.textContent="Approved post image download ho rahi hai…";
+ const inlinePreview=el("auto-reel-preview-"+Number(draft.id));
+ if(inlinePreview){inlinePreview.style.display="block";const label=inlinePreview.querySelector(".auto-reel-preview-status");if(label)label.textContent="Preparing your 9:16 Reel locally. Keep this tab open…";}
  try{
   status.textContent="Instagram ke liye 5 targeted hashtags optimize ho rahe hain…";
   try{const optimized=await api("/api/ai/drafts/"+Number(draft.id)+"/hashtags/refresh","POST",{});if(optimized?.hashtags)draft.hashtags=optimized.hashtags;}catch(tagError){console.warn("4FU hashtag optimization skipped:",tagError);}
