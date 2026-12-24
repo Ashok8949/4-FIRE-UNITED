@@ -757,7 +757,6 @@
                 <li><a href="team.html">Team</a></li>
 
                 <li><a href="tournaments.html">Tournaments</a></li>
-                <li><a href="index.html#fourfu-live-newsroom">Newsroom</a></li>
 
                 <li><a href="gallery.html">Gallery</a></li>
 
@@ -1229,46 +1228,6 @@
 
     </section>
 
-    <!-- 4FU LIVE NEWSROOM -->
-    <section id="fourfu-live-newsroom" style="padding:76px 6%;background:linear-gradient(135deg,#090b12,#15101b 58%,#0b1018);color:#fff;">
-      <div style="max-width:1240px;margin:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:28px;">
-          <div>
-            <span style="color:#ff762b;font-weight:800;letter-spacing:3px;font-size:12px;">4FU · INTELLIGENCE DESK</span>
-            <h2 style="font-size:clamp(30px,5vw,48px);margin:8px 0;">LIVE <span style="color:#ff762b;">NEWSROOM</span></h2>
-            <p style="color:#aeb5c2;margin:0;">Free Fire esports, official updates and tournament reports — verified before they appear.</p>
-          </div>
-          <div style="color:#ff9a55;font-size:12px;font-weight:800;letter-spacing:1.5px;">● AUTOMATIC DISCOVERY</div>
-        </div>
-        <p id="fourfu-live-news-state" style="color:#aeb5c2;margin:0 0 18px;">Connecting to verified 4FU news feed…</p>
-        <div id="fourfu-live-news-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;"></div>
-      </div>
-    </section>
-    <style>
-      #fourfu-live-newsroom{overflow:hidden}
-      #fourfu-live-news-grid{display:flex!important;position:relative;align-items:center;justify-content:center;min-height:390px;perspective:1300px;transform-style:preserve-3d;touch-action:pan-y}
-      #fourfu-live-newsroom{overflow:hidden;position:relative}
-#fourfu-live-news-grid{display:block!important;position:relative;height:520px;min-height:520px;perspective:1800px;perspective-origin:50% 48%;overflow:visible;touch-action:pan-y;user-select:none}
-.fourfu-news-ring{position:absolute;inset:0;transform-style:preserve-3d;transition:rotate 1.35s cubic-bezier(.18,.72,.18,1);will-change:rotate}
-.fourfu-live-news-card{position:absolute;left:50%;top:50%;width:320px;min-height:285px;box-sizing:border-box;padding:25px;display:flex;flex-direction:column;border:1px solid rgba(255,139,62,.38);border-radius:26px;background:radial-gradient(ellipse at 50% 0%,rgba(255,111,32,.2),transparent 55%),linear-gradient(145deg,#202431,#0a0d15 75%);box-shadow:0 28px 65px rgba(0,0,0,.58),inset 0 1px rgba(255,255,255,.12);backface-visibility:visible;transform:translate(-50%,-50%) rotateY(var(--angle)) translateZ(var(--radius));overflow:hidden;opacity:.94}
-.fourfu-live-news-card:before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(125deg,rgba(255,255,255,.09),transparent 38%);pointer-events:none}
-.fourfu-live-news-card.is-front{border-color:#ff8b42;box-shadow:0 28px 70px rgba(0,0,0,.62),0 0 35px rgba(255,111,32,.18),inset 0 1px rgba(255,255,255,.16)}
-.fourfu-live-news-meta,.fourfu-live-news-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;position:relative}
-.fourfu-live-news-meta{color:#ff9a55;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
-.fourfu-live-news-card h3{position:relative;font-size:20px;line-height:1.35;margin:22px 0 12px;color:#fff}
-.fourfu-live-news-card p{position:relative;color:#b7bdc8;font-size:13px;line-height:1.7;margin:0 0 22px}
-.fourfu-live-news-footer{margin-top:auto;border-top:1px solid rgba(255,255,255,.1);padding-top:15px}
-.fourfu-live-news-footer small{color:#929baa;font-size:11px}
-.fourfu-live-news-footer a{color:#ff9a55;text-decoration:none;font-size:11px;font-weight:800;white-space:nowrap}
-.fourfu-live-news-footer a:hover{color:#fff}
-.fourfu-news-controls{display:flex;justify-content:center;align-items:center;gap:20px;margin:0 auto 4px}
-.fourfu-news-controls button{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,135,55,.55);background:linear-gradient(145deg,#24202a,#0c1019);color:#ff9a55;font-size:18px;cursor:pointer;box-shadow:0 8px 22px #0008;transition:transform .25s,background .25s,color .25s}
-.fourfu-news-controls button:hover{transform:scale(1.1);background:#ff762b;color:#10131b}
-.fourfu-news-count{color:#aeb5c2;font-size:12px;letter-spacing:2px;font-weight:800;min-width:65px;text-align:center}
-@media(max-width:650px){#fourfu-live-news-grid{height:440px;min-height:440px;perspective:1300px}.fourfu-live-news-card{width:260px;min-height:280px;padding:20px}}
-@media(prefers-reduced-motion:reduce){.fourfu-news-ring,.fourfu-news-controls button{transition:none!important}}
-    </style>
-
     <!--=========================================
                 FOOTER
 ==========================================-->
@@ -1317,6 +1276,12 @@
 
             <a href="contact.html">Contact</a>
 
+        </div>
+
+        <div class="footer-links legal-footer-links" aria-label="Legal information">
+            <a href="privacy-policy.html">Privacy Policy</a>
+            <a href="terms-of-service.html">Terms of Service</a>
+            <a href="data-deletion.html">Data Deletion</a>
         </div>
 
         <p class="copyright">
@@ -1480,7 +1445,6 @@
     <script defer src="js/home.js"></script>
     <script defer src="js/home-clips.js"></script>
     <script defer src="js/home-gallery.js"></script>
-    <script defer src="js/live-newsroom.js?v=1"></script>
 
 
 

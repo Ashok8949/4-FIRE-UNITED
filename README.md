@@ -429,17 +429,27 @@ settings
 
 # 📂 Project Structure
 
+The repository keeps the existing website paths at the root because Firebase Hosting currently serves `.`. Cloud Worker and Firebase Functions code are isolated in their own directories. See [Repository Structure & Development Guide](docs/REPOSITORY_STRUCTURE.md) for the canonical directory map, ownership rules, local checks and deployment boundaries.
+
 ```text
-4FU
-│
-├── admin/
-├── CSS/
-├── js/
-├── images/
-├── players/
-├── data/
-└── index.html
+4-FIRE-UNITED/
+├── index.html, *.html       # Public website pages (existing URLs preserved)
+├── admin/                   # Admin CMS and automation dashboard UI
+├── CSS/, js/, images/       # Website styles, browser scripts and assets
+├── players/, data/, audio/  # Website/player content and static data
+├── 4fu-automation-worker/   # Cloudflare automation Worker, D1 migrations and tests
+├── 4fu-freefire-backend/    # Separate Free Fire backend Worker
+├── firebase-functions/     # Firebase Functions codebase (codebase: functions)
+├── functions/               # Legacy/default Firebase Functions codebase
+├── android-console-api/     # Android publishing/API utilities
+├── app/                     # Android app assets/build outputs
+├── docs/                    # Architecture, audits and operations docs
+├── .github/workflows/       # CI checks
+├── firebase.json            # Hosting + Functions configuration
+└── package.json             # Root project metadata
 ```
+
+**Important:** Do not move the root website files or change Firebase Hosting's `public: "."` setting as part of cleanup without a separate URL/deployment migration. The two Firebase Functions codebases and the two Cloudflare Workers are separate deployable services.
 
 ---
 

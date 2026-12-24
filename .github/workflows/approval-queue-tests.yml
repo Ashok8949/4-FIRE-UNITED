@@ -1,0 +1,61 @@
+name: 4FU validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "4fu-automation-worker/**"
+      - "firebase-functions/**"
+      - "firebase.json"
+      - "admin/**"
+      - ".github/workflows/**"
+  push:
+    branches:
+      - main
+      - integration/4fu-unified-2026-12-24
+    paths:
+      - "4fu-automation-worker/**"
+      - "firebase-functions/**"
+      - "firebase.json"
+      - "admin/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    name: Cloudflare Worker regression tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 4fu-automation-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run all Worker tests
+        run: node --test tests/*.test.mjs
+      - name: Check Worker syntax
+        run: node --check src/index.js
+
+  firebase-functions:
+    name: Firebase Functions tests and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: firebase-functions/package-lock.json
+      - name: Install dependencies
+        run: npm ci --prefix firebase-functions
+      - name: Check Functions syntax
+        run: node --check firebase-functions/index.js
+      - name: Run Functions regression tests
+        run: node --test firebase-functions/tests/*.test.cjs
+      - name: Run deployment lint
+        run: npm --prefix firebase-functions run lint

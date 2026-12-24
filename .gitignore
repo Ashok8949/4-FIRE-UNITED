@@ -69,5 +69,23 @@ node_modules/
 .dataconnect
 android-console-api/client_secret.json
 android-console-api/oauth_token.json
-android-console-api/client_secret.json
-android-console-api/oauth_token.json
+
+# Local environment and credentials
+.env*
+!.env.example
+.dev.vars*
+!.dev.vars.example
+*.pem
+*.key
+secrets/
+credentials/
+
+# Cloudflare Wrangler local state
+.wrangler/
+
+# Build and test outputs
+dist/
+.tmp/
+.temp/
+playwright-report/
+test-results/
