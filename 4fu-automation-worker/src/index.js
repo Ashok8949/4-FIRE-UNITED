@@ -3182,6 +3182,21 @@ button:disabled{opacity:.55;cursor:wait}
   main{margin-left:218px;padding:0 8px}
   .workspace-nav{width:184px!important;left:10px!important}
 }
+
+/* 4FU approval-first command center */
+.command-header{position:sticky;top:0;z-index:80;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:16px 24px;background:rgba(10,13,22,.95);border-bottom:1px solid #2c3447;backdrop-filter:blur(18px)}
+.header-auth{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}.header-auth input{width:220px;min-width:160px;flex:0 1 220px}.header-auth #message{font-size:10px;color:#8ed7aa;min-width:190px}.env-badge{font-size:10px;font-weight:900;letter-spacing:1px;padding:9px 11px;border:1px solid #44516a;border-radius:9px;color:#aebbd0}
+.workspace-nav .nav-group-label{color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1.5px;padding:8px 10px}.workspace-nav button.active{background:linear-gradient(120deg,#ff7138,#ff9b5e);color:#160d09}
+.studio-hero{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:23px;margin-bottom:18px;border:1px solid #3c3b4e;border-radius:18px;background:radial-gradient(circle at 90% 10%,#ff713822,transparent 34%),linear-gradient(125deg,#171d2c,#111622)}.studio-hero h2{font-size:clamp(23px,3vw,34px);margin:4px 0 8px}.studio-hero p{max-width:760px;line-height:1.65}
+.studio-live-badge{white-space:nowrap;border:1px solid #25674c;background:#10291f;color:#9ce8c7;border-radius:30px;padding:10px 13px;font-size:10px;font-weight:900;letter-spacing:1px}.studio-live-badge i{display:inline-block;width:7px;height:7px;background:#4de39a;border-radius:50%;margin-right:7px;box-shadow:0 0 12px #4de39a;animation:fuPulse 1.8s infinite}
+.workspace-message{padding:12px 14px;margin:12px 0 18px;background:#101a28;border:1px solid #303e54;border-radius:11px;color:#aebbd0;font-size:12px}
+.ops-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.ops-card{padding:16px;border:1px solid #2b374b;border-radius:14px;background:linear-gradient(145deg,#151e2d,#0e1521);transition:transform .2s,border-color .2s}.ops-card:hover{transform:translateY(-3px);border-color:#ff8755}.ops-card small{display:block;color:#8e9cb1;font-size:10px;letter-spacing:1px;font-weight:800}.ops-card strong{display:block;font-size:clamp(22px,3vw,30px);margin:8px 0;color:#f4f7fb}.ops-card span{display:block;color:#91a0b5;font-size:11px;line-height:1.5}
+.ops-safety{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.ops-safety>div{padding:14px;border:1px solid #2b374b;border-radius:12px;background:#101723}.ops-safety b,.ops-safety span{display:block}.ops-safety b{font-size:11px;color:#dce5f2;margin-bottom:6px}.ops-safety span{font-size:11px;color:#9eacc0;line-height:1.5}
+.ops-section{padding:18px;border:1px solid #2b374b;border-radius:15px;background:#101723}.ops-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.ops-section-head h3{margin:0 0 4px}.ops-activity{display:grid;gap:8px}.ops-event{padding:12px 14px;border:1px solid #263247;border-left:3px solid #ff8755;border-radius:10px;background:#0b111b}.ops-event strong{display:block;font-size:11px;color:#e7edf7}.ops-event span{display:block;color:#9ba8bc;font-size:11px;margin-top:4px;line-height:1.5}.ops-footnote{font-size:11px;color:#8290a5;margin-top:14px;line-height:1.6}
+@keyframes fuPulse{50%{opacity:.45;box-shadow:0 0 3px #4de39a}}
+@media(max-width:900px){.ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-safety{grid-template-columns:1fr}}
+@media(max-width:650px){.command-header{padding:14px}.header-auth{width:100%;justify-content:flex-start}.header-auth input{flex:1}.studio-hero{align-items:flex-start;flex-direction:column}.ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.studio-live-badge i,.ops-card{animation:none;transition:none}}
 </style>
 </head>
 <body>
@@ -3336,7 +3351,7 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 </main>
 <script>
-let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[];
+let key="",authenticated=false,items=[],drafts=[],scheduledPosts=[],activityLog=[],studioRefreshTimer=null;
 const el=id=>document.getElementById(id);
 function openReelEditor(){
  switchPanel("reelEditorPanel");
@@ -3346,7 +3361,8 @@ function switchPanel(id,button){
  document.querySelectorAll(".workspace-panel").forEach(panel=>panel.classList.toggle("active",panel.id===id));
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
- if(id==="studioPanel"&&authenticated)loadDrafts();
+ if(id==="studioPanel"&&authenticated){loadDrafts();loadStudioOperations();}
+ if(id==="opsPanel"&&authenticated)loadStudioOperations();
  if(id==="reelEditorPanel"&&authenticated){loadReelRenders();loadApprovedReelDrafts();}
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
@@ -3362,25 +3378,16 @@ async function api(path,method="GET",body){
 async function connect(){
  const token=el("token").value.trim();if(!token){el("message").textContent="Admin token required.";return}
  el("message").textContent="Creating secure admin session…";
- try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="Secure session active · Token is not stored in browser storage.";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");if(requestedPanel&&document.getElementById(requestedPanel))switchPanel(requestedPanel)}catch(error){el("message").textContent="Login failed: "+error.message}
+ try{const response=await fetch("/api/admin/session",{method:"POST",credentials:"same-origin",headers:{"Authorization":"Bearer "+token}});const data=await response.json().catch(()=>({error:"Invalid server response"}));if(!response.ok)throw Error(data.error||"Admin login failed");key="";authenticated=true;el("token").value="";el("token").placeholder="Secure session active";el("message").textContent="SECURE SESSION ACTIVE · TOKEN NOT STORED";await load();const requestedPanel=new URLSearchParams(location.search).get("panel");switchPanel(requestedPanel&&document.getElementById(requestedPanel)?requestedPanel:"studioPanel");if(!studioRefreshTimer)studioRefreshTimer=setInterval(()=>{if(authenticated)loadStudioOperations()},20000)}catch(error){el("message").textContent="Login failed: "+error.message}
 }
 async function logoutAdmin(){try{await fetch("/api/admin/session",{method:"DELETE",credentials:"same-origin"})}catch{}authenticated=false;key="";location.reload()}
 async function load(){
  if(!authenticated)return;
- el("message").textContent="Loading approvals...";
+ el("message").textContent="SYNCING LIVE WORKSPACE…";
  try{
- const d=await api("/api/approvals");items=d.approvals||[];
- el("total").textContent=items.length;
- el("pending").textContent=items.filter(x=>x.status==="pending").length;
- el("approved").textContent=items.filter(x=>x.status==="approved").length;
- el("rejected").textContent=items.filter(x=>x.status==="rejected").length;
- el("message").textContent="Connected · "+new Date().toLocaleTimeString();
- render();
-  await loadDrafts();
-  await loadScheduledPosts();
-  await refreshDashboard();
-  await loadReports();
- }catch(e){el("message").textContent="Error: "+e.message}
+  await Promise.all([loadDrafts(),loadStudioOperations()]);
+  el("message").textContent="LIVE SESSION · SYNCED "+new Date().toLocaleTimeString();
+ }catch(e){el("message").textContent="WORKSPACE SYNC ERROR · "+e.message}
 }
 function render(){
  const q=el("search").value.toLowerCase(),f=el("filter").value;
@@ -3589,6 +3596,28 @@ async function loadDrafts(){
 
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
+async function loadStudioOperations(){
+ if(!authenticated)return;
+ const host=el("opsActivity");
+ const put=(id,value)=>{const node=el(id);if(node)node.textContent=String(value??"—")};
+ try{
+  const [sr,ar,qr,mr]=await Promise.all([api("/api/status"),api("/api/activity?limit=12"),api("/api/scheduled-posts"),api("/api/meta/status").catch(()=>({}))]);
+  const d=sr.status||{},posts=qr.scheduledPosts||[],p=mr.publishing||{};
+  put("opsWorker","ONLINE");put("opsWorkerDetail","Authenticated · Preview Worker responding");put("opsDatabase",d.database||"CONNECTED");
+  put("opsDiscovered",Number(d.discoveredItems||0).toLocaleString());put("opsPending",Number(d.pendingApprovals||0).toLocaleString());put("opsDrafts",Number(d.aiDrafts||0).toLocaleString());
+  put("opsScheduled",Number(d.scheduledPosts||0).toLocaleString());put("opsQueueDetail",posts.length+" queue records loaded");put("opsPublished",Number(d.publishedPosts||0).toLocaleString());put("opsFailed",Number(d.failedPosts||0).toLocaleString());
+  put("opsInstagram","Live publishing: "+(p.livePublishingEnabled?"ON":"OFF")+(p.ready?" · configured":" · protected / not ready"));
+  put("opsTelegram","Live Telegram send: "+(p.telegramLiveSendEnabled?"ON":"OFF"));
+  const run=d.lastRun||{};put("opsLastRun",run.status?String(run.job_name||"Pipeline")+" · "+String(run.status).toUpperCase()+" · "+String(run.finished_at||run.started_at||""):"No automation run recorded yet.");
+  put("livePublishingPill","● INSTAGRAM LIVE "+(p.livePublishingEnabled?"ON":"OFF"));
+  const rows=ar.activity||[];
+  host.innerHTML=rows.length?rows.map(x=>'<article class="ops-event"><strong>'+esc(String(x.event_type||"activity").replaceAll("."," · ").replaceAll("_"," ").toUpperCase())+'</strong><span>'+esc(x.message||"")+" · "+esc(fmtTime(x.created_at))+'</span></article>').join(""):'<div class="empty">No activity has been recorded yet.</div>';
+ }catch(e){
+  put("opsWorker","OFFLINE");put("opsWorkerDetail",e.message);
+  if(host)host.innerHTML='<div class="empty">Live telemetry unavailable · '+esc(e.message)+'</div>';
+ }
+}
+
 async function loadDraftsAfterReelConversion(){
  const result=await api("/api/ai/drafts");
  drafts=result.drafts||[];
