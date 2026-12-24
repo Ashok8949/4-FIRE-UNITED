@@ -17,13 +17,17 @@ test("manual schedule endpoint uses an atomic ignore-on-conflict insert", () => 
   assert.ok(worker.includes("schedule_insert_conflict_without_existing_row"));
 });
 
-test("source approval queues only after the local Reel is uploaded to Meta", () => {
+test("source approval never schedules an unauthorized Reel and keeps the branded feed fallback", () => {
   const decisionStart = worker.indexOf("const approvalDecision =");
   const decisionEnd = worker.indexOf('if (request.method === "POST" && url.pathname === "/api/news/verify/batch")', decisionStart);
   const block = worker.slice(decisionStart, decisionEnd);
-  assert.ok(block.includes('status: "awaiting_local_reel_render", requiresBrowserRender: true'));
-  assert.ok(!block.includes("INSERT OR IGNORE INTO scheduled_posts"));
+  assert.ok(block.includes('const format = chooseInstagramContentFormat("", {})'));
+  assert.ok(block.includes('if (format === "REEL")'));
+  assert.ok(block.includes('reason: "authorized_direct_video_asset_required"'));
+  assert.ok(block.includes('contentFormat: "POST"'));
+  assert.ok(block.includes("INSERT OR IGNORE INTO scheduled_posts"));
   assert.ok(worker.includes('stage: "meta_resumable_uploaded", creationId, mediaType: "REELS"'));
+  assert.ok(worker.includes("only an authorized direct video asset may become a Reel"));
 });
 
 test("unsupported platforms stay draft-only instead of entering an unhandled scheduler queue", () => {
