@@ -5901,6 +5901,19 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
 
   async scheduled(controller, env, ctx) {
     const task = (async () => {
+      // Persist an immediate heartbeat before any database recovery or Meta
+      // work. This makes a cron invocation visible even if a later step stalls.
+      const cron = controller.cron || null;
+      const scheduledTime = controller.scheduledTime || null;
+      try {
+        await writeLog(env, "platform.instagram.scheduler_check", "Scheduler invocation started; Instagram due-post check is running.", {
+          cron, scheduledTime, checkedAt: new Date().toISOString(),
+          mode: "running", phase: "started",
+          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true"
+        });
+      } catch (error) {
+        console.error("4FU scheduler start heartbeat failed:", String(error?.message || error).slice(0, 200));
+      }
       // Run the time-sensitive publishing check first. The news pipeline can
       // take longer, so it must never delay a post that is already due.
       try {
