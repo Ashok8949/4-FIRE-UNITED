@@ -16,6 +16,10 @@ test("one source approval reuses an existing Instagram draft and completes its a
   assert.ok(route.includes("let draftId = existingDraft ? Number(existingDraft.id) : null"), "existing Instagram draft is reused");
   assert.match(route, /UPDATE ai_content_drafts SET status = 'approved'/);
   assert.match(route, /existingDraft \? "existing_draft_auto_approved" : "generated_and_auto_approved"/);
+  assert.match(route, /if \(!verification\?\.assessed_at\)/, "approval automatically runs AI verification when missing");
+  assert.match(route, /const allowHumanReviewed = recommendation === "human_review"/, "explicit human approval completes human-review recommendations");
+  assert.match(route, /recommendation === "reject"/, "AI-rejected or stale items remain blocked");
+  assert.match(route, /allowHumanReviewed \}/, "draft generation receives the explicit human-review override");
   assert.match(route, /nextApprovalRequired: false/);
 });
 
