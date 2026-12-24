@@ -1,0 +1,9 @@
+{
+  "name": "4fu-automation-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cf-wasm/photon": "0.4.2",
+    "@cf-wasm/resvg": "0.5.1"
+  }
+}
