@@ -145,5 +145,18 @@
         ]
       }
     }
+  },
+  "previews": {
+    "vars": {
+      "TELEGRAM_CHAT_IDS": "6176431029",
+      "TELEGRAM_ENABLED": "false",
+      "TELEGRAM_LIVE_SEND": "false",
+      "INSTAGRAM_AUTO_PUBLISH_ENABLED": "false",
+      "INSTAGRAM_LIVE_PUBLISH": "false",
+      "PREVIEW_CRON_TEST_ENABLED": "true",
+      "PREVIEW_CRON_LOCK_ENABLED": "true",
+      "PUBLIC_WORKER_URL": "https://4fu-preview-automation-worker.4fu-freefire.workers.dev",
+      "META_REDIRECT_URI": "https://4fu-preview-automation-worker.4fu-freefire.workers.dev/auth/meta/callback"
+    }
   }
 }
