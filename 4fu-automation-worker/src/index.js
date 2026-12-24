@@ -3389,6 +3389,15 @@ function switchPanel(id,button){
  if(id==="websiteIntelPanel"&&authenticated)loadWebsiteIntel();
  if(id==="newsPanel")window.scrollTo({top:0,behavior:"smooth"});
 }
+// Fallback navigation binding: keeps workspace tabs functional even when
+// browser inline-handler execution is restricted by an embedded admin shell.
+document.addEventListener("click",function(event){
+ const tab=event.target.closest(".workspace-nav button[data-panel]");
+ if(!tab)return;
+ event.preventDefault();
+ switchPanel(tab.dataset.panel,tab);
+},true);
+
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path,method="GET",body){
  const headers={"Content-Type":"application/json"};if(key)headers.Authorization="Bearer "+key;
