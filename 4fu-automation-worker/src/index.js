@@ -3213,6 +3213,17 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
   <div class="reel-lab-head"><div><div class="section-kicker">4FU · QUICK REEL MAKER</div><h2>Make a professional Reel</h2><p class="muted">Bas apne Free Fire gameplay clips select karo. 4FU unhe vertical Reel mein join karega, cinematic colour grade aur music add karega. Video isi PC par render hoga; kuch publish nahi hoga.</p></div><span class="reel-format-badge">9:16 · 1080 × 1920</span></div>
+  <div class="card" style="padding:18px;margin-top:14px;border-color:rgba(255,138,50,.4)">
+   <div class="section-kicker">AUTO REEL · APPROVED NEWS</div>
+   <h3 style="margin:8px 0">Approved post se Reel banao</h3>
+   <p class="muted">AI Studio ke approved draft aur uski generated 4FU image se 12-second vertical Reel. Original soundtrack + slow cinematic motion. Koi paid API nahi; render isi browser/PC par hoga.</p>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <select id="approvedReelDraftSelect" style="flex:1;min-width:220px;padding:12px;border-radius:8px;border:1px solid #34394b;background:#101522;color:#fff"><option value="">Load approved drafts…</option></select>
+    <button class="secondary" type="button" onclick="loadApprovedReelDrafts()">↻ LOAD DRAFTS</button>
+   </div>
+   <button class="primary" id="approvedDraftReelButton" type="button" onclick="renderApprovedDraftReel()" style="margin-top:14px">⚡ CREATE REEL FROM APPROVED POST</button>
+   <div id="approvedDraftReelStatus" class="muted" style="margin-top:10px">Select an approved draft with a generated media image.</div>
+  </div>
   <div class="card" style="padding:18px;margin-top:14px">
    <div class="section-kicker">STEP 1 · REEL NAME</div>
    <input id="reelTitle" maxlength="90" value="4FU HIGHLIGHTS" placeholder="e.g. ASHOK 1V4 CLUTCH" style="width:100%;margin:8px 0 16px">
@@ -3765,6 +3776,79 @@ async function getReelClipDuration(file){
   video.src=url;
   video.load();
  });
+}
+async function loadApprovedReelDrafts(){
+ const select=el("approvedReelDraftSelect"),status=el("approvedDraftReelStatus");
+ if(!authenticated){status.textContent="Pehle Command Center mein admin login karo.";return}
+ status.textContent="Approved drafts load ho rahe hain…";
+ try{
+  const result=await api("/api/ai/drafts"),rows=(result.drafts||[]).filter(d=>d.status==="approved"&&d.media_url);
+  select.innerHTML='<option value="">Choose approved post…</option>'+rows.map(d=>'<option value="'+Number(d.id)+'">'+esc((d.title||"Untitled").slice(0,85))+' · #'+Number(d.id)+'</option>').join("");
+  window.approvedReelDrafts=rows;
+  status.textContent=rows.length+" approved drafts with generated image available. Rendering stays on this PC.";
+ }catch(error){status.textContent="Draft load error: "+error.message}
+}
+async function renderApprovedDraftReel(){
+ const button=el("approvedDraftReelButton"),status=el("approvedDraftReelStatus"),id=Number(el("approvedReelDraftSelect").value);
+ const draft=(window.approvedReelDrafts||[]).find(x=>Number(x.id)===id);
+ if(!draft){status.textContent="Pehle ek approved draft select karo.";return}
+ button.disabled=true;status.textContent="Approved post image download ho rahi hai…";
+ try{
+  const response=await fetch(draft.media_url,{mode:"cors",credentials:"omit"});
+  if(!response.ok)throw new Error("Generated image could not be fetched ("+response.status+"). Check media URL access.");
+  const imageBlob=await response.blob();
+  if(!imageBlob.type.startsWith("image/"))throw new Error("Draft media URL image nahi de raha.");
+  if(imageBlob.size>25*1024*1024)throw new Error("Image 25 MB se badi hai.");
+  status.textContent="Original 4FU soundtrack aur cinematic title card ban raha hai…";
+  const music=await createOriginalReelMusic();
+  const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1920;
+  const ctx=canvas.getContext("2d");
+  const grad=ctx.createLinearGradient(0,0,0,1920);grad.addColorStop(0,"rgba(0,0,0,.62)");grad.addColorStop(.38,"rgba(0,0,0,0)");grad.addColorStop(.65,"rgba(0,0,0,0)");grad.addColorStop(1,"rgba(0,0,0,.88)");
+  ctx.fillStyle=grad;ctx.fillRect(0,0,1080,1920);
+  ctx.fillStyle="#ff8128";ctx.fillRect(70,92,12,90);
+  ctx.font="900 46px Arial";ctx.fillStyle="#fff";ctx.fillText("4 FIRE UNITED",108,145);
+  ctx.font="800 22px Arial";ctx.fillStyle="#ff9a4b";ctx.fillText("NEWS · COMMUNITY · ESPORTS",108,190);
+  const title=String(draft.title||"4FU UPDATE").replace(/\s+/g," ").slice(0,88);
+  ctx.shadowColor="#000";ctx.shadowBlur=20;ctx.font="900 72px Arial";ctx.fillStyle="#fff";
+  const words=title.split(" ");let lines=[],line="";
+  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>900&&line){lines.push(line);line=word}else line=test}
+  if(line)lines.push(line);lines=lines.slice(0,3);
+  let y=1540-(lines.length-1)*82;for(const row of lines){ctx.fillText(row,76,y);y+=86}
+  ctx.shadowBlur=0;ctx.fillStyle="#ff8a32";ctx.fillRect(76,1790,210,8);
+  ctx.font="700 25px Arial";ctx.fillStyle="#eee";ctx.fillText("FOLLOW @4FIREUNITED",76,1850);
+  const overlayBlob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  if(!overlayBlob)throw new Error("Could not create Reel title overlay.");
+  const toBytes=async blob=>new Uint8Array(await blob.arrayBuffer());
+  if(!freeReelFfmpeg||!freeReelFfmpeg.loaded){
+   status.textContent="Free FFmpeg engine load ho raha hai (~32 MB, first run only)…";
+   const mod=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js");
+   const {FFmpeg}=mod;freeReelFfmpeg=new FFmpeg();
+   freeReelFfmpeg.on("progress",event=>{const pct=Math.max(0,Math.min(99,Math.round((event.progress||0)*100)));el("reelRenderProgress").style.display="block";el("reelRenderProgress").value=pct;status.textContent="Local Reel render… "+pct+"%";});
+   const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+   const asset=async(url,type)=>{const r=await fetch(url,{mode:"cors",cache:"force-cache"});if(!r.ok)throw new Error("FFmpeg download failed: "+r.status);return URL.createObjectURL(new Blob([await r.arrayBuffer()],{type}))};
+   const [coreURL,wasmURL]=await Promise.all([asset(coreBase+"/ffmpeg-core.js","text/javascript"),asset(coreBase+"/ffmpeg-core.wasm","application/wasm")]);
+   try{await freeReelFfmpeg.load({coreURL,wasmURL,classWorkerURL:location.origin+"/__ffmpeg/worker.js"})}
+   catch(error){URL.revokeObjectURL(coreURL);URL.revokeObjectURL(wasmURL);throw error}
+  }
+  const ff=freeReelFfmpeg;
+  await ff.writeFile("approved-news-image",await toBytes(imageBlob));
+  await ff.writeFile("approved-news-overlay.png",await toBytes(overlayBlob));
+  await ff.writeFile("approved-news-music.wav",await toBytes(music));
+  const output="4FU-APPROVED-NEWS-REEL.mp4";
+  status.textContent="Cinematic 9:16 video render ho raha hai… tab open rakho.";
+  const args=["-y","-loop","1","-framerate","24","-i","approved-news-image","-i","approved-news-overlay.png","-i","approved-news-music.wav",
+   "-filter_complex","[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0007,1.12)':d=288:s=1080x1920:fps=24,eq=contrast=1.10:saturation=1.18,format=yuv420p[bg];[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.5[v]",
+   "-map","[v]","-map","2:a","-t","12","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-r","24","-c:a","aac","-b:a","160k","-movflags","+faststart",output];
+  const code=await ff.exec(args);if(code!==0)throw new Error("FFmpeg render failed (code "+code+").");
+  const data=await ff.readFile(output);if(!data?.length)throw new Error("MP4 export empty hai.");
+  const blob=new Blob([data.buffer],{type:"video/mp4"});
+  if(freeReelOutputUrl)URL.revokeObjectURL(freeReelOutputUrl);
+  freeReelOutputUrl=URL.createObjectURL(blob);
+  const download=el("reelDownloadLink");download.href=freeReelOutputUrl;download.download=output;download.style.display="inline-flex";
+  const preview=el("reelPreview");preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();
+  el("reelRenderProgress").value=100;status.textContent="Reel ready ✓ 12 sec · 9:16 · 1080×1920 · generated 4FU music · locally rendered. Download link neeche hai; publish nahi hua.";
+ }catch(error){status.textContent="Reel creation failed: "+String(error?.message||error).slice(0,240)}
+ finally{button.disabled=false}
 }
 async function renderFreeLocalReel(){
  const button=el("queueReelButton"),files=Array.from(el("reelClipFiles").files||[]);let music=el("reelMusicFile").files?.[0];const title=(el("reelTitle").value.trim()||"4FU HIGHLIGHTS").slice(0,90);
