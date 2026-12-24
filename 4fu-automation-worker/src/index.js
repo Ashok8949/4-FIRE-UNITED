@@ -3185,31 +3185,14 @@ button:disabled{opacity:.55;cursor:wait}
 </style>
 </head>
 <body>
-<header><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · ADMIN COMMAND CENTER</div></div><div class="badge">PREVIEW ENVIRONMENT</div></header>
+<header class="command-header"><div><div class="logo">4<span>FU</span> UNITED</div><div class="sub">NEWSROOM · APPROVAL COMMAND CENTER</div></div><div class="header-auth"><span class="env-badge">PREVIEW · SAFE MODE</span><input id="token" type="password" autocomplete="current-password" placeholder="Worker admin token" aria-label="Worker admin token"><button class="primary" type="button" onclick="connect()">CONNECT</button><span id="message" role="status" aria-live="polite">Secure admin session required.</span></div></header>
 <main>
-<nav class="workspace-nav" aria-label="Dashboard sections" style="position:fixed;top:94px;left:14px;bottom:16px;width:198px;z-index:60;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;">
- <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">4FU ADMIN PAGES</div>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/dashboard.html'">⌂ DASHBOARD</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/players.html'">♟ PLAYERS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/tournaments.html'">🏆 TOURNAMENTS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/gallery.html'">▧ GALLERY</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/clips.html'">▶ CLIPS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/announcements.html'">✉ ANNOUNCEMENTS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/messages.html'">✉ MESSAGES</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/applications.html'">☷ APPLICATIONS</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/automation.html'">⚙ AUTOMATION</button>
- <button type="button" onclick="location.href='https://fire-united.web.app/admin/settings.html'">⚙ SETTINGS</button>
- <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">COMMAND CENTER</div>
- <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
- <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
- <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
- <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
- <button type="button" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">02 · AI STUDIO</button>
- <button type="button" class="reel-nav-btn" data-panel="reelEditorPanel" onclick="switchPanel(&quot;reelEditorPanel&quot;,this)">✦ REEL EDITOR</button>
- <button type="button" data-panel="publishingPanel" onclick="switchPanel('publishingPanel',this)">03 · PUBLISHING</button>
- <button type="button" data-panel="reportsPanel" onclick="switchPanel('reportsPanel',this)">04 · REPORTS</button>
- <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● LIVE PUBLISHING STATUS UNKNOWN</span>
- <button type="button" class="secondary" onclick="logoutAdmin()" style="padding:8px 12px">LOG OUT</button>
+<nav class="workspace-nav" aria-label="4FU workspaces">
+ <div class="nav-group-label">WORKSPACE</div>
+ <button type="button" class="active" data-panel="studioPanel" onclick="switchPanel('studioPanel',this)">✓ APPROVAL STUDIO</button>
+ <button type="button" data-panel="opsPanel" onclick="switchPanel('opsPanel',this)">◉ LIVE OPERATIONS</button>
+ <span class="nav-spacer"></span><span class="live-pill" id="livePublishingPill">● CHECKING LIVE STATUS</span>
+ <button type="button" class="secondary" onclick="logoutAdmin()">LOG OUT</button>
 </nav>
 <section id="websiteIntelPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="panel-head"><div><div class="section-kicker">02 / WEBSITE INTELLIGENCE</div><h2>4FU WEBSITE SCANNER</h2><div class="muted">Scans the public 4FU website, identifies real features and creates evidence-based Reel ideas. Login-only or client-rendered content may not be visible to the scanner.</div></div><span class="badge">fire-united.web.app</span></div>
@@ -3228,7 +3211,7 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="playerIntelStatus" class="muted" role="status" aria-live="polite">Enter a UID and select the player region. No post will be published.</div>
  <div id="playerIntelResults" class="cards" style="margin-top:16px"><div class="empty">No player analyzed yet.</div></div>
 </section>
-<section id="overviewPanel" class="panel workspace-panel active" style="margin-top:0">
+<section id="overviewPanel" class="panel workspace-panel" style="margin-top:0">
  <div class="welcome-card"><div><div class="section-kicker">4FU UNITED · ADMIN COMMAND CENTER</div><h1>Welcome back, Admin.</h1><p class="muted">Your newsroom, AI content and Instagram publishing operations — all in one place.</p><div class="welcome-meta" id="welcomeMeta">Secure workspace · Preview environment</div></div><div class="welcome-mark">4FU<span>●</span></div></div>
  <div class="stats overview-stats"><div class="stat"><small>NEWS IN PIPELINE</small><strong id="homeNews">—</strong><span id="homePending" class="stat-note">Pending review</span></div><div class="stat"><small>AI CONTENT DRAFTS</small><strong id="homeDrafts">—</strong><span id="homeDraftPending" class="stat-note">Needs review</span></div><div class="stat"><small>QUEUED POSTS</small><strong id="homeQueued">—</strong><span class="stat-note">Instagram scheduled</span></div><div class="stat"><small>SUCCESSFULLY PUBLISHED</small><strong id="homePublished">—</strong><span class="stat-note">Instagram posts</span></div></div>
  <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">QUICK ACTIONS</div><h2>Workspace shortcuts</h2><div class="quick-actions"><button class="quick-action" onclick="switchPanel('newsPanel')"><b>01</b><span><strong>Review newsroom</strong><small>Verify and approve Free Fire news</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('studioPanel')"><b>02</b><span><strong>Open AI Studio</strong><small>Review captions and branded media</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('publishingPanel')"><b>03</b><span><strong>Publishing queue</strong><small>Schedule and monitor Instagram posts</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('reportsPanel')"><b>04</b><span><strong>View reports</strong><small>Workflow totals and publishing history</small></span><i>↗</i></button></div></div><div class="panel inner-panel"><div class="section-kicker">SYSTEM OVERVIEW</div><h2>Connection status</h2><div id="systemHealth" class="health-list">Waiting for secure login…</div></div></div>
@@ -3237,12 +3220,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="newsPanel" class="workspace-panel">
 <h2>News Approval Dashboard</h2>
 <div class="muted">Review discoveries, verify news and control AI content drafts.</div>
-<div class="toolbar">
-<input id="token" type="password" placeholder="Enter ADMIN_API_TOKEN">
-<button class="primary" onclick="connect()">CONNECT</button>
-<button class="secondary" onclick="load()">↻ REFRESH</button>
-</div>
-<div id="message">Enter your admin token to load approvals.</div>
+<div class="toolbar"><button class="secondary" onclick="load()">↻ REFRESH STATUS</button></div><div id="newsMessageLegacy" class="muted">Legacy newsroom tools are maintained in the background.</div>
 <div class="stats">
 <div class="stat"><small>TOTAL NEWS</small><strong id="total">—</strong></div>
 <div class="stat"><small>PENDING</small><strong id="pending">—</strong></div>
@@ -3290,8 +3268,8 @@ button:disabled{opacity:.55;cursor:wait}
  </section>
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
-<section id="studioPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
- <div class="panel-head"><div><div class="section-kicker">02 / CONTENT WORKSPACE</div><h2>AI Content Studio</h2><div class="muted">Review, edit and approve generated drafts. Approved drafts can be scheduled; due posts follow the Preview live-publishing controls.</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH DRAFTS</button></div>
+<section id="studioPanel" class="panel workspace-panel active approval-workspace" style="margin-top:0;padding:20px">
+ <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · CONTENT APPROVALS</div><h2>Review once. 4FU handles the rest.</h2><p class="muted">Check the source, caption and branded creative. Your routine action is <b>APPROVE &amp; AUTO-QUEUE</b>. Media preparation and scheduling continue automatically; live publishing remains protected by its separate safety switch.</p></div><div class="studio-live-badge"><i></i> LIVE WORKSPACE</div></div><div class="panel-head"><div><h3>Approval inbox</h3><div class="muted">Newest drafts first · live refresh every 20 seconds</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH</button></div>
 
 
  <div class="stats" style="margin-bottom:12px">
@@ -3303,6 +3281,23 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="draftMessage" class="muted" style="margin:10px 0">Connect admin token to load AI drafts.</div>
  <div id="draftCards" class="cards"><div class="empty">No drafts loaded.</div></div>
 
+</section>
+</section>
+<section id="opsPanel" class="panel workspace-panel ops-workspace" style="margin-top:0;padding:20px">
+ <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · LIVE SYSTEM TELEMETRY</div><h2>Automation command view</h2><p class="muted">Live records from the deployed Preview Worker and Cloudflare D1. No simulated progress and no manual run button.</p></div><div class="studio-live-badge"><i></i> AUTO REFRESH · 20 SEC</div></div>
+ <div class="ops-grid">
+  <article class="ops-card"><small>WORKER</small><strong id="opsWorker">CHECKING</strong><span id="opsWorkerDetail">Waiting for live response</span></article>
+  <article class="ops-card"><small>DATABASE</small><strong id="opsDatabase">—</strong><span>Cloudflare D1 · Preview</span></article>
+  <article class="ops-card"><small>NEWS DISCOVERED</small><strong id="opsDiscovered">—</strong><span>Source ingestion total</span></article>
+  <article class="ops-card"><small>NEEDS APPROVAL</small><strong id="opsPending">—</strong><span>Waiting in review inbox</span></article>
+  <article class="ops-card"><small>AI DRAFTS</small><strong id="opsDrafts">—</strong><span>Generated content assets</span></article>
+  <article class="ops-card"><small>SCHEDULED</small><strong id="opsScheduled">—</strong><span id="opsQueueDetail">Posts awaiting delivery</span></article>
+  <article class="ops-card"><small>PUBLISHED</small><strong id="opsPublished">—</strong><span>Confirmed publish records</span></article>
+  <article class="ops-card"><small>FAILED</small><strong id="opsFailed">—</strong><span>Items requiring attention</span></article>
+ </div>
+ <div class="ops-safety"><div><b>Instagram publishing</b><span id="opsInstagram">Checking protected state…</span></div><div><b>Telegram delivery</b><span id="opsTelegram">Checking protected state…</span></div><div><b>Last pipeline run</b><span id="opsLastRun">No run data loaded yet.</span></div></div>
+ <div class="ops-section"><div class="ops-section-head"><div><h3>Live automation activity</h3><p class="muted">Actual Worker events, newest first.</p></div><button class="secondary" onclick="loadStudioOperations()">↻ REFRESH TELEMETRY</button></div><div id="opsActivity" class="ops-activity"><div class="empty">Waiting for authenticated telemetry…</div></div></div>
+ <div class="ops-footnote">Automatic discovery and processing run on the configured Worker schedule. Opening this page only reads status; it does not trigger a pipeline run or publish content.</div>
 </section>
 <section id="reelEditorPanel" class="panel workspace-panel" style="margin-top:0">
  <section id="reelLabPanel" class="panel inner-panel reel-lab" style="margin-top:18px;scroll-margin-top:90px">
