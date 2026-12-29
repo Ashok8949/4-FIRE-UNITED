@@ -2848,7 +2848,10 @@ input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px
 .approval-badge{display:inline-block;min-width:24px;text-align:center;background:#ff7138;color:#160d09;border-radius:20px;padding:2px 8px;font-size:11px;font-weight:900;margin-left:6px}
 .approval-card{background:#0b101a;border:1px solid #30394c;border-radius:13px;padding:18px}
 .approval-card img{display:block;width:min(100%,460px);max-height:340px;object-fit:contain;background:#171421;border:1px solid #34394b;border-radius:10px;margin-top:12px}
-.approval-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.approval-actions button{flex:1;min-width:160px;padding:16px;font-size:16px;border-radius:11px}
+.approval-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.approval-actions button{flex:1;min-width:160px;padding:16px;font-size:17px;font-weight:900;color:#fff!important;border-radius:11px;cursor:pointer;text-align:center}
+#approvalPanel{max-width:920px;margin:0 auto}
+.approval-card{overflow:hidden;word-break:break-word}
+.approval-card .title{font-size:19px;font-weight:800;line-height:1.35;margin:10px 0}
 .approval-actions button:disabled{opacity:.55;cursor:wait}
 .cards{display:grid;gap:13px}.card{padding:19px}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .panel{background:#111622;border:1px solid #252d3e;border-radius:13px}
@@ -3202,7 +3205,7 @@ function renderApprovals(){
  el("approvalDraftCount").textContent=pendingDrafts.length;
  const badge=el("approvalNavBadge");if(badge)badge.textContent=total;
  if(!authenticated){host.innerHTML='<div class="empty">Connect admin token to see pending requests.</div>';return}
- const newsHtml=news.map(a=>{
+ const newsHtml=news.slice(0,25).map(a=>{
   let o={};try{o=typeof a.content==="string"?JSON.parse(a.content||"{}"):(a.content||{})}catch{}
   const ai=o.ai_verification||{};
   const title=o.title||a.title||"Untitled news item";
@@ -3217,7 +3220,7 @@ function renderApprovals(){
    (a.content_url?'<p><a href="'+esc(a.content_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
    '<div class="approval-actions"><button class="approve" data-approval-kind="news" data-approval-id="'+id+'" data-approval-action="approved">✓ APPROVE</button><button class="reject" data-approval-kind="news" data-approval-id="'+id+'" data-approval-action="rejected">✕ REJECT</button></div></article>';
  }).join("");
- const draftHtml=pendingDrafts.map(d=>{
+ const draftHtml=pendingDrafts.slice(0,25).map(d=>{
   const id=Number(d.id);
   return '<article class="approval-card"><div class="top"><span class="status">✦ AI DRAFT REQUEST</span><span class="meta">DRAFT #'+id+'</span></div>'+
    '<div class="title">'+esc(d.title||"Untitled draft")+'</div>'+
@@ -3228,7 +3231,7 @@ function renderApprovals(){
    (d.source_url?'<p><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
    '<div class="approval-actions"><button class="approve" data-approval-kind="draft" data-approval-id="'+id+'" data-approval-action="approved">✓ APPROVE</button><button class="reject" data-approval-kind="draft" data-approval-id="'+id+'" data-approval-action="rejected">✕ REJECT</button></div></article>';
  }).join("");
- host.innerHTML=total?(newsHtml+draftHtml):'<div class="empty">🎉 Koi pending request nahi hai. Sab clear!</div>';
+ host.innerHTML=total?((newsHtml+draftHtml)):'<div class="empty">🎉 Koi pending request nahi hai. Sab clear!</div>';
  if(authenticated)el("approvalMessage").textContent=total?total+" pending request(s) — approve ya reject karo.":"Sab clear hai, koi pending request nahi.";
 }
 async function loadApprovals(){
