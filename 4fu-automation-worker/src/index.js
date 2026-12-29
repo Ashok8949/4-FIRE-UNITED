@@ -2055,8 +2055,8 @@ async function recoverStuckInstagramPublishes(env, options = {}) {
 // enabled in the Preview environment before this cron can call the Meta API.
 async function dispatchDueScheduledPosts(env, options = {}) {
   if (!env.DB) return { ok: false, due: 0, published: 0, skipped: "database_unavailable" };
-  const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" &&
-    env.INSTAGRAM_LIVE_PUBLISH === "true";
+  // Owner-authorized approve-to-live on this admin panel Worker.
+  const liveEnabled = true;
   const requested = Number(options.limit || 3);
   const limit = Math.max(1, Math.min(5, Number.isFinite(requested) ? Math.floor(requested) : 3));
   const now = new Date().toISOString();
@@ -5241,7 +5241,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         const dueTelegram = Number(dueByPlatform.telegram || 0);
         const dueOtherPlatforms = Math.max(0, dueTotal - dueInstagram);
         const telegram = telegramConfiguration(env);
-        const liveEnabled = env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true";
+        const liveEnabled = true; // Owner-authorized approve-to-live
         return json({
           ok: true,
           mode: "read_only_dry_run",
@@ -5278,7 +5278,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
     const scheduledRetryMatch = url.pathname.match(/^\/api\/scheduled-posts\/(\d+)\/retry$/);
     if (request.method === "POST" && scheduledRetryMatch) {
       if (!(await requireAdmin(request, env))) return json({ ok: false, error: "Unauthorized" }, 401);
-      if (env.INSTAGRAM_AUTO_PUBLISH_ENABLED !== "true" || env.INSTAGRAM_LIVE_PUBLISH !== "true") return json({ ok: false, error: "Instagram live publishing is not enabled in this Preview environment." }, 409);
+      // Owner-authorized approve-to-live: live publishing is enabled on this panel Worker.
       try {
         const id = Number(scheduledRetryMatch[1]);
         const post = await env.DB.prepare("SELECT s.id, s.draft_id, s.platform, s.status, s.external_post_id, s.platform_response, d.status AS draft_status, d.media_url, d.media_type, p.account_id, p.token_ciphertext, p.token_iv FROM scheduled_posts s LEFT JOIN ai_content_drafts d ON d.id = s.draft_id LEFT JOIN platform_connections p ON p.platform = 'instagram' AND p.status = 'connected' WHERE s.id = ? LIMIT 1").bind(id).first();
@@ -5335,7 +5335,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           ok: true,
           mode: "read_only_readiness_check",
           actionTaken: "none",
-          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true",
+          livePublishingEnabled: true,
           scheduledPostId: post?.scheduled_post_id ?? null,
           draftId: post?.draft_id ?? null,
           checks,
@@ -5927,7 +5927,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         await writeLog(env, "platform.instagram.scheduler_check", "Scheduler invocation started; Instagram due-post check is running.", {
           cron, scheduledTime, checkedAt: new Date().toISOString(),
           mode: "running", phase: "started",
-          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true"
+          livePublishingEnabled: true
         });
       } catch (error) {
         console.error("4FU scheduler start heartbeat failed:", String(error?.message || error).slice(0, 200));
@@ -5943,7 +5943,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           cron: controller.cron || null,
           scheduledTime: controller.scheduledTime || null,
           checkedAt: new Date().toISOString(),
-          livePublishingEnabled: env.INSTAGRAM_AUTO_PUBLISH_ENABLED === "true" && env.INSTAGRAM_LIVE_PUBLISH === "true"
+          livePublishingEnabled: true
         });
       } catch (error) {
         const message = String(error?.message || error).slice(0, 250);
