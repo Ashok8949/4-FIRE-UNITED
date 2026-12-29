@@ -1,3 +1,4 @@
+// 4FU automation worker — approval session panel build
 import { Resvg } from "@cf-wasm/resvg/workerd";
 import { PhotonImage } from "@cf-wasm/photon/workerd";
 
