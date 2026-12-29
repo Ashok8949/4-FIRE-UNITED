@@ -2844,6 +2844,11 @@ input,select{background:#0b101a;color:white;border:1px solid #30394c;border-radi
 input{flex:1;min-width:180px}button{border:0;border-radius:8px;padding:11px 15px;font-weight:750;cursor:pointer}
 .primary{background:#ff7138;color:#160d09}.secondary{background:#242e40;color:#fff}
 .approve{background:#176b4a;color:white}.reject{background:#842f3c;color:white}.verify{background:#55418e;color:white}
+.approval-badge{display:inline-block;min-width:24px;text-align:center;background:#ff7138;color:#160d09;border-radius:20px;padding:2px 8px;font-size:11px;font-weight:900;margin-left:6px}
+.approval-card{background:#0b101a;border:1px solid #30394c;border-radius:13px;padding:18px}
+.approval-card img{display:block;width:min(100%,460px);max-height:340px;object-fit:contain;background:#171421;border:1px solid #34394b;border-radius:10px;margin-top:12px}
+.approval-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.approval-actions button{flex:1;min-width:160px;padding:16px;font-size:16px;border-radius:11px}
+.approval-actions button:disabled{opacity:.55;cursor:wait}
 .cards{display:grid;gap:13px}.card{padding:19px}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .panel{background:#111622;border:1px solid #252d3e;border-radius:13px}
 .draft-card{background:#0b101a;border:1px solid #30394c;border-radius:11px;padding:16px}
@@ -2946,6 +2951,7 @@ button:disabled{opacity:.55;cursor:wait}
  <button type="button" onclick="location.href='https://fire-united.web.app/admin/settings.html'">⚙ SETTINGS</button>
  <div class="nav-group-label" style="padding:10px 12px 4px;color:#ff9a65;font-size:10px;font-weight:900;letter-spacing:1px">COMMAND CENTER</div>
  <button type="button" class="active" data-panel="overviewPanel" onclick="switchPanel('overviewPanel',this)">00 · OVERVIEW</button>
+ <button type="button" data-panel="approvalPanel" onclick="switchPanel('approvalPanel',this)">✓ APPROVALS<span class="approval-badge" id="approvalNavBadge">0</span></button>
  <button type="button" data-panel="newsPanel" onclick="switchPanel('newsPanel',this)">01 · NEWSROOM</button>
  <button type="button" data-panel="websiteIntelPanel" onclick="switchPanel('websiteIntelPanel',this)">✧ WEBSITE INTEL</button>
  <button type="button" data-panel="playerIntelPanel" onclick="switchPanel('playerIntelPanel',this)">♛ PLAYER INTEL</button>
@@ -2976,8 +2982,19 @@ button:disabled{opacity:.55;cursor:wait}
 <section id="overviewPanel" class="panel workspace-panel active" style="margin-top:0">
  <div class="welcome-card"><div><div class="section-kicker">4FU UNITED · ADMIN COMMAND CENTER</div><h1>Welcome back, Admin.</h1><p class="muted">Your newsroom, AI content and Instagram publishing operations — all in one place.</p><div class="welcome-meta" id="welcomeMeta">Secure workspace · Preview environment</div></div><div class="welcome-mark">4FU<span>●</span></div></div>
  <div class="stats overview-stats"><div class="stat"><small>NEWS IN PIPELINE</small><strong id="homeNews">—</strong><span id="homePending" class="stat-note">Pending review</span></div><div class="stat"><small>AI CONTENT DRAFTS</small><strong id="homeDrafts">—</strong><span id="homeDraftPending" class="stat-note">Needs review</span></div><div class="stat"><small>QUEUED POSTS</small><strong id="homeQueued">—</strong><span class="stat-note">Instagram scheduled</span></div><div class="stat"><small>SUCCESSFULLY PUBLISHED</small><strong id="homePublished">—</strong><span class="stat-note">Instagram posts</span></div></div>
- <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">QUICK ACTIONS</div><h2>Workspace shortcuts</h2><div class="quick-actions"><button class="quick-action" onclick="switchPanel('newsPanel')"><b>01</b><span><strong>Review newsroom</strong><small>Verify and approve Free Fire news</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('studioPanel')"><b>02</b><span><strong>Open AI Studio</strong><small>Review captions and branded media</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('publishingPanel')"><b>03</b><span><strong>Publishing queue</strong><small>Schedule and monitor Instagram posts</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('reportsPanel')"><b>04</b><span><strong>View reports</strong><small>Workflow totals and publishing history</small></span><i>↗</i></button></div></div><div class="panel inner-panel"><div class="section-kicker">SYSTEM OVERVIEW</div><h2>Connection status</h2><div id="systemHealth" class="health-list">Waiting for secure login…</div></div></div>
+ <div class="overview-grid"><div class="panel inner-panel"><div class="section-kicker">QUICK ACTIONS</div><h2>Workspace shortcuts</h2><div class="quick-actions"><button class="quick-action" onclick="switchPanel('approvalPanel')"><b>✓</b><span><strong>Approval Session</strong><small>Sirf pending requests — approve ya reject</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('newsPanel')"><b>01</b><span><strong>Review newsroom</strong><small>Verify and approve Free Fire news</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('studioPanel')"><b>02</b><span><strong>Open AI Studio</strong><small>Review captions and branded media</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('publishingPanel')"><b>03</b><span><strong>Publishing queue</strong><small>Schedule and monitor Instagram posts</small></span><i>↗</i></button><button class="quick-action" onclick="switchPanel('reportsPanel')"><b>04</b><span><strong>View reports</strong><small>Workflow totals and publishing history</small></span><i>↗</i></button></div></div><div class="panel inner-panel"><div class="section-kicker">SYSTEM OVERVIEW</div><h2>Connection status</h2><div id="systemHealth" class="health-list">Waiting for secure login…</div></div></div>
  <div class="panel inner-panel" style="margin-top:16px"><div class="section-kicker">RECENT OPERATIONS</div><h2>Latest activity</h2><div id="homeActivity" class="activity-list">Connect to load activity.</div></div>
+</section>
+<section id="approvalPanel" class="panel workspace-panel" style="margin-top:0;padding:20px">
+ <div class="panel-head"><div><div class="section-kicker">✓ APPROVAL SESSION</div><h2>Pending Requests</h2><div class="muted">Bas approve ya reject karo — baaki sab automatic hai. Approve ki hui news se draft/media/queue khud banega, approve draft schedule hokar live jayega.</div></div><button class="secondary" onclick="loadApprovals()">↻ REFRESH</button></div>
+ <div class="stats" style="margin:14px 0">
+  <div class="stat"><small>TOTAL PENDING</small><strong id="approvalTotal">—</strong></div>
+  <div class="stat"><small>NEWS REQUESTS</small><strong id="approvalNewsCount">—</strong></div>
+  <div class="stat"><small>DRAFT REQUESTS</small><strong id="approvalDraftCount">—</strong></div>
+  <div class="stat"><small>DONE</small><strong>✓</strong><span class="stat-note">Decision ke baad item list se hat jayega</span></div>
+ </div>
+ <div id="approvalMessage" class="muted" style="margin:10px 0">Connect admin token to load pending requests.</div>
+ <div id="approvalCards" class="cards"><div class="empty">No pending requests loaded.</div></div>
 </section>
 <section id="newsPanel" class="workspace-panel">
 <h2>News Approval Dashboard</h2>
@@ -3092,6 +3109,7 @@ function switchPanel(id,button){
  document.querySelectorAll(".workspace-nav button[data-panel]").forEach(tab=>tab.classList.toggle("active",tab.dataset.panel===id));
  if(id==="publishingPanel"&&authenticated)loadScheduledPosts();
  if(id==="studioPanel"&&authenticated)loadDrafts();
+ if(id==="approvalPanel"&&authenticated)loadApprovals();
  if(id==="reelEditorPanel"&&authenticated)loadReelRenders();
  if(id==="reportsPanel"&&authenticated)loadReports();
  if(id==="overviewPanel"&&authenticated)refreshDashboard();
@@ -3120,7 +3138,7 @@ async function load(){
  el("approved").textContent=items.filter(x=>x.status==="approved").length;
  el("rejected").textContent=items.filter(x=>x.status==="rejected").length;
  el("message").textContent="Connected · "+new Date().toLocaleTimeString();
- render();
+ render();renderApprovals();
   await loadDrafts();
   await loadScheduledPosts();
   await refreshDashboard();
@@ -3166,6 +3184,77 @@ el("cards").addEventListener("click",async e=>{
  el("message").textContent="Action completed for news #"+id;
  await load();
  }catch(err){el("message").textContent="Error: "+err.message;b.disabled=false}
+});
+
+
+function approvalImage(url){
+ const u=String(url||"");
+ return u.startsWith("https://")?'<img src="'+esc(u)+'" alt="Request image preview" loading="lazy">':"";
+}
+function renderApprovals(){
+ const host=el("approvalCards");if(!host)return;
+ const news=items.filter(x=>x.status==="pending");
+ const pendingDrafts=drafts.filter(x=>x.status==="draft");
+ const total=news.length+pendingDrafts.length;
+ el("approvalTotal").textContent=total;
+ el("approvalNewsCount").textContent=news.length;
+ el("approvalDraftCount").textContent=pendingDrafts.length;
+ const badge=el("approvalNavBadge");if(badge)badge.textContent=total;
+ if(!authenticated){host.innerHTML='<div class="empty">Connect admin token to see pending requests.</div>';return}
+ const newsHtml=news.map(a=>{
+  let o={};try{o=typeof a.content==="string"?JSON.parse(a.content||"{}"):(a.content||{})}catch{}
+  const ai=o.ai_verification||{};
+  const title=o.title||a.title||"Untitled news item";
+  const summary=o.summary||o.description||ai.reason||"";
+  const image=o.image_url||o.image||o.media_url||o.thumbnail||"";
+  const id=Number(a.approval_id);
+  return '<article class="approval-card"><div class="top"><span class="status">📰 NEWS REQUEST</span><span class="meta">ID #'+id+'</span></div>'+
+   '<div class="title">'+esc(title)+'</div>'+
+   (summary?'<p class="muted">'+esc(String(summary).slice(0,600))+'</p>':'')+
+   '<div class="meta">Region: '+esc(a.region||"Global")+' · Platform: '+esc(a.platform||"News")+(ai.recommendation?' · AI: '+esc(ai.recommendation):'')+'<br>Created: '+esc(a.created_at||"—")+'</div>'+
+   approvalImage(image)+
+   (a.content_url?'<p><a href="'+esc(a.content_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
+   '<div class="approval-actions"><button class="approve" data-approval-kind="news" data-approval-id="'+id+'" data-approval-action="approved">✓ APPROVE</button><button class="reject" data-approval-kind="news" data-approval-id="'+id+'" data-approval-action="rejected">✕ REJECT</button></div></article>';
+ }).join("");
+ const draftHtml=pendingDrafts.map(d=>{
+  const id=Number(d.id);
+  return '<article class="approval-card"><div class="top"><span class="status">✦ AI DRAFT REQUEST</span><span class="meta">DRAFT #'+id+'</span></div>'+
+   '<div class="title">'+esc(d.title||"Untitled draft")+'</div>'+
+   (d.caption?'<p class="muted">'+esc(String(d.caption).slice(0,600))+'</p>':'')+
+   (d.hashtags?'<div class="meta">'+esc(d.hashtags)+'</div>':'')+
+   '<div class="meta">Platform: '+esc(d.platform||"—")+' · Language: '+esc(d.language||"—")+'<br>Updated: '+esc(d.updated_at||d.created_at||"—")+'</div>'+
+   approvalImage(d.media_url)+
+   (d.source_url?'<p><a href="'+esc(d.source_url)+'" target="_blank" rel="noopener">OPEN SOURCE ↗</a></p>':'')+
+   '<div class="approval-actions"><button class="approve" data-approval-kind="draft" data-approval-id="'+id+'" data-approval-action="approved">✓ APPROVE</button><button class="reject" data-approval-kind="draft" data-approval-id="'+id+'" data-approval-action="rejected">✕ REJECT</button></div></article>';
+ }).join("");
+ host.innerHTML=total?(newsHtml+draftHtml):'<div class="empty">🎉 Koi pending request nahi hai. Sab clear!</div>';
+ if(authenticated)el("approvalMessage").textContent=total?total+" pending request(s) — approve ya reject karo.":"Sab clear hai, koi pending request nahi.";
+}
+async function loadApprovals(){
+ if(!authenticated){renderApprovals();return}
+ el("approvalMessage").textContent="Loading pending requests...";
+ try{
+  const [a,d]=await Promise.all([api("/api/approvals"),api("/api/ai/drafts")]);
+  items=a.approvals||[];drafts=d.drafts||[];
+  render();renderDrafts();renderApprovals();
+ }catch(e){el("approvalMessage").textContent="Approval loading error: "+e.message}
+}
+el("approvalCards").addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-approval-action]");if(!b)return;
+ const kind=b.dataset.approvalKind,id=Number(b.dataset.approvalId),decision=b.dataset.approvalAction;
+ if(!Number.isInteger(id)||id<=0)return;
+ const card=b.closest(".approval-card");
+ card?.querySelectorAll("button").forEach(x=>x.disabled=true);
+ el("approvalMessage").textContent=(decision==="approved"?"Approving":"Rejecting")+" "+kind+" #"+id+"...";
+ try{
+  if(kind==="news")await api("/api/approvals/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});
+  else await api("/api/ai/drafts/"+id+"/decision","POST",{decision,admin:"4FU Dashboard"});
+  await load();
+  el("approvalMessage").textContent=(kind==="news"?"News":"Draft")+" #"+id+" "+decision+" ✓";
+ }catch(err){
+  el("approvalMessage").textContent="Decision failed: "+err.message;
+  card?.querySelectorAll("button").forEach(x=>x.disabled=false);
+ }
 });
 
 function renderWebsiteIntel(scan){
@@ -3293,7 +3382,7 @@ async function loadDrafts(){
   el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
   el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
   el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
-  renderDrafts();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
+  renderDrafts();renderApprovals();el("draftMessage").textContent="Drafts loaded · "+drafts.length+" total · No content published.";
  }catch(e){el("draftMessage").textContent="Draft loading error: "+e.message}
 }
 async function connectInstagram(){
