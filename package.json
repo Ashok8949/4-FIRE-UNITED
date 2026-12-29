@@ -2,9 +2,9 @@
   "name": "4fu",
   "version": "1.0.0",
   "description": "A premium esports team website with a complete Firebase-powered Admin CMS.",
-  "main": "update-version.js",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test \"4fu-automation-worker/tests/*.test.mjs\""
   },
   "repository": {
     "type": "git",

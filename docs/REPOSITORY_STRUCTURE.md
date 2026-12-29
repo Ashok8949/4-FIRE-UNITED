@@ -9,7 +9,7 @@ This document is the source of truth for where 4FU code belongs and which deploy
 | Root HTML files | Public website pages and stable public URLs | Firebase Hosting |
 | `admin/` | Admin CMS, automation dashboard and admin browser scripts | Firebase Hosting |
 | `CSS/`, `js/`, `images/`, `players/`, `data/`, `audio/` | Existing website styles, client scripts, assets and static data | Firebase Hosting |
-| `4fu-automation-worker/` | News discovery, AI verification/drafts, approvals, scheduling, publishing orchestration, Telegram delivery, D1 migrations and tests | Cloudflare Worker `4fu-automation-worker`; preview env `previews` |
+| `4fu-automation-worker/` | News discovery, AI verification/drafts, approvals, scheduling, publishing orchestration, Telegram delivery, D1 migrations and tests | Cloudflare preview Worker `4fu-preview-automation-worker` (`--env previews`); the separate live `4fu-automation-worker` is not configured in this repo |
 | `4fu-freefire-backend/` | Separate Free Fire API/backend Worker | Cloudflare Worker `4fu-freefire-backend` |
 | `firebase-functions/` | Current Firebase Functions codebase configured as `functions` | Firebase Functions |
 | `functions/` | Legacy/default Firebase Functions codebase; keep separate until migration is audited | Firebase Functions |
@@ -23,8 +23,8 @@ This document is the source of truth for where 4FU code belongs and which deploy
 1. Firebase Hosting currently uses `public: "."`. Root paths are production URLs. Do not move website files into a new `website/` directory or change the Hosting public directory without a dedicated migration that preserves every existing URL.
 2. `4fu-automation-worker` and `4fu-freefire-backend` are different Cloudflare Workers. Do not combine their Wrangler configs or deploy commands.
 3. `functions/` and `firebase-functions/` are separately configured Firebase Functions codebases. Do not delete either until imports, deployed functions and Firebase configuration have been reconciled.
-4. The default Wrangler D1 binding points at the production database. Never run a migration or deploy against the default environment as part of preview work.
-5. Preview automation uses the preview Wrangler environment and preview D1 database. Keep Instagram live publishing and Telegram live delivery disabled unless the owner explicitly authorizes activation.
+4. The default (top-level) Wrangler target and the `previews` environment both point at the preview Worker and preview D1 database; the `production` environment is also redirected to an isolated safety-preview Worker. The actual live production Worker/D1 configuration is not in this repo, so do not treat any environment here as production.
+5. Preview automation must be deployed explicitly with `--env previews`. Keep Instagram live publishing and Telegram live delivery disabled (`false`) unless the owner explicitly authorizes activation and the required account connections/secrets have been verified.
 6. Never commit API tokens, OAuth secrets, private keys, `.env` files or Wrangler local state.
 
 ## Automation Worker commands
@@ -32,12 +32,13 @@ This document is the source of truth for where 4FU code belongs and which deploy
 Run commands from `4fu-automation-worker/`.
 
 ```bash
-npm install
+npm ci --ignore-scripts --no-audit --no-fund
+node --check src/index.js
 node --test tests/*.test.mjs
-npx wrangler deploy --env previews --dry-run
+npx --yes wrangler@4 deploy --env previews --dry-run
 ```
 
-The dry-run command is a configuration/build check only. A real preview deploy must be a separate, explicit operation and must use the preview environment. Do not use a bare `wrangler deploy` command: the default environment is production-bound.
+The dry-run command is a configuration/build check only. A real preview deploy must be a separate, explicit operation and must use `--env previews` so the deployed variables match the preview environment (a bare deploy uses the top-level target and can drift from it). GitHub Actions deploys the preview Worker and Firebase Hosting from `main` when `admin/**`, `4fu-automation-worker/**`, `js/live-newsroom.js`, `js/tournaments.js`, `firebase.json`, or the deploy workflow changes.
 
 ## Firebase Hosting
 

@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const API = "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev/api/public/news?limit=30";
+  const API = "https://4fu-preview-automation-worker.4fu-freefire.workers.dev/api/public/news?limit=30";
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const dateLabel = value => { const d=new Date(value); return Number.isNaN(d.getTime())?"Recently":d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}); };
   let timer=null, active=0, ring=null, cards=[], controls=null, paused=false, rotationAngle=0, dragLastX=0, dragLastTime=0, dragVelocity=0, dragging=false, inertiaFrame=0, autoFrame=0, autoLast=0;
