@@ -64,5 +64,14 @@
         ]
       }
     }
+  },
+  "previews": {
+    "vars": {
+      "TELEGRAM_CHAT_IDS": "6176431029",
+      "TELEGRAM_ENABLED": "false",
+      "TELEGRAM_LIVE_SEND": "false",
+      "META_REDIRECT_URI": "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev/auth/meta/callback",
+      "PUBLIC_WORKER_URL": "https://feature-4fu-notification-admin-dashboard-4fu-automation-worker.4fu-freefire.workers.dev"
+    }
   }
 }
