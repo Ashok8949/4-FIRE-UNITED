@@ -22,13 +22,17 @@ test("top-level and previews Worker variables cannot drift apart", () => {
   );
 });
 
-test("live Telegram and Instagram delivery stay explicitly disabled in preview", () => {
-  for (const vars of [wrangler.vars, wrangler.env.previews.vars, wrangler.env.production.vars]) {
+test("approved Instagram posts publish live automatically; Telegram and safety-preview stay off", () => {
+  for (const vars of [wrangler.vars, wrangler.env.previews.vars, wrangler.previews.vars]) {
+    assert.equal(vars.INSTAGRAM_AUTO_PUBLISH_ENABLED, "true");
+    assert.equal(vars.INSTAGRAM_LIVE_PUBLISH, "true");
     assert.equal(vars.TELEGRAM_ENABLED, "false");
     assert.equal(vars.TELEGRAM_LIVE_SEND, "false");
-    assert.equal(vars.INSTAGRAM_AUTO_PUBLISH_ENABLED, "false");
-    assert.equal(vars.INSTAGRAM_LIVE_PUBLISH, "false");
   }
+  assert.equal(wrangler.env.production.vars.INSTAGRAM_AUTO_PUBLISH_ENABLED, "false");
+  assert.equal(wrangler.env.production.vars.INSTAGRAM_LIVE_PUBLISH, "false");
+  assert.equal(wrangler.env.production.vars.TELEGRAM_ENABLED, "false");
+  assert.equal(wrangler.env.production.vars.TELEGRAM_LIVE_SEND, "false");
   assert.ok(wrangler.vars.TELEGRAM_CHAT_IDS, "Telegram destination must be configured before activation");
   assert.match(wrangler.vars.META_REDIRECT_URI, /\/auth\/meta\/callback$/);
 });
