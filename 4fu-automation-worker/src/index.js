@@ -3304,7 +3304,7 @@ button:disabled{opacity:.55;cursor:wait}
  <div id="scheduledCards" class="cards"><div class="empty">No scheduled posts loaded.</div></div>
 </section>
 <section id="studioPanel" class="panel workspace-panel active approval-workspace" style="margin-top:0;padding:20px">
- <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · CONTENT APPROVALS</div><h2>Review once. 4FU handles the rest.</h2><p class="muted">Check the source, caption and branded creative. Your routine action is <b>APPROVE &amp; AUTO-QUEUE</b>. Media preparation and scheduling continue automatically; live publishing remains protected by its separate safety switch.</p></div><div class="studio-live-badge"><i></i> LIVE WORKSPACE</div></div><div class="panel-head"><div><h3>Approval inbox</h3><div class="muted">Newest drafts first · live refresh every 20 seconds</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH</button></div>
+ <div class="studio-hero"><div><div class="section-kicker">4FU UNITED · CONTENT APPROVALS</div><h2>Review once. 4FU handles the rest.</h2><p class="muted">Check the source, caption and branded creative. Your routine action is <b>APPROVE &amp; AUTO-QUEUE</b>. Media preparation, scheduling and live Instagram publishing continue automatically after approval.</p></div><div class="studio-live-badge"><i></i> LIVE WORKSPACE</div></div><div class="panel-head"><div><h3>Approval inbox</h3><div class="muted">Newest drafts first · live refresh every 20 seconds</div></div><button class="secondary" onclick="loadDrafts()">↻ REFRESH</button></div>
 
 
  <div class="stats" style="margin-bottom:12px">
@@ -3365,7 +3365,7 @@ button:disabled{opacity:.55;cursor:wait}
    <video id="reelPreview" controls playsinline preload="metadata" style="display:none;width:min(100%,360px);max-height:640px;object-fit:contain;background:#05070b;border:1px solid rgba(255,138,50,.35);border-radius:14px;margin-top:14px"></video>
    <a id="reelDownloadLink" class="primary" style="display:none;margin-top:12px;text-decoration:none" download="4FU-CINEMATIC-REEL.mp4">↓ DOWNLOAD FINISHED REEL</a>
   </div>
-  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads directly to Meta using resumable upload and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Live publishing remains OFF.</div>
+  <div class="muted" style="font-size:12px;margin:12px 2px">Free local FFmpeg render · Completed MP4 uploads directly to Meta using resumable upload and is automatically scheduled. First render downloads the FFmpeg engine (~32 MB). Keep this browser tab open until upload and queue confirmation finish. Approved posts publish live on Instagram automatically at their scheduled time.</div>
  </section>
 </section>
 <section id="reportsPanel" class="panel workspace-panel" style="margin-top:0">
@@ -3673,7 +3673,7 @@ async function loadDraftsAfterReelConversion(){
  el("draftPending").textContent=drafts.filter(x=>x.status==="draft").length;
  el("draftApproved").textContent=drafts.filter(x=>x.status==="approved").length;
  el("draftScheduled").textContent=drafts.filter(x=>x.scheduled_status==="scheduled").length;
- el("draftMessage").textContent="Reel uploaded to Meta and queued. Preview remains visible in the approved draft · Live publishing remains OFF.";
+ el("draftMessage").textContent="Reel uploaded to Meta and queued. Preview remains visible in the approved draft · Approved posts publish live on Instagram automatically at their scheduled time.";
  await loadScheduledPosts();
 }
 async function connectInstagram(){
@@ -4017,7 +4017,7 @@ el("reelNewsCards")?.addEventListener("click",async event=>{
     await autoRouteApprovedSourceMedia(flow.draftId);
    }
    if(status)status.textContent=schedule.status==="scheduled"||schedule.status==="already_queued"?
-    "NEWS #"+id+" APPROVED · 4FU content generated and added to queue. Live publishing safety remains OFF.":
+    "NEWS #"+id+" APPROVED · 4FU content generated and added to queue. Approved post will publish live on Instagram automatically.":
     "NEWS #"+id+" APPROVED · Pipeline: "+(flow.status||"processing")+(flow.reason?" · "+flow.reason:"")+". Check live activity for progress.";
    await Promise.all([loadDrafts(),loadStudioOperations(),loadScheduledPosts()]);
   }else if(status)status.textContent="NEWS #"+id+" REJECTED.";
@@ -4104,7 +4104,7 @@ async function renderApprovedDraftReel(draftIdArg){
   const download=el("reelDownloadLink");if(download){download.href=freeReelOutputUrl;download.download=output;download.style.display="inline-flex";}
   const preview=el("reelPreview");if(preview){preview.src=freeReelOutputUrl;preview.style.display="block";preview.load();}
   const progress=el("reelRenderProgress");if(progress)progress.value=100;
-  status.textContent="REEL READY ✓ Original footage + source audio · cinematic grade · 4FU branding · 9:16 · queued #"+uploadResult.scheduledPostId+". Live publishing remains OFF.";
+  status.textContent="REEL READY ✓ Original footage + source audio · cinematic grade · 4FU branding · 9:16 · queued #"+uploadResult.scheduledPostId+". Approved posts publish live on Instagram automatically at their scheduled time.";
   if(inlinePreview){const p=inlinePreview.querySelector(".auto-reel-preview-status");if(p)p.textContent="Meta queue #"+uploadResult.scheduledPostId+" · Live publishing OFF.";}
   await loadScheduledPosts();return true;
  }catch(error){
@@ -4295,7 +4295,7 @@ async function autoRouteApprovedSourceMedia(id){
   if(!rendered)throw new Error("Source video was authorized, but cinematic rendering did not complete. Open the approved draft and retry CREATE CINEMATIC 4FU REEL.");
   await loadDrafts();
   await loadScheduledPosts();
-  status.textContent="APPROVED · CINEMATIC 4FU REEL RENDERED AND ADDED TO META QUEUE ✓ Live publishing remains OFF.";
+  status.textContent="APPROVED · CINEMATIC 4FU REEL RENDERED AND ADDED TO META QUEUE ✓ Approved posts publish live on Instagram automatically at their scheduled time.";
   return {format:"REEL",rendered:true};
  }catch(error){
   status.textContent="APPROVED · SOURCE ROUTING NEEDS ATTENTION: "+String(error?.message||error).slice(0,220)+" · No live publishing occurred.";
@@ -5620,7 +5620,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         if (!draft || draft.platform !== "Instagram" || draft.status !== "approved") return json({ ok: false, error: "Only an approved Instagram draft can use source video." }, 404);
         await env.DB.prepare("UPDATE ai_content_drafts SET media_url = ?, media_type = 'REELS', updated_at = ? WHERE id = ? AND status = 'approved'").bind(videoUrl, new Date().toISOString(), draftId).run();
         await writeLog(env, "instagram.source_video_authorized", "Admin confirmed rights to reuse a direct source video; draft routed as a Reel.", { draftId, mime, size: size || null });
-        return json({ ok: true, draftId, mediaType: "REELS", message: "Authorized source video attached. Schedule as a Reel. Live publishing remains OFF." });
+        return json({ ok: true, draftId, mediaType: "REELS", message: "Authorized source video attached. Schedule as a Reel. Approved posts publish live on Instagram automatically at their scheduled time." });
       } catch (error) { return json({ ok: false, error: String(error?.message || error).slice(0, 220) }, 422); }
     }
 
@@ -6440,7 +6440,7 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
         return json({
           ok: true, draftId, mediaType: "REELS", uploadProtocol: "instagram_resumable",
           scheduledPostId: scheduledPost.id, scheduledAt: scheduledPost.scheduled_at,
-          message: "4FU Reel uploaded directly to Meta and added to the Instagram schedule. No R2 or paid video storage used. Live publishing remains OFF."
+          message: "4FU Reel uploaded directly to Meta and added to the Instagram schedule. No R2 or paid video storage used. Approved posts publish live on Instagram automatically at their scheduled time."
         });
       } catch (error) {
         console.error("4FU direct Meta Reel upload failed:", String(error?.message || error).slice(0, 350));
@@ -6576,8 +6576,8 @@ if (request.method === "POST" && url.pathname === "/api/preview/cron-test") {
           publishPermissionGranted,
           publishingReady: publishPermissionGranted,
           message: publishPermissionGranted
-            ? "Instagram API access and content-publishing permission verified. Publishing is still disabled."
-            : "Instagram profile access verified, but content-publishing permission is not confirmed. Publishing remains disabled."
+            ? "Instagram API access and content-publishing permission verified. Approved posts publish live automatically."
+            : "Instagram profile access verified, but content-publishing permission is not confirmed, so live publishing cannot complete yet."
         });
       } catch (error) {
         console.error("Meta Instagram verification failed:", String(error?.message || error).slice(0, 250));

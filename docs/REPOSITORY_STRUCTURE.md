@@ -24,7 +24,7 @@ This document is the source of truth for where 4FU code belongs and which deploy
 2. `4fu-automation-worker` and `4fu-freefire-backend` are different Cloudflare Workers. Do not combine their Wrangler configs or deploy commands.
 3. `functions/` and `firebase-functions/` are separately configured Firebase Functions codebases. Do not delete either until imports, deployed functions and Firebase configuration have been reconciled.
 4. The default (top-level) Wrangler target and the `previews` environment both point at the preview Worker and preview D1 database; the `production` environment is also redirected to an isolated safety-preview Worker. The actual live production Worker/D1 configuration is not in this repo, so do not treat any environment here as production.
-5. Preview automation must be deployed explicitly with `--env previews`. Keep Instagram live publishing and Telegram live delivery disabled (`false`) unless the owner explicitly authorizes activation and the required account connections/secrets have been verified.
+5. Preview automation must be deployed explicitly with `--env previews`. The owner authorized approve-to-live Instagram publishing on the canonical preview Worker (both Instagram flags `true` in the top-level/previews targets) after verifying @4fireunitedofficial is connected; Telegram live delivery and the production safety-preview target remain disabled (`false`).
 6. Never commit API tokens, OAuth secrets, private keys, `.env` files or Wrangler local state.
 
 ## Automation Worker commands
